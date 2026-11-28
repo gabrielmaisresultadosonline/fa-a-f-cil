@@ -1,0 +1,1 @@
+- Queue: one render per customer at a time; different customers run in parallel (cap RENDER_CONCURRENCY).
