@@ -90,7 +90,7 @@ function Editor() {
       <Button variant="outline" disabled={!ready.length || busy || enviando} onClick={renderizar}><ListPlus />Adicionar à fila</Button>
     </>}>
       <RenderStatus alvoId={id} />
-      <div className="grid gap-6 xl:grid-cols-[260px_1fr_300px]">
+      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_300px]">
         <aside className="min-w-0 space-y-4">
           <div className="rounded-lg border border-border bg-card p-4">
             <h3 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Agentes</h3>
@@ -104,7 +104,7 @@ function Editor() {
         </aside>
 
         <section className="flex min-w-0 flex-col gap-4">
-          <div className="h-[56vh] min-h-[320px]">
+          <div className="h-[45vh] min-h-[260px] sm:h-[56vh] sm:min-h-[320px]">
             <ScenePlayer scenes={single ? (cena ? [cena] : []) : ready} width={p.config.largura} height={p.config.altura}
               start={single ? 0 : Math.max(0, ready.findIndex((c) => c.id === cena?.id))} playing={playing} loopSingle={single} sfx={!!p.config.sons} />
           </div>
@@ -126,7 +126,7 @@ function Editor() {
           </div>
         </section>
 
-        <aside className="min-w-0 space-y-4 break-words">
+        <aside className="min-w-0 space-y-4 break-words lg:col-span-2 2xl:col-span-1">
           <div className="rounded-lg border border-border bg-card p-4">
             <label className="text-xs text-muted-foreground">Nome do projeto</label>
             <input defaultValue={p.config.nome} onBlur={(e) => rename(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
