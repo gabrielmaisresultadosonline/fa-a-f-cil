@@ -88,3 +88,15 @@ test("rejects removal of running work and invalid paths", async () => {
     assert.throws(() => validateManifest({ ...manifest, overlays: [{ inicio: 0, fim: 2, html: "test" }] }), /Camada/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+test("por padrão, renders de clientes diferentes começam juntos", async () => {
+  const root = await mkdtemp(join(tmpdir(), "queue-test-"));
+  let active = 0, max = 0;
+  const q = new RenderQueue(root, async () => { active++; max = Math.max(max, active); await new Promise((r) => setTimeout(r, 50)); active--; });
+  try {
+    await q.init();
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of ids) await q.submit(id, manifest, async () => {});
+    await waitFor(() => ids.every((id) => q.get(id)?.status === "concluido"));
+    assert.equal(max, 3);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
