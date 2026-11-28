@@ -69,6 +69,12 @@ if ! swapon --noheadings --show | grep -q . && [[ ! -e /swapfile ]]; then
     && { grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab; } \
     || echo "Aviso: não foi possível criar a swap; músicas longas podem falhar ao remover a voz."
 fi
+# Free-trial codes are limited per visitor IP; Nginx overwrites this header so visitors cannot forge it.
+NGINX_SITE=/etc/nginx/sites-available/motionmro
+if [[ -f $NGINX_SITE ]] && ! grep -q 'X-MotionMRO-Client-IP' $NGINX_SITE; then
+  sed -i 's#^\(\s*\)proxy_pass http://127.0.0.1:8080;#&\n\1proxy_set_header X-MotionMRO-Client-IP $remote_addr;#' $NGINX_SITE
+  nginx -t && systemctl reload nginx
+fi
 systemctl restart motionmro-app motionmro-render
 for i in {1..60}; do curl -fsS http://127.0.0.1:8080/ >/dev/null 2>&1 && break; sleep 2; done
 curl -fsS http://127.0.0.1:8080/ >/dev/null || { echo 'App não iniciou. Consulte: journalctl -u motionmro-app -e'; exit 1; }

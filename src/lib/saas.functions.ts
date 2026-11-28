@@ -16,8 +16,9 @@ export const accountInfo = createServerFn({ method: "POST" }).middleware([requir
 });
 export const redeemTrial = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ code:z.string().trim().min(4).max(64) })).handler(async ({ data,context }) => {
   // Only the platform-provided client IP is trusted, never user input or x-forwarded-for.
-  const ip = getRequestHeader("cf-connecting-ip") || (getRequestUrl().hostname === "localhost" && process.env['NODE_ENV'] !== "production" ? "127.0.0.1" : undefined);
-  if (!ip) throw new Error("A validação de IP exige o endereço público do aplicativo; teste local não resgata códigos.");
+  // On the VPS the app listens only on 127.0.0.1 and Nginx overwrites X-MotionMRO-Client-IP with the real visitor address.
+  const ip = getRequestHeader("cf-connecting-ip") || (process.env['MRO_DEPLOYMENT_MODE'] === "vps" ? getRequestHeader("x-motionmro-client-ip") : undefined) || (getRequestUrl().hostname === "localhost" && process.env['NODE_ENV'] !== "production" ? "127.0.0.1" : undefined);
+  if (!ip) throw new Error("Não foi possível confirmar seu acesso para ativar o teste. Tente novamente em instantes.");
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`motionmro-trial:${ip}`));
   const ipHash = Array.from(new Uint8Array(bytes)).map((b) => b.toString(16).padStart(2,"0")).join("");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
