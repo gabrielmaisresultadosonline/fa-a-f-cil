@@ -5,10 +5,10 @@ export const validJobId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][
 
 /** Disk is the source of truth; no browser or HTTP request owns a running render. */
 export class RenderQueue {
-  constructor(root, render, concurrency = 6) {
+  constructor(root, render, concurrency = 5) {
     this.root = root;
     this.render = render;
-    this.concurrency = Math.max(1, Math.min(100, Number(concurrency) || 6));
+    this.concurrency = Math.max(1, Math.min(100, Number(concurrency) || 5));
     this.jobs = new Map();
     this.active = 0;
     this.pendingIds = new Set();

@@ -1,7 +1,7 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Pause, Film, ListPlus, RefreshCw, Loader2, Check, X, Circle, Wand2, SlidersHorizontal } from "lucide-react";
+import { Play, Pause, Film, ListPlus, RefreshCw, Loader2, Check, X, Circle, Wand2, SlidersHorizontal, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AppShell } from "@/components/motion/AppShell";
@@ -13,6 +13,8 @@ import { SfxToggle } from "@/components/motion/SfxToggle";
 import { AGENTES, getProject, saveProject, type Project, type AgentStatus } from "@/lib/projects";
 import { generateScene, runPipeline } from "@/lib/pipeline";
 import { enfileirar } from "@/lib/queue";
+import { useAccount } from "@/components/motion/AccountProvider";
+import { canRegenerateScene, REGEN_BLOCKED_MESSAGE } from "@/lib/access";
 
 export const Route = createFileRoute("/_authenticated/projetos/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -43,6 +45,9 @@ function Editor() {
   const [single, setSingle] = useState(false);
   const [ajuste, setAjuste] = useState("");
   const [busy, setBusy] = useState(false);
+  const { info } = useAccount();
+  // Trial accounts may create, but regenerating a scene of a finished production needs an active plan.
+  const podeRegenerar = canRegenerateScene(info?.account.plan) || !!info?.admin || p?.status !== "pronto";
   const started = useRef(false);
   const [enviando, setEnviando] = useState(false);
 
@@ -66,6 +71,7 @@ function Editor() {
   const cena = p.cenas[sel];
 
   async function regen() {
+    if (!podeRegenerar) { toast.error(REGEN_BLOCKED_MESSAGE); return; }
     if (!p) return;
     setBusy(true);
     try { await generateScene(p, sel, ajuste || undefined); setP({ ...p }); setAjuste(""); toast.success("Cena atualizada"); }
@@ -144,8 +150,9 @@ function Editor() {
               {!!cena.sons?.length && <p className="text-xs"><span className="text-muted-foreground">Sons:</span> {cena.sons.map((s) => `${s.tipo} ${s.t}s`).join(" · ")}</p>}
               <textarea value={ajuste} onChange={(e) => setAjuste(e.target.value)} rows={3} placeholder="Peça um ajuste: ex. deixe o texto maior e a entrada mais rápida"
                 className="w-full rounded-md border border-input bg-background p-2 text-sm" />
-              <button onClick={regen} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-gradient-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-40">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}{ajuste ? "Aplicar ajuste" : "Regenerar cena"}
+              {!podeRegenerar && <p className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-200"><Lock className="h-3.5 w-3.5 shrink-0" />{REGEN_BLOCKED_MESSAGE}</p>}
+              <button onClick={regen} disabled={busy || !podeRegenerar} title={podeRegenerar ? undefined : REGEN_BLOCKED_MESSAGE} className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-gradient-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-40">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : podeRegenerar ? <Wand2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}{ajuste ? "Aplicar ajuste" : "Regenerar cena"}
               </button>
             </div>
           )}

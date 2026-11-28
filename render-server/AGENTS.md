@@ -1,1 +1,1 @@
-- Queue: one render per customer at a time; different customers run in parallel (global cap RENDER_CONCURRENCY, default 6; extra jobs wait).
+- Queue: one render per customer at a time; different customers run in parallel (global cap RENDER_CONCURRENCY, default 5; extra jobs wait).

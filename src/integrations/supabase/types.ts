@@ -461,6 +461,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_grant_credits: {
+        Args: { p_amount: number; p_user: string }
+        Returns: number
+      }
       admin_summary: { Args: never; Returns: Json }
       claim_trial: {
         Args: { p_code: string; p_ip: string; p_user: string }
