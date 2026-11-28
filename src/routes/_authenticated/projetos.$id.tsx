@@ -81,6 +81,7 @@ function Editor() {
     finally { setEnviando(false); }
   }
 
+  const erroMsg = p.status === "erro" ? [...p.log].reverse().find((l) => l.agente === "Orquestrador")?.msg : undefined;
   return (
     <AppShell title={p.config.nome} actions={<>
       <ProjectRequest project={p} />
@@ -94,7 +95,7 @@ function Editor() {
         <aside className="min-w-0 space-y-4">
           <div className="rounded-lg border border-border bg-card p-4">
             <h3 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Agentes</h3>
-            <ul className="mt-3 space-y-3">{AGENTES.map((a) => (<li key={a.key} className="flex items-start gap-3">{ICON[p.agentes[a.key] ?? "aguardando"]}<div><div className="text-sm font-medium">{a.nome}</div><div className="text-xs text-muted-foreground">{a.desc}</div></div></li>))}</ul>
+            <ul className="mt-3 space-y-3">{AGENTES.map((a) => (<li key={a.key} className="flex items-start gap-3">{ICON[p.agentes[a.key] ?? "aguardando"]}<div className="min-w-0"><div className="text-sm font-medium">{a.nome}</div><div className="text-xs text-muted-foreground">{a.desc}</div>{p.agentes[a.key] === "erro" && erroMsg && <div role="alert" className="mt-2 break-words rounded-md border border-destructive/50 bg-destructive/10 p-2 text-xs text-destructive"><span className="font-semibold">Erro:</span> {erroMsg}</div>}</div></li>))}</ul>
           </div>
           <div className="max-h-72 overflow-auto rounded-lg border border-border bg-card p-4 font-mono text-xs">
             {p.log.length === 0 ? <span className="text-muted-foreground">Sem eventos.</span> : p.log.slice().reverse().map((l, i) => (
