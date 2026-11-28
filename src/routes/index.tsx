@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Clapperboard, Sparkles, Layers, AudioLines, Film, ArrowRight, Check, ShieldCheck, Play, MoveUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MotionShowcase } from "@/components/motion/MotionShowcase";
+import { ShowcaseGallery } from "@/components/motion/ShowcaseGallery";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { pageHead } from "@/lib/head";
 
@@ -39,6 +40,7 @@ function Sales() {
         {[{ icon: Sparkles, title: "Motion com personalidade", text: "Direção criativa, tipografia em movimento, gráficos e transições. Sua mensagem vira uma produção com identidade." }, { icon: Layers, title: "Seu vídeo, mais impactante", text: "O Video Overlay acompanha sua fala e destaca palavras, números e mensagens exatamente no momento certo." }, { icon: AudioLines, title: "O toque final é seu", text: "Adicione música, grave sua voz, corte as faixas e ajuste o som. Deixe cada detalhe do seu jeito." }, { icon: Film, title: "Renderize. Volte. Baixe.", text: "Depois do envio confirmado, seu vídeo continua renderizando mesmo com a janela fechada. Baixe o MP4 em até dois dias." }].map((item, i) => <article key={item.title} className="public-feature"><div className="flex items-center justify-between"><item.icon className="size-7 text-accent" /><span className="font-mono text-xs text-muted-foreground">0{i + 1}</span></div><h3 className="mt-5 text-xl font-semibold">{item.title}</h3><p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground">{item.text}</p></article>)}
       </div>
     </section>
+    <ShowcaseGallery />
     <section className="relative overflow-hidden border-y border-border bg-card">
       <div className="public-wrap relative flex flex-wrap items-center justify-between gap-8 py-14 md:py-20"><div><p className="public-eyebrow"><Play className="size-3" />O próximo play é seu</p><h2 className="mt-5 text-3xl font-semibold sm:text-4xl">Coloque sua ideia em cena.</h2><p className="mt-4 max-w-lg text-sm leading-6 text-muted-foreground">Crie sua conta, ative seu código de teste de até 90 segundos ou escolha um pacote de créditos.</p></div><Button asChild size="lg" className="public-cta"><Link to={start}>Criar meu primeiro vídeo<MoveUpRight /></Link></Button></div>
     </section>

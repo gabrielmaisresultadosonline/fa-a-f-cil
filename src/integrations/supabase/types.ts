@@ -270,6 +270,50 @@ export type Database = {
           },
         ]
       }
+      showcase_videos: {
+        Row: {
+          created_at: string
+          duration: number
+          height: number
+          hidden: boolean
+          id: string
+          kind: string
+          project_id: string
+          user_id: string
+          width: number
+        }
+        Insert: {
+          created_at?: string
+          duration?: number
+          height: number
+          hidden?: boolean
+          id: string
+          kind: string
+          project_id: string
+          user_id: string
+          width: number
+        }
+        Update: {
+          created_at?: string
+          duration?: number
+          height?: number
+          hidden?: boolean
+          id?: string
+          kind?: string
+          project_id?: string
+          user_id?: string
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "showcase_videos_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trial_claims: {
         Row: {
           code_id: string
@@ -440,6 +484,17 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      register_showcase: {
+        Args: {
+          p_duration: number
+          p_height: number
+          p_id: string
+          p_kind: string
+          p_project: string
+          p_width: number
+        }
+        Returns: undefined
       }
       reserve_generation: {
         Args: { p_project: string; p_seconds: number; p_user: string }

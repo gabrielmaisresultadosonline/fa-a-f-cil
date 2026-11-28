@@ -13,6 +13,8 @@ import { copyMediaIntoJob, downloadYoutube, importLocalAudio, mediaDirectory, me
 import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration } from "./security.mjs";
 import { PaymentChecks } from "./payments.mjs";
 import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
+import { Showcase } from './showcase.mjs';
+const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 
 const PORT = Number(process.env.PORT || 4400);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -209,11 +211,13 @@ const queue = new RenderQueue(DATA_DIR, async (m, dir, progress) => {
     if (m.audio) { progress(75, "Mixando camadas de áudio"); sfx = await mixEditorAudio(m, dir, video); }
     if (m.engine === "hyperframes") await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio);
     else await renderFFmpeg(m, dir, video, sfx, frames, progress, !!m.audio);
+    await showcase.keep(dir.split(/[\\/]/).pop(), join(dir, "final.mp4")).catch((e) => console.warn("Vitrine: cópia falhou", e?.message || e));
     for (const path of frames) await rm(path, { recursive: true, force: true });
     await rm(join(dir, "hf"), { recursive: true, force: true });
   } finally { await browser?.close(); }
 }, process.env.RENDER_CONCURRENCY);
 await queue.init();
+await showcase.init();
 await mkdir(MEDIA_DIR, { recursive: true });
 const checks=new PaymentChecks(join(DATA_DIR,"payment-checks"),process.env.APP_ORIGIN||"http://localhost:8080");
 await checks.init();
@@ -232,7 +236,14 @@ const server = http.createServer(async (req, res) => {
   cors(req,res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   const path = new URL(req.url || "/", "http://localhost").pathname;
-  if (req.method === "GET" && path === "/") return json(res, 200, { ok: true, app: "motionmro-render", version: 4, backgroundQueue: true, mediaTools: true,secureAccounts:true,retentionDays:2 });
+  if (req.method === "GET" && path === "/") return json(res, 200, { ok: true, app: "motionmro-render", version: 4, backgroundQueue: true, mediaTools: true,secureAccounts:true,retentionDays:2,showcase:true });
+  // Public showcase: no session, only rows the database lists as visible.
+  if (req.method === "GET" && path === "/showcase") { res.setHeader("Access-Control-Allow-Origin", "*"); return json(res, 200, await showcase.visible().catch(() => [])); }
+  const pub = /^\/showcase\/([0-9a-f-]{36})\.mp4$/.exec(path);
+  if (req.method === "GET" && pub) {
+    if (!(await showcase.isVisible(pub[1]).catch(() => false))) return json(res, 404, { erro: "Vídeo indisponível" });
+    return showcase.stream(req, res, pub[1]).catch(() => { if (!res.headersSent) json(res, 404, { erro: "Vídeo indisponível" }); else res.destroy(); });
+  }
   try {
     const user=await authenticate(req);
     if (path === '/admin/youtube') {
@@ -251,6 +262,8 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 405, { erro: 'Operação indisponível.' });
     }
+    const adminShow = /^\/admin\/showcase\/([0-9a-f-]{36})$/.exec(path);
+    if (adminShow && req.method === "DELETE") { await assertAdministrator(user); await showcase.remove(adminShow[1]); return json(res, 200, { ok: true }); }
     if(req.method==="POST"&&path==="/payment-checks"){
       const body=await bodyJson(req);await ownedCloudRow(user,"payment_orders",body.id);await checks.add(body.id,body.key,user.id);return json(res,202,{accepted:true});
     }
@@ -358,6 +371,7 @@ const server = http.createServer(async (req, res) => {
           else throw new Error(`O clipe ${i + 1} não tem um arquivo de áudio`);
         }
       });
+      await showcase.register(user, id, project, m).catch(() => {});
       return json(res, 202, job);
     }
     const job = queue.get(id);
