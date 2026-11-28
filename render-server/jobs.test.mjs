@@ -88,15 +88,17 @@ test("rejects removal of running work and invalid paths", async () => {
     assert.throws(() => validateManifest({ ...manifest, overlays: [{ inicio: 0, fim: 2, html: "test" }] }), /Camada/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
-test("por padrão, renders de clientes diferentes começam juntos", async () => {
+async function peak(users) {
   const root = await mkdtemp(join(tmpdir(), "queue-test-"));
   let active = 0, max = 0;
   const q = new RenderQueue(root, async () => { active++; max = Math.max(max, active); await new Promise((r) => setTimeout(r, 50)); active--; });
   try {
     await q.init();
-    const ids = [randomUUID(), randomUUID(), randomUUID()];
-    for (const id of ids) await q.submit(id, manifest, async () => {});
+    const ids = users.map(() => randomUUID());
+    for (let i = 0; i < ids.length; i++) await q.submit(ids[i], { ...manifest, userId: users[i] }, async () => {});
     await waitFor(() => ids.every((id) => q.get(id)?.status === "concluido"));
-    assert.equal(max, 3);
+    return max;
   } finally { await rm(root, { recursive: true, force: true }); }
-});
+}
+test("clientes diferentes renderizam ao mesmo tempo", async () => assert.equal(await peak(["a", "b", "c"]), 3));
+test("cada cliente renderiza um vídeo por vez", async () => assert.equal(await peak(["a", "a", "a"]), 1));

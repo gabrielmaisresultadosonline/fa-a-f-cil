@@ -78,7 +78,7 @@ fi
 # Renders from different customers run at the same time instead of waiting in line.
 RENDER_ENV=/etc/motionmro/render.env
 if [[ -f $RENDER_ENV ]]; then
-  if grep -q '^RENDER_CONCURRENCY=' $RENDER_ENV; then sed -i 's/^RENDER_CONCURRENCY=[0-4]$/RENDER_CONCURRENCY=6/' $RENDER_ENV; else echo 'RENDER_CONCURRENCY=6' >> $RENDER_ENV; fi
+  if grep -q '^RENDER_CONCURRENCY=' $RENDER_ENV; then sed -i 's/^RENDER_CONCURRENCY=\([0-9]\|[0-4][0-9]\)$/RENDER_CONCURRENCY=50/' $RENDER_ENV; else echo 'RENDER_CONCURRENCY=50' >> $RENDER_ENV; fi
 fi
 systemctl restart motionmro-app motionmro-render
 for i in {1..60}; do curl -fsS http://127.0.0.1:8080/ >/dev/null 2>&1 && break; sleep 2; done

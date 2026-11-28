@@ -66,7 +66,7 @@ Substitua os arquivos desta pasta, inclusive **server.mjs, jobs.mjs e audio.mjs*
 - Progresso: 5–75% quadros HTML; 75–99% codificação FFmpeg pelo tempo codificado. HyperFrames usa 75–85% nas camadas e o progresso real do CLI em 85–99%. 100% só aparece com o MP4 salvo.
 
 ## Capacidade e VPS
-Configure `RENDER_CONCURRENCY=6` (padrão, máximo 8), `DATA_DIR`, `MAX_UPLOAD_MB=512`, `PORT` e `HOST`. Mais workers exigem mais CPU, RAM e disco; UVR pode exigir bastante RAM e fica mais rápido com GPU. Não existe capacidade ilimitada. Manifestos são limitados a 4096×4096, 60 FPS, 1 hora, 300 camadas visuais e 200 clipes de áudio.
+Configure `RENDER_CONCURRENCY=50` (padrão, máximo 100; sempre 1 por cliente), `DATA_DIR`, `MAX_UPLOAD_MB=512`, `PORT` e `HOST`. Mais workers exigem mais CPU, RAM e disco; UVR pode exigir bastante RAM e fica mais rápido com GPU. Não existe capacidade ilimitada. Manifestos são limitados a 4096×4096, 60 FPS, 1 hora, 300 camadas visuais e 200 clipes de áudio.
 
 Numa VPS, use `HOST=0.0.0.0`, volume persistente e HTTPS com Nginx/Caddy. **Não exponha publicamente sem controle de acesso**: o servidor executa HTML, comandos locais e downloads. Proteja com VPN ou proxy autenticado, limite origens, upload, memória e CPU. IDs aleatórios permitem consultar aquele job/mídia e não devem ser compartilhados. Não há endpoint listando todos os jobs ou músicas.
 

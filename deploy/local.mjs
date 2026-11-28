@@ -96,7 +96,7 @@ try {
     const port = process.env.APP_PORT || '8080';
     stream('node', [productionEntry], { ...credentials(), HOST: host, PORT: port, NITRO_HOST: host, NITRO_PORT: port, NODE_ENV: 'production' });
   } else if (command === 'render') {
-    const env = { HOST: '127.0.0.1', PORT: '4400', ...credentials(), DATA_DIR: join(state, 'renders'), RENDER_CONCURRENCY: '6' };
+    const env = { HOST: '127.0.0.1', PORT: '4400', ...credentials(), DATA_DIR: join(state, 'renders'), RENDER_CONCURRENCY: '50' };
     stream('node', [join(root, 'render-server/server.mjs')], env);
   } else if (command === 'test') {
     stream('node', ['--test', join(root, 'scripts/saas-integration.test.mjs')], credentials());

@@ -5,10 +5,10 @@ export const validJobId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][
 
 /** Disk is the source of truth; no browser or HTTP request owns a running render. */
 export class RenderQueue {
-  constructor(root, render, concurrency = 6) {
+  constructor(root, render, concurrency = 50) {
     this.root = root;
     this.render = render;
-    this.concurrency = Math.max(1, Math.min(8, Number(concurrency) || 6));
+    this.concurrency = Math.max(1, Math.min(100, Number(concurrency) || 50));
     this.jobs = new Map();
     this.active = 0;
     this.pendingIds = new Set();
@@ -58,7 +58,9 @@ export class RenderQueue {
   }
   pump() {
     while (this.active < this.concurrency) {
-      const job = [...this.jobs.values()].filter((j) => j.status === "na fila").sort((a, b) => a.criadoEm - b.criadoEm)[0];
+      // One render at a time per customer; different customers render simultaneously.
+      const busy = new Set([...this.jobs.values()].filter((j) => j.status === "renderizando").map((j) => j.userId));
+      const job = [...this.jobs.values()].filter((j) => j.status === "na fila" && !busy.has(j.userId)).sort((a, b) => a.criadoEm - b.criadoEm)[0];
       if (!job) return;
       // Reserve synchronously before any filesystem await.
       this.jobs.set(job.id, { ...job, status: "renderizando" });
