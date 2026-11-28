@@ -21,7 +21,7 @@ export function ShowcaseAdmin() {
   async function toggle(r: Row) {
     setBusy(r.id);
     const { error } = await supabase.from("showcase_videos").update({ hidden: !r.hidden }).eq("id", r.id);
-    setBusy(""); if (error) return toast.error("Não foi possível alterar.");
+    setBusy(""); if (error) { toast.error("Não foi possível alterar."); return; }
     toast.success(r.hidden ? "Vídeo voltou para a página inicial." : "Vídeo ocultado da página inicial."); void load();
   }
   async function remove(r: Row) {
@@ -29,7 +29,7 @@ export function ShowcaseAdmin() {
     setBusy(r.id);
     const { error } = await supabase.from("showcase_videos").delete().eq("id", r.id);
     if (!error) await renderFetch(`${base}/admin/showcase/${r.id}`, { method: "DELETE" }).catch(() => null);
-    setBusy(""); if (error) return toast.error("Não foi possível remover.");
+    setBusy(""); if (error) { toast.error("Não foi possível remover."); return; }
     toast.success("Vídeo removido."); void load();
   }
   if (!rows) return <p className="text-sm text-muted-foreground">Carregando…</p>;
