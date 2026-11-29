@@ -120,4 +120,22 @@ export const adminAction = createServerFn({ method:"POST" }).middleware([require
   if (profiles.error || codes.error || orders.error || usage.error || settings.error) throw new Error("Não foi possível carregar a administração.");
   const [customerCosts,totals]=await Promise.all([context.supabase.rpc("admin_customer_costs",{p_offset:from}),context.supabase.rpc("admin_cost_totals")]);
   return { profiles:profiles.data,count:profiles.count ?? 0,codes:codes.data,orders:orders.data,usage:usage.data,summary:summary.data,customerCosts:customerCosts.data??[],totals:totals.data,settings:settings.data,tokenConfigured:!!tokenStatus.data?.openai_encrypted };
+});async function assertAdmin(context:{supabase:any;userId:string}){ const { data } = await context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"}); if (!data) throw new Error("Acesso exclusivo da administração."); }
+export const adminGenerations = createServerFn({ method:"POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ page:z.number().int().min(0).max(100000).default(0) })).handler(async ({ data,context }) => {
+  await assertAdmin(context);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const from=data.page*30;
+  const { data:rows,error,count } = await supabaseAdmin.from("customer_projects").select("id,kind,name,updated_at,user_id,profiles(name,email)",{count:"exact"}).order("updated_at",{ascending:false}).range(from,from+29);
+  if (error) throw new Error("Não foi possível carregar as gerações.");
+  return { rows:(rows??[]).map((r)=>{ const p=r.profiles as unknown as {name:string;email:string}|null; return { id:r.id,kind:r.kind,name:r.name,updated_at:r.updated_at,customer:p?.name??"",email:p?.email??"" }; }),count:count??0 };
+});
+export const adminGenerationHtml = createServerFn({ method:"POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ id:z.string().min(1).max(100) })).handler(async ({ data,context }) => {
+  await assertAdmin(context);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data:row,error } = await supabaseAdmin.from("customer_projects").select("kind,data").eq("id",data.id).maybeSingle();
+  if (error || !row) throw new Error("Geração não encontrada.");
+  const d=(row.data ?? {}) as Record<string,unknown>;
+  const list=(Array.isArray(d["cenas"])?d["cenas"]:Array.isArray(d["overlays"])?d["overlays"]:[]) as Record<string,unknown>[];
+  const items=list.map((c,i)=>({ label:String(c["titulo"]??c["texto"]??`Item ${i+1}`), duration:Number(c["duracao"]??(Number(c["fim"]??0)-Number(c["inicio"]??0)))||0, html:typeof c["html"]==="string"?c["html"]:"", rejected:typeof c["htmlRejeitado"]==="string"?c["htmlRejeitado"]:"" }));
+  return { kind:row.kind, items };
 });
