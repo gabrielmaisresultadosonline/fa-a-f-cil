@@ -1,12 +1,16 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowUpRight, Clapperboard, Sparkles, Layers, AudioLines, Film, ArrowRight, Check, ShieldCheck, Play, MoveUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MotionShowcase } from "@/components/motion/MotionShowcase";
 import { ShowcaseGallery } from "@/components/motion/ShowcaseGallery";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { pageHead } from "@/lib/head";
+import { desktopEntryRedirect, isDesktopInstallation } from "@/lib/desktopEntry";
 
 export const Route = createFileRoute("/")({
+  beforeLoad: () => {
+    if (desktopEntryRedirect("/", isDesktopInstallation())) throw redirect({ to: "/dashboard", replace: true });
+  },
   head: () => pageHead("IA brasileira para vídeos", "Transforme suas ideias em vídeos com a IA MRO: direção criativa, roteiro, motion, efeitos, edição e MP4."),
   component: Sales,
 });

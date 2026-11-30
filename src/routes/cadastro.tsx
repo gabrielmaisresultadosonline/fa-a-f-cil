@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { AuthForm } from "@/components/motion/AuthForm";
 import { pageHead } from "@/lib/head";
-export const Route=createFileRoute("/cadastro")({head:()=>pageHead("Criar conta","Cadastre-se para criar vídeos com a IA MRO."),component:()=> <AuthForm mode="signup"/>});
+import { desktopEntryRedirect, isDesktopInstallation } from "@/lib/desktopEntry";
+export const Route=createFileRoute("/cadastro")({beforeLoad:()=>{if(desktopEntryRedirect("/cadastro",isDesktopInstallation()))throw redirect({to:"/dashboard",replace:true});},head:()=>pageHead("Criar conta","Cadastre-se para criar vídeos com a IA MRO."),component:()=> <AuthForm mode="signup"/>});

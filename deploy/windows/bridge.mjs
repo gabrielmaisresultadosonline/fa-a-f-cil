@@ -104,6 +104,9 @@ http.createServer(async(req,res)=>{
     if(!['localhost:8085','127.0.0.1:8085'].includes(req.headers.host))return json(res,403,{erro:'Origem inválida.'});
     if(req.headers.origin&&!['http://localhost:8085','http://127.0.0.1:8085'].includes(req.headers.origin))return json(res,403,{erro:'Origem inválida.'});
     const u=new URL(req.url,'http://localhost:8085');
+    if(req.method==='GET'&&['/','/cadastro'].includes(u.pathname)){
+      res.writeHead(302,{Location:'/dashboard','Cache-Control':'no-store'});return res.end();
+    }
     if(u.pathname==='/auth/v1/token'&&req.method==='POST'&&u.searchParams.get('grant_type')==='password'){
       const d=await body(req);return json(res,200,await login(d.email,d.password));
     }

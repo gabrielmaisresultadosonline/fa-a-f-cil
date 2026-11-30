@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Entrada direta no localhost
+- [x] Abrir dashboard protegido/login sem vendas ou cadastro local, preservando autenticação e licença central e as páginas públicas do domínio
+- [x] Verificar entrada/ambiente/licenças: 19 testes passaram; login sem cadastro conferido em 390px com modo desktop simulado e cadastro do domínio preservado
+- [ ] Validar login central completo no instalador — depende de Windows real e atualização da VPS/ZIP pelo operador
 ## Resultado das etapas no Windows PowerShell
 - [x] Preservar código real de saída em configuração do banco, aplicativo, renderizador, UVR, parada e elevação; 22 testes passaram, incluindo continuidade após sucesso, falha real e processos rápidos; abertura automática e execução nativa conferidas por leitura (Windows real ainda pendente; banco criado preservado)
 ## Primeira instalação sem banco criado

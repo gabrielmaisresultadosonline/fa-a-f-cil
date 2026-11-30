@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { localCredentials, localEnvironment } from './local-env.mjs';
 const status = { API_URL: 'http://127.0.0.1:54321', ANON_KEY: 'local-publishable-fixture', SERVICE_ROLE_KEY: 'local-service-fixture' };
+test('only the desktop installer enables login-only entry', () => {
+  assert.equal(localEnvironment(status, 'fixture', { MRO_DEPLOYMENT_MODE: 'desktop' }).VITE_MRO_DEPLOYMENT_MODE, 'desktop');
+  assert.equal(localEnvironment(status, 'fixture', { MRO_DEPLOYMENT_MODE: 'vps', VITE_MRO_DEPLOYMENT_MODE: 'desktop' }).VITE_MRO_DEPLOYMENT_MODE, '');
+});
 test('local installation refuses a remote backend before any operation', () => {
   assert.throws(() => localCredentials({ ...status, API_URL: 'https://example.com' }), /só pode usar o banco local/);
 });

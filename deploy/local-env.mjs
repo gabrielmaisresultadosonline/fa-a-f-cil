@@ -19,6 +19,7 @@ export function localEnvironment(status, privateKey, base = {}) {
   const clean = Object.fromEntries(Object.entries(base).filter(([key]) => !key.startsWith('SUPABASE_') && !key.startsWith('VITE_SUPABASE_') && !['DATABASE_URL', 'MRO_PRIVATE_SETTINGS_KEY', 'AUTH_URL', 'AUTH_PUBLISHABLE_KEY', 'APP_ORIGIN', 'CORS_ORIGINS'].includes(key)));
   return {
     ...clean,
+    VITE_MRO_DEPLOYMENT_MODE: base.MRO_DEPLOYMENT_MODE === 'desktop' ? 'desktop' : '',
     VITE_SUPABASE_URL: publicUrl,
     VITE_SUPABASE_PUBLISHABLE_KEY: publishable,
     VITE_SUPABASE_ANON_KEY: publishable,
