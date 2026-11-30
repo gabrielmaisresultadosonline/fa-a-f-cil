@@ -10,6 +10,7 @@ if (-not $admin) {
 }
 $ProgressPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'progress.ps1')
+. (Join-Path $PSScriptRoot 'lifecycle.ps1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 function Get-Verified([string]$Url, [string]$File, [string]$Sha256, [string]$Label) {
   for ($try = 1; $try -le 3; $try++) {
@@ -41,8 +42,17 @@ try {
   # Stop a running copy so files can be replaced; data folders are never touched.
   Stop-ScheduledTask -TaskName 'MotionMRO - Iniciar' -ErrorAction SilentlyContinue
   $pidFile = Join-Path $state 'supervisor.pid'
-  if (Test-Path $pidFile) { & taskkill.exe /PID (Get-Content $pidFile) /T /F 2>$null | Out-Null }
-  if (Test-Path (Join-Path $tools 'pgsql\bin\pg_ctl.exe')) { & (Join-Path $tools 'pgsql\bin\pg_ctl.exe') stop -D (Join-Path $state 'pgdata') -m fast 2>$null | Out-Null }
+  if (Test-Path -LiteralPath $pidFile -PathType Leaf) {
+    $supervisorId = 0
+    if ([int]::TryParse((Get-Content $pidFile -Raw).Trim(), [ref]$supervisorId) -and $supervisorId -gt 0 -and
+        (Get-Process -Id $supervisorId -ErrorAction SilentlyContinue)) {
+      Write-Host 'Encerrando a cópia anterior do MotionMRO...'
+      $previous = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\taskkill.exe') -ArgumentList "/PID $supervisorId /T /F" -NoNewWindow -PassThru
+      $previous.WaitForExit()
+      if ($previous.ExitCode -ne 0) { Write-Host 'A cópia anterior não foi encerrada; se houver arquivos em uso, feche o MotionMRO e tente novamente.' -ForegroundColor Yellow }
+    }
+  }
+  Stop-ExistingPostgres (Join-Path $tools 'pgsql\bin\pg_ctl.exe') (Join-Path $state 'pgdata')
 
   $source = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
   if ($Update) {

@@ -1,4 +1,6 @@
 # Roadmap MotionMRO
+## Primeira instalação sem banco criado
+- [x] Pular parada do PostgreSQL ausente ou já parado e evitar falhas por stderr nativo; seis testes de ciclo de vida e três de pacote passaram, sintaxe validada; criação do banco, INSTALAR/ATUALIZAR/ABRIR e inicialização automática conferidos por leitura (Windows real ainda pendente)
 ## Abertura do instalador no Windows
 - [x] Corrigir formato dos três arquivos CMD (ASCII/CRLF e PowerShell pelo caminho do Windows), preservar CRLF no Git e normalizar entradas do ZIP; três testes de pacote passaram (execução em Windows real ainda pendente)
 ## Progresso do instalador Windows

@@ -7,3 +7,4 @@
 
 - Use progress.ps1 for installer transfers, extraction and command heartbeats; percentages must represent measured work, and stalled downloads must fail with a named stage.
 - Keep CMD launchers ASCII with CRLF and resolve PowerShell through SystemRoot; normalize every CMD ZIP entry to CRLF so Linux packaging cannot truncate Windows commands.
+- Use lifecycle.ps1 to stop PostgreSQL only after PG_VERSION and pg_ctl status confirm an initialized running database; treat absent/stopped instances as normal and real shutdown failures as blockers, preserving all data.
