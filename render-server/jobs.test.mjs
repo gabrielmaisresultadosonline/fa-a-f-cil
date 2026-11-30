@@ -85,7 +85,9 @@ test("rejects removal of running work and invalid paths", async () => {
     await assert.rejects(q.remove(id), /Aguarde/);
     assert.throws(() => q.directory("../../etc"), /inválido/);
     assert.throws(() => validateManifest({ ...manifest, engine: "shell" }), /Motor/);
-    assert.throws(() => validateManifest({ ...manifest, overlays: [{ inicio: 0, fim: 2, html: "test" }] }), /Camada/);
+    assert.throws(() => validateManifest({ ...manifest, overlays: [{ inicio: 0, fim: 2, html: 5 }] }), /Camada/);
+    const clamped = validateManifest({ ...manifest, overlays: [{ inicio: 0, fim: manifest.duracao + 3, html: "a" }, { inicio: manifest.duracao + 1, fim: manifest.duracao + 2, html: "b" }] });
+    assert.equal(clamped.overlays.length, 1); assert.equal(clamped.overlays[0].fim, 1);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 async function peak(users) {
