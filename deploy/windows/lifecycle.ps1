@@ -1,9 +1,9 @@
 ﻿# Only stop a database that is initialized and actually running; never modify its data.
+. (Join-Path $PSScriptRoot 'process.ps1')
 function Invoke-PostgresControl([string]$Executable, [string]$Arguments) {
-  # Start-Process avoids PowerShell 5 treating native stderr as a terminating error.
-  $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -NoNewWindow -PassThru
-  $process.WaitForExit()
-  return $process.ExitCode
+  $process = Start-InstallerProcess $Executable $Arguments
+  try { $process.WaitForExit(); return $process.ExitCode }
+  finally { $process.Dispose() }
 }
 function Stop-ExistingPostgres([string]$Executable, [string]$Data) {
   if (-not (Test-Path -LiteralPath $Executable -PathType Leaf) -or

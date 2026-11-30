@@ -1,12 +1,15 @@
 ﻿param([switch]$Update)
 # MotionMRO for Windows without virtualization: every service runs natively on this PC.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'process.ps1')
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
   $a = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
   if ($Update) { $a += ' -Update' }
-  $p = Start-Process powershell.exe -ArgumentList $a -Verb RunAs -Wait -PassThru
-  exit $p.ExitCode
+  $p = Start-InstallerProcess (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') $a -Elevated
+  try { $p.WaitForExit(); $result = $p.ExitCode }
+  finally { $p.Dispose() }
+  exit $result
 }
 $ProgressPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'progress.ps1')
@@ -47,9 +50,11 @@ try {
     if ([int]::TryParse((Get-Content $pidFile -Raw).Trim(), [ref]$supervisorId) -and $supervisorId -gt 0 -and
         (Get-Process -Id $supervisorId -ErrorAction SilentlyContinue)) {
       Write-Host 'Encerrando a cópia anterior do MotionMRO...'
-      $previous = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\taskkill.exe') -ArgumentList "/PID $supervisorId /T /F" -NoNewWindow -PassThru
-      $previous.WaitForExit()
-      if ($previous.ExitCode -ne 0) { Write-Host 'A cópia anterior não foi encerrada; se houver arquivos em uso, feche o MotionMRO e tente novamente.' -ForegroundColor Yellow }
+      $previous = Start-InstallerProcess (Join-Path $env:SystemRoot 'System32\taskkill.exe') "/PID $supervisorId /T /F"
+      try {
+        $previous.WaitForExit()
+        if ($previous.ExitCode -ne 0) { Write-Host 'A cópia anterior não foi encerrada; se houver arquivos em uso, feche o MotionMRO e tente novamente.' -ForegroundColor Yellow }
+      } finally { $previous.Dispose() }
     }
   }
   Stop-ExistingPostgres (Join-Path $tools 'pgsql\bin\pg_ctl.exe') (Join-Path $state 'pgdata')

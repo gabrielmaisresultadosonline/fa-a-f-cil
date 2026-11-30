@@ -1,4 +1,5 @@
 ﻿# Percentages describe measured bytes/entries, never elapsed time.
+. (Join-Path $PSScriptRoot 'process.ps1')
 $script:CurrentStage = 'Preparação'
 $script:StageNumber = 0
 function Set-InstallStage([string]$Label) {
@@ -97,11 +98,13 @@ function Copy-SourceWithProgress([string]$Source, [string]$Dest) {
 function Invoke-InstallCommand([string]$Executable, [string]$Arguments, [string]$Label) {
   Write-Host "$Label — iniciando; acompanhe as mensagens abaixo."
   $clock = [Diagnostics.Stopwatch]::StartNew()
-  $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -NoNewWindow -PassThru
-  while (-not $process.WaitForExit(10000)) {
-    Write-Host "$Label — em execução há $([int]$clock.Elapsed.TotalSeconds)s (esta etapa não informa porcentagem)."
-  }
-  $process.WaitForExit()
-  if ($process.ExitCode -ne 0) { throw "$Label falhou (código $($process.ExitCode)). Confira as mensagens acima." }
+  $process = Start-InstallerProcess $Executable $Arguments
+  try {
+    while (-not $process.WaitForExit(10000)) {
+      Write-Host "$Label — em execução há $([int]$clock.Elapsed.TotalSeconds)s (esta etapa não informa porcentagem)."
+    }
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { throw "$Label falhou (código $($process.ExitCode)). Confira as mensagens acima." }
+  } finally { $process.Dispose() }
   Write-Host "$Label — concluído."
 }

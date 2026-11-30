@@ -1,4 +1,6 @@
 # Roadmap MotionMRO
+## Resultado das etapas no Windows PowerShell
+- [x] Preservar código real de saída em configuração do banco, aplicativo, renderizador, UVR, parada e elevação; 22 testes passaram, incluindo continuidade após sucesso, falha real e processos rápidos; abertura automática e execução nativa conferidas por leitura (Windows real ainda pendente; banco criado preservado)
 ## Primeira instalação sem banco criado
 - [x] Pular parada do PostgreSQL ausente ou já parado e evitar falhas por stderr nativo; seis testes de ciclo de vida e três de pacote passaram, sintaxe validada; criação do banco, INSTALAR/ATUALIZAR/ABRIR e inicialização automática conferidos por leitura (Windows real ainda pendente)
 ## Abertura do instalador no Windows
