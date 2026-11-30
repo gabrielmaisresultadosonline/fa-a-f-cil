@@ -1,6 +1,6 @@
 @echo off
-chcp 65001 >nul
+setlocal
 title INSTALAR - MotionMRO
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy\windows\install.ps1"
-if errorlevel 1 echo A instalação não terminou. Consulte a mensagem acima e execute INSTALAR novamente.
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy\windows\install.ps1"
+if errorlevel 1 echo A instalacao nao terminou. Consulte a mensagem acima e execute INSTALAR novamente.
 pause

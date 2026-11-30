@@ -1,4 +1,6 @@
 # Roadmap MotionMRO
+## Abertura do instalador no Windows
+- [x] Corrigir formato dos três arquivos CMD (ASCII/CRLF e PowerShell pelo caminho do Windows), preservar CRLF no Git e normalizar entradas do ZIP; três testes de pacote passaram (execução em Windows real ainda pendente)
 ## Progresso do instalador Windows
 - [x] Mostrar etapas, porcentagem real/MB/velocidade nos downloads, progresso de extração/cópia, avisos de espera e etapa de falha; nove testes PowerShell/pacote passaram, incluindo download sem dados por 60s (instalação completa em Windows continua pendente)
 ## Narração opcional ElevenLabs
