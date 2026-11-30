@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { localCredentials } from '../local-env.mjs';
 import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
+import { loginWithInstallation, normalizeEmail, LOCAL_PLAN } from './desktop-account.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -25,8 +26,8 @@ async function persist(){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm'
 await persist();
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function body(req){let s='';for await(const b of req){s+=b;if(s.length>10000)throw new Error('Pedido inválido.');}return JSON.parse(s||'{}');}
-async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error('Operação local recusada.');return r.status===204?null:r.json();}
-async function central(data,token=session.accessToken){const r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});const j=await r.json();if(!r.ok)throw new Error(j.erro||'Acesso MotionMRO indisponível.');return j;}
+async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error(`Operação local recusada (${r.status}).`);return r.status===204?null:r.json();}
+async function central(data,token=session.accessToken){const r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo});return j;}
 // Serialize refresh-token rotation, login and durable session updates.
 let chain=Promise.resolve();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
@@ -36,16 +37,18 @@ async function access(userId){return locked(async()=>{
   return central({action:'check',installationId:session.installationId,version});
 });}
 async function login(email,password){return locked(async()=>{
-  const accepted=await central({action:'login',email,password,installationId:session.installationId,version},null);
-  if(session.userId&&session.userId!==accepted.userId)throw new Error('Esta instalação está vinculada a outra conta.');
-  const users=await local('/auth/v1/admin/users?filter='+encodeURIComponent(email));
-  let user=users.users?.find(u=>u.email===email);
+  email=normalizeEmail(email);
+  const {accepted,switched}=await loginWithInstallation(session,email,(installationId)=>central({action:'login',email,password,installationId,version},null));
+  if(switched){session.localUserId=undefined;session.refreshToken=undefined;session.accessToken=undefined;}
+  await persist();
+  const users=await local('/auth/v1/admin/users?filter='+encodeURIComponent(email)+'&per_page=1000');
+  let user=users.users?.find(u=>normalizeEmail(u.email)===email);
   const localPassword=session.localPassword||randomBytes(48).toString('base64url');
   if(!user)user=await local('/auth/v1/admin/users','POST',{email,password:localPassword,email_confirm:true,user_metadata:{name:email.split('@')[0],whatsapp:''}});
   else await local('/auth/v1/admin/users/'+user.id,'PUT',{password:localPassword,email_confirm:true});
   const roles=await local('/rest/v1/user_roles?user_id=eq.'+user.id+'&role=eq.admin');
   if(!roles.length)await local('/rest/v1/user_roles','POST',{user_id:user.id,role:'admin'});
-  await local('/rest/v1/saas_accounts?user_id=eq.'+user.id,'PATCH',{plan:accepted.plan});
+  await local('/rest/v1/saas_accounts?user_id=eq.'+user.id,'PATCH',{plan:LOCAL_PLAN});
   await local('/rest/v1/app_settings?id=eq.true','PATCH',{render_url:'http://localhost:8085/render',sales_enabled:false,...(!session.localUserId?{render_engine:'hyperframes'}:{})});
   Object.assign(session,accepted,{localUserId:user.id,localPassword});await persist();
   const r=await fetch(db.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:db.publishable,'Content-Type':'application/json'},body:JSON.stringify({email,password:localPassword})});
