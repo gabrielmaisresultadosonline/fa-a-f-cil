@@ -6,7 +6,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID }
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { localCredentials } from '../local-env.mjs';
-import { nativeStatus } from './native/common.mjs';
+import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
 
 const state=join(homedir(),'.local/share/motionmro');
@@ -110,7 +110,7 @@ http.createServer(async(req,res)=>{
     if(u.pathname==='/auth/v1/token'&&req.method==='POST'&&u.searchParams.get('grant_type')==='password'){
       const d=await body(req);return json(res,200,await login(d.email,d.password));
     }
-    if(['/auth/v1/signup','/auth/v1/admin/users'].some(p=>u.pathname.startsWith(p)))return json(res,403,{erro:'Cadastre ou gerencie sua conta em https://motionmro.com.br.'});
+    if(['/auth/v1/signup','/auth/v1/admin/users','/auth/v1/recover','/auth/v1/otp','/auth/v1/magiclink'].some(p=>u.pathname.startsWith(p)))return json(res,403,{erro:'Cadastre ou gerencie sua conta em https://motionmro.com.br.'});
     const auth=req.headers.authorization;
     let userId;
     if(auth?.startsWith('Bearer ')&&auth!==`Bearer ${db.publishable}`){
@@ -127,7 +127,7 @@ http.createServer(async(req,res)=>{
     if(u.pathname.startsWith('/auth/v1/token')){if(!session.localUserId)throw new Error('Entre com sua conta.');await access(session.localUserId);}
     const isBackend=/^\/(auth|rest|storage|realtime)\/v1\//.test(u.pathname);
     const isRender=u.pathname.startsWith('/render');
-    const target=isBackend?db.url:isRender?'http://127.0.0.1:4400':'http://127.0.0.1:8080';
+    const target=isBackend?db.url:isRender?`http://127.0.0.1:${PORTS.render}`:`http://127.0.0.1:${PORTS.app}`;
     const path=isRender?u.pathname.slice(7)||'/':u.pathname;
     const headers={...req.headers};delete headers['content-length'];delete headers.connection;
     const upstream=await fetch(target+path+u.search,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),redirect:'manual'});

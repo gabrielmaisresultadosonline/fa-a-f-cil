@@ -17,8 +17,8 @@ const node = process.execPath;
 const services = [
   { name: 'postgrest', cmd: join(tools, 'postgrest', bin('postgrest')), args: () => [writePostgrestConfig(readNative())], env: { PATH } },
   { name: 'gateway', cmd: node, args: () => [join(root, 'deploy/windows/native/gateway.mjs')], env: { PATH } },
-  { name: 'app', cmd: node, args: () => [join(root, '.output/server/index.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: '8080', NITRO_HOST: '127.0.0.1', NITRO_PORT: '8080', NODE_ENV: 'production' } },
-  { name: 'render', cmd: node, args: () => [join(root, 'render-server/server.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: '4400', DATA_DIR: join(state, 'renders'), RENDER_CONCURRENCY: '1', PUPPETEER_CACHE_DIR: join(state, 'puppeteer'), UVR_MODEL_DIR: join(state, 'uvr-models'), AUDIO_SEPARATOR_COMMAND: join(tools, 'audio', 'bin', bin('audio-separator')) } },
+  { name: 'app', cmd: node, args: () => [join(root, '.output/server/index.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: String(PORTS.app), NITRO_HOST: '127.0.0.1', NITRO_PORT: String(PORTS.app), NODE_ENV: 'production' } },
+  { name: 'render', cmd: node, args: () => [join(root, 'render-server/server.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: String(PORTS.render), DATA_DIR: join(state, 'renders'), RENDER_CONCURRENCY: '1', PUPPETEER_CACHE_DIR: join(state, 'puppeteer'), UVR_MODEL_DIR: join(state, 'uvr-models'), AUDIO_SEPARATOR_COMMAND: join(tools, 'audio', 'bin', bin('audio-separator')) } },
   { name: 'bridge', cmd: node, args: () => [join(root, 'deploy/windows/bridge.mjs')], env: base },
 ];
 let stopping = false;
@@ -44,4 +44,4 @@ process.on('SIGINT', stop); process.on('SIGTERM', stop);
 try { startPostgres(); } catch (e) { console.error(e.message); }
 for (const s of services) launch(s);
 setInterval(() => { try { startPostgres(); } catch {} }, 30000);
-console.log(`MotionMRO local iniciado (portas ${PORTS.gateway}, 8080, 4400, 8085).`);
+console.log(`MotionMRO local iniciado (portas ${PORTS.gateway}, ${PORTS.app}, ${PORTS.render}, ${PORTS.bridge}).`);

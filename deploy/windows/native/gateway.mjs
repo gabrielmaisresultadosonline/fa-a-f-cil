@@ -96,13 +96,10 @@ async function auth(req, res, path, url) {
     }
     return fail(res, 400, 'Tipo de acesso não suportado.', 'unsupported_grant_type');
   }
-  if (path === '/signup' && req.method === 'POST') {
-    const d = await readBody(req);
-    const u = await createUser({ email: d.email, password: d.password, data: d.data, confirm: true });
-    return send(res, 200, await session(u));
-  }
+  // Desktop accounts come only from the central MotionMRO login (bridge, service role); no local self-signup.
+  if (path === '/signup') return fail(res, 403, 'Cadastre ou gerencie sua conta em https://motionmro.com.br.', 'signup_disabled');
   if (path === '/recover' || path === '/otp' || path === '/resend') { await readBody(req); return send(res, 200, {}); }
-  if (path === '/settings') return send(res, 200, { external: { email: true }, disable_signup: false, mailer_autoconfirm: true });
+  if (path === '/settings') return send(res, 200, { external: { email: true }, disable_signup: true, mailer_autoconfirm: true });
   if (path === '/user' || path === '/logout') {
     if (who.role !== 'authenticated' || !who.sub) return fail(res, 401, 'Sessão inválida.', 'bad_jwt');
     if (path === '/logout') { await sql`UPDATE auth.refresh_tokens SET revoked = true WHERE user_id = ${who.sub}`; return send(res, 204); }

@@ -186,6 +186,9 @@ try {
     try { Invoke-WebRequest 'http://localhost:8085/' -UseBasicParsing -TimeoutSec 3 | Out-Null; $up = $true } catch { Start-Sleep -Seconds 2 }
   }
   if (-not $up) { throw "O MotionMRO não respondeu. Os registros estão em $state\logs." }
+  # The studio must be this installation's production build, never a developer server left open on the PC.
+  $page = (Invoke-WebRequest 'http://127.0.0.1:54380/auth' -UseBasicParsing -TimeoutSec 15).Content
+  if ($page -match '@vite/client|react-refresh') { throw 'Outro programa de desenvolvimento respondeu no lugar do MotionMRO. Feche janelas de terminal com "bun run dev" ou "npm run dev" e execute ATUALIZAR.' }
   Write-Host '============================================'
   Write-Host 'Tudo instalado, sem virtualização. Acesse http://localhost:8085'
   Write-Host 'Entre com o usuário e senha MotionMRO que recebeu.'

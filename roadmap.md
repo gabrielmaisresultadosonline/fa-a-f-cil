@@ -1,5 +1,6 @@
 # Roadmap MotionMRO
 ## Login nativo com conta do domínio
+- [x] Studio local em portas privadas (não 8080/4400) e cadastro local recusado; instalador recusa servidor de desenvolvimento no lugar do estúdio; 2 testes do gateway e 22 do instalador passaram (Windows real pendente)
 - [x] Configuração local explícita na compilação e login exclusivo de e-mail/senha; validação central existente preservada
 - [x] Configuração efetiva do Vite, isolamento de chaves e políticas testados; tela conferida em 390/1280px, páginas públicas do domínio preservadas
 - [ ] Confirmar login com a conta real após ATUALIZAR — depende do Windows e da conta na VPS do operador; erro de chave na instalação atual não reproduzido neste ambiente

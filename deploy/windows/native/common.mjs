@@ -9,7 +9,8 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 export const state = process.env.MRO_STATE_DIR || join(homedir(), '.local', 'share', 'motionmro');
 export const nativeFile = join(state, 'native.json');
 export const tools = process.env.MRO_TOOLS_DIR || join(process.env.LOCALAPPDATA || state, 'MotionMRO', 'tools');
-export const PORTS = { gateway: 54321, postgres: 54332, postgrest: 54333 };
+// App and renderer use private ports: a developer server on 8080/4400 must never be proxied as the studio.
+export const PORTS = { gateway: 54321, postgres: 54332, postgrest: 54333, app: 54380, render: 54340, bridge: 8085 };
 export const API_URL = `http://127.0.0.1:${PORTS.gateway}`;
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 

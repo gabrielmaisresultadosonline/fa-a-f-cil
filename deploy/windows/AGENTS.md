@@ -10,3 +10,5 @@
 - Keep CMD launchers ASCII with CRLF and resolve PowerShell through SystemRoot; normalize every CMD ZIP entry to CRLF so Linux packaging cannot truncate Windows commands.
 - Use lifecycle.ps1 to stop PostgreSQL only after PG_VERSION and pg_ctl status confirm an initialized running database; treat absent/stopped instances as normal and real shutdown failures as blockers, preserving all data.
 - Use process.ps1 for native exit-code checks, owning the process handle before waiting and explicitly launching CMD/BAT through cmd.exe; completed stages must be judged by real exit codes, not missing Start-Process status.
+- The native studio and renderer listen on private ports (PORTS.app/PORTS.render in native/common.mjs), never 8080/4400, and the installer rejects a dev-server page, so a forgotten `bun run dev` cannot be proxied as the studio with local signup.
+- The native gateway refuses /signup; desktop accounts exist only after the central motionmro.com.br login accepted them through the bridge.
