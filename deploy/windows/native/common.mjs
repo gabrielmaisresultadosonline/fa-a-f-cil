@@ -61,6 +61,16 @@ export const bin = (name) => process.platform === 'win32' ? `${name}.exe` : name
 export const pgBin = (name) => process.env.MRO_PG_BIN ? join(process.env.MRO_PG_BIN, bin(name)) : join(tools, 'pgsql', 'bin', bin(name));
 export const pgData = join(state, 'pgdata');
 /** libpq reads PG* variables; other PostgreSQL installs on the PC must not redirect ours. */
+/** Windows keeps one case-insensitive Path; duplicates (Path + PATH) make the child pick an arbitrary one, so the last value wins under PATH. */
 export function cleanEnv(env = process.env) {
-  return { ...Object.fromEntries(Object.entries(env).filter(([k]) => !/^PG/i.test(k))), PGSSLMODE: 'disable', PGGSSENCMODE: 'disable' };
+  const out = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (/^PG/i.test(k)) continue;
+    if (/^path$/i.test(k)) { delete out.PATH; out.PATH = v; continue; }
+    out[k] = v;
+  }
+  return { ...out, PGSSLMODE: 'disable', PGGSSENCMODE: 'disable' };
 }
+/** PostgREST for Windows links libpq.dll and its OpenSSL/zlib DLLs, shipped only in PostgreSQL's bin folder. */
+export const pgBinDir = () => process.env.MRO_PG_BIN || join(tools, 'pgsql', 'bin');
+export const STATUS_DLL_NOT_FOUND = 3221225781;

@@ -125,6 +125,15 @@ try {
 
   $env:Path = "$tools;$nodeDir;$(Join-Path $tools 'ffmpeg\bin');$env:Path"
   $env:MRO_TOOLS_DIR = $tools
+  # PostgREST loads libpq.dll and its OpenSSL/zlib DLLs from PostgreSQL's bin folder; prove it opens before starting services.
+  $pgrst = Join-Path $tools 'postgrest\postgrest.exe'
+  $savedPath = $env:Path; $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $env:Path = "$(Join-Path $tools 'pgsql\bin');$env:Path"
+  try { & $pgrst --version *> $null } catch { }
+  $pgrstExit = $LASTEXITCODE; $env:Path = $savedPath; $ErrorActionPreference = $savedPref
+  if ($pgrstExit -eq -1073741515) { throw "O PostgREST não abriu: falta um arquivo DLL. Confira se a pasta $tools\pgsql\bin existe e execute ATUALIZAR novamente." }
+  if ($pgrstExit -ne 0) { throw "O PostgREST não abriu (código $pgrstExit). Execute ATUALIZAR novamente." }
+  Write-Host 'PostgREST verificado.'
   $env:MRO_BUN = Join-Path $tools 'bun.exe'
   $env:PUPPETEER_CACHE_DIR = Join-Path $state 'puppeteer'
   Set-Location $app
