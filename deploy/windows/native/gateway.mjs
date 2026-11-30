@@ -220,7 +220,9 @@ async function rest(req, res, path, url) {
   const headers = { ...req.headers };
   delete headers.host; delete headers.connection; delete headers['content-length'];
   if (!headers.authorization && headers.apikey) headers.authorization = `Bearer ${headers.apikey}`;
-  const upstream = await fetch(`http://127.0.0.1:${PORTS.postgrest}${path}${url.search}`, { method: req.method, headers, ...(['GET', 'HEAD'].includes(req.method) ? {} : { body: Readable.toWeb(req), duplex: 'half' }) });
+  // While the data service starts or restarts, answer 503 (retryable) instead of a generic 500.
+  const upstream = await fetch(`http://127.0.0.1:${PORTS.postgrest}${path}${url.search}`, { method: req.method, headers, ...(['GET', 'HEAD'].includes(req.method) ? {} : { body: Readable.toWeb(req), duplex: 'half' }) })
+    .catch(() => { throw Object.assign(new Error('O serviço local de dados está iniciando. Tente novamente em alguns segundos.'), { status: 503, code: 'service_starting' }); });
   const out = Object.fromEntries(upstream.headers);
   delete out['content-encoding']; delete out['content-length']; delete out['transfer-encoding'];
   res.writeHead(upstream.status, { ...out, ...cors });
