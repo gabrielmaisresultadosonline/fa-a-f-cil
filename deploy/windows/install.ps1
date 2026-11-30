@@ -1,4 +1,4 @@
-param([switch]$Update)
+﻿param([switch]$Update)
 $ErrorActionPreference = 'Stop'
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
@@ -42,10 +42,19 @@ try {
     $base = 'https://cloud-images.ubuntu.com/wsl/releases/24.04/current/'
     $name = 'ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz'
     $rootfs = Join-Path $homeDir $name
-    Invoke-WebRequest ($base + $name) -OutFile $rootfs -UseBasicParsing
-    $sums = (Invoke-WebRequest ($base + 'SHA256SUMS') -UseBasicParsing).Content
-    $line = ($sums -split "`n" | Where-Object { $_ -match [regex]::Escape($name) } | Select-Object -First 1)
-    if (-not $line -or (Get-FileHash $rootfs -Algorithm SHA256).Hash.ToLower() -ne ($line -split '\s+')[0]) { throw 'A verificação do Ubuntu falhou. Execute novamente.' }
+    $ProgressPreference = 'SilentlyContinue'
+    $sumsFile = Join-Path $homeDir 'ubuntu-SHA256SUMS'
+    $ok = $false
+    for ($try = 1; $try -le 3 -and -not $ok; $try++) {
+      Invoke-WebRequest ($base + 'SHA256SUMS') -OutFile $sumsFile -UseBasicParsing
+      $line = Get-Content $sumsFile | Where-Object { $_ -match [regex]::Escape($name) } | Select-Object -First 1
+      $expected = if ($line) { ($line.Trim() -split '\s+')[0].ToLower() } else { '' }
+      Invoke-WebRequest ($base + $name) -OutFile $rootfs -UseBasicParsing
+      $actual = (Get-FileHash $rootfs -Algorithm SHA256).Hash.ToLower()
+      if ($expected -and $actual -eq $expected) { $ok = $true } else { Write-Host "Download do Ubuntu incompleto (tentativa $try de 3). Baixando novamente..."; Remove-Item $rootfs -Force -ErrorAction SilentlyContinue }
+    }
+    Remove-Item $sumsFile -Force -ErrorAction SilentlyContinue
+    if (-not $ok) { throw 'A verificação do Ubuntu falhou após 3 tentativas. Confira a internet e execute novamente.' }
     & wsl.exe --import MotionMRO (Join-Path $homeDir 'linux') $rootfs --version 2
     if ($LASTEXITCODE -ne 0) { throw 'Não foi possível instalar WSL2. Habilite virtualização no computador.' }
     Remove-Item $rootfs -Force
