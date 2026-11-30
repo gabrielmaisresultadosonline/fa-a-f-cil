@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { localCredentials } from '../local-env.mjs';
 import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
-import { loginWithInstallation, normalizeEmail, LOCAL_PLAN } from './desktop-account.mjs';
+import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, waitUntilReady, LoginStageError } from './desktop-account.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -27,7 +27,7 @@ await persist();
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function body(req){let s='';for await(const b of req){s+=b;if(s.length>10000)throw new Error('Pedido inválido.');}return JSON.parse(s||'{}');}
 async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error(`Operação local recusada (${r.status}).`);return r.status===204?null:r.json();}
-async function central(data,token=session.accessToken){const r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo});return j;}
+async function central(data,token=session.accessToken){let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});}catch{throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo});return j;}
 // Serialize refresh-token rotation, login and durable session updates.
 let chain=Promise.resolve();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
@@ -38,9 +38,14 @@ async function access(userId){return locked(async()=>{
 });}
 async function login(email,password){return locked(async()=>{
   email=normalizeEmail(email);
-  const {accepted,switched}=await loginWithInstallation(session,email,(installationId)=>central({action:'login',email,password,installationId,version},null));
+  // Step 1: e-mail, password and plan are validated online by https://motionmro.com.br only.
+  let accepted,switched;
+  try{({accepted,switched}=await loginWithInstallation(session,email,(installationId)=>central({action:'login',email,password,installationId,version},null)));}
+  catch(e){throw centralLoginError(e);}
   if(switched){session.localUserId=undefined;session.refreshToken=undefined;session.accessToken=undefined;}
   await persist();
+  // Step 2: the accepted account opens this PC's local studio; wait while local services start.
+  if(!await waitUntilReady(localReady))throw new LoginStageError(`Sua conta foi confirmada em motionmro.com.br, mas o serviço local do MotionMRO ainda não iniciou. Aguarde um minuto e tente de novo; se continuar, execute ABRIR ou reinicie o computador. Registros: ${join(state,'logs')}`,503,'local');
   const users=await local('/auth/v1/admin/users?filter='+encodeURIComponent(email)+'&per_page=1000');
   let user=users.users?.find(u=>normalizeEmail(u.email)===email);
   const localPassword=session.localPassword||randomBytes(48).toString('base64url');
@@ -54,6 +59,8 @@ async function login(email,password){return locked(async()=>{
   const r=await fetch(db.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:db.publishable,'Content-Type':'application/json'},body:JSON.stringify({email,password:localPassword})});
   if(!r.ok)throw new Error('Login local indisponível.');return r.json();
 });}
+async function localReady(){const r=await fetch(db.url+'/rest/v1/app_settings?select=id&limit=1',{headers:{apikey:db.service,Authorization:`Bearer ${db.service}`},signal:AbortSignal.timeout(5000)});return r.ok;}
+async function centralReachable(){try{const r=await fetch(origin+'/',{method:'HEAD',signal:AbortSignal.timeout(8000)});return r.status<500;}catch{return false;}}
 async function sync(){
   if(!session.localUserId)return;
   await access(session.localUserId);
@@ -110,6 +117,11 @@ http.createServer(async(req,res)=>{
     if(req.method==='GET'&&['/','/cadastro'].includes(u.pathname)){
       res.writeHead(302,{Location:'/dashboard','Cache-Control':'no-store'});return res.end();
     }
+    // Public diagnostics without secrets: is the domain reachable and is the local data service up?
+    if(u.pathname==='/desktop/health'&&req.method==='GET'){
+      const [dominio,local]=await Promise.all([centralReachable(),localReady().catch(()=>false)]);
+      return json(res,200,{login:origin,dominio:dominio?'ok':'sem conexão',local:local?'ok':'iniciando'});
+    }
     if(u.pathname==='/auth/v1/token'&&req.method==='POST'&&u.searchParams.get('grant_type')==='password'){
       const d=await body(req);return json(res,200,await login(d.email,d.password));
     }
@@ -137,5 +149,5 @@ http.createServer(async(req,res)=>{
     const h=Object.fromEntries(upstream.headers);delete h['content-encoding'];delete h['content-length'];delete h['transfer-encoding'];
     const cookies=upstream.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies;
     res.writeHead(upstream.status,h);if(upstream.body)Readable.fromWeb(upstream.body).pipe(res);else res.end();
-  }catch(e){json(res,403,{erro:e.message||'Acesso não confirmado.',msg:e.message||'Acesso não confirmado.'});}
+  }catch(e){const m=e.message||'Acesso não confirmado.';json(res,e instanceof LoginStageError?e.status:403,{erro:m,msg:m,error_description:m});}
 }).listen(8085,'127.0.0.1',()=>console.log('MotionMRO local disponível em http://localhost:8085'));

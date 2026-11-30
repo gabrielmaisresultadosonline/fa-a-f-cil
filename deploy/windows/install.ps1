@@ -186,6 +186,16 @@ try {
     try { Invoke-WebRequest 'http://localhost:8085/' -UseBasicParsing -TimeoutSec 3 | Out-Null; $up = $true } catch { Start-Sleep -Seconds 2 }
   }
   if (-not $up) { throw "O MotionMRO não respondeu. Os registros estão em $state\logs." }
+  # Login is validated online by motionmro.com.br, but the local data service must be up to open the studio.
+  $health = $null
+  for ($i = 0; $i -lt 45; $i++) {
+    try { $health = Invoke-RestMethod 'http://localhost:8085/desktop/health' -TimeoutSec 15 } catch { $health = $null }
+    if ($health -and $health.local -eq 'ok') { break }
+    Write-Host "Aguardando o serviço local de dados — tentativa $($i + 1) de 45..."
+    Start-Sleep -Seconds 2
+  }
+  if (-not $health -or $health.local -ne 'ok') { throw "O serviço local de dados não iniciou. Os registros estão em $state\logs (postgrest.log e gateway.log)." }
+  if ($health.dominio -ne 'ok') { Write-Host 'Aviso: sem conexão com https://motionmro.com.br agora. O login precisa de internet para validar sua conta.' -ForegroundColor Yellow }
   # The studio must be this installation's production build, never a developer server left open on the PC.
   $page = (Invoke-WebRequest 'http://127.0.0.1:54380/auth' -UseBasicParsing -TimeoutSec 15).Content
   if ($page -match '@vite/client|react-refresh') { throw 'Outro programa de desenvolvimento respondeu no lugar do MotionMRO. Feche janelas de terminal com "bun run dev" ou "npm run dev" e execute ATUALIZAR.' }

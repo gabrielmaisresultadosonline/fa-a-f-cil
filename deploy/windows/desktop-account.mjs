@@ -30,3 +30,27 @@ export async function loginWithInstallation(session, email, attempt, newId = ran
   if (switched) session.allowPublic = false;
   return { accepted, switched };
 }
+
+/** Login failure with the HTTP status the studio should show; the stage says which side failed. */
+export class LoginStageError extends Error {
+  constructor(message, status, stage) { super(message); this.status = status; this.stage = stage; }
+}
+
+/**
+ * Account, password and plan are decided only by https://motionmro.com.br; this maps its answer
+ * (or its absence) to a clear message instead of a generic local refusal.
+ */
+export function centralLoginError(e) {
+  if (e?.codigo === 'central_unreachable') return new LoginStageError('Não foi possível conectar a https://motionmro.com.br para validar sua conta. Confira a internet e tente novamente.', 502, 'central');
+  return new LoginStageError(`motionmro.com.br recusou o acesso: ${e?.message || 'acesso não confirmado.'}`, 401, 'central');
+}
+
+/** Polls a readiness probe (local data service) so a login right after Windows starts does not fail. */
+export async function waitUntilReady(probe, { timeoutMs = 45000, intervalMs = 1500, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
+  const end = now() + timeoutMs;
+  for (;;) {
+    if (await Promise.resolve().then(probe).catch(() => false)) return true;
+    if (now() >= end) return false;
+    await sleep(intervalMs);
+  }
+}

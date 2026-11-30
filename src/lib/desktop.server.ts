@@ -59,7 +59,8 @@ export async function desktopApi(request:Request) {
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     if(d.action==="login") {
       const old=await supabaseAdmin.from("desktop_installations").select("user_id").eq("id",d.installationId).maybeSingle();
-      if(old.error||old.data&&old.data.user_id!==userId)throw new Error("Esta instalação pertence a outro cliente.");
+      if(old.error)throw new Error("Não foi possível consultar a instalação no servidor. Atualize a VPS e tente novamente.");
+      if(old.data&&old.data.user_id!==userId)throw new Error("Esta instalação pertence a outro cliente.");
       const l=await supabaseAdmin.from("desktop_licenses").upsert({user_id:userId},{onConflict:"user_id",ignoreDuplicates:true});
       const i=await supabaseAdmin.from("desktop_installations").upsert({id:d.installationId,user_id:userId,version:d.version,last_seen:new Date().toISOString()},{onConflict:"id",ignoreDuplicates:true});
       if(l.error||i.error)throw new Error("Não foi possível vincular a instalação.");

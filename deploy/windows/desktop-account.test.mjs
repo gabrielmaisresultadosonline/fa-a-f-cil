@@ -37,3 +37,31 @@ test('local plan is always one the local database accepts', () => {
   assert.equal(normalizeEmail(' MRO@Gmail.COM '), 'mro@gmail.com');
   assert.equal(isOwnerConflict(new Error('outra coisa')), false);
 });
+
+import { centralLoginError, waitUntilReady } from './desktop-account.mjs';
+
+test('a wrong password from the domain is reported as a domain refusal, not a local one', () => {
+  const e = centralLoginError(new Error('E-mail ou senha inválidos.'));
+  assert.equal(e.status, 401);
+  assert.equal(e.stage, 'central');
+  assert.match(e.message, /motionmro\.com\.br recusou o acesso: E-mail ou senha inválidos/);
+});
+
+test('an unreachable domain is reported as a connection problem', () => {
+  const e = centralLoginError(Object.assign(new Error('fetch failed'), { codigo: 'central_unreachable' }));
+  assert.equal(e.status, 502);
+  assert.match(e.message, /conectar a https:\/\/motionmro\.com\.br/);
+});
+
+test('login waits for the local data service that is still starting', async () => {
+  let t = 0, calls = 0;
+  const ok = await waitUntilReady(async () => ++calls >= 3, { timeoutMs: 10000, intervalMs: 1000, sleep: async (ms) => { t += ms; }, now: () => t });
+  assert.equal(ok, true);
+  assert.equal(calls, 3);
+});
+
+test('login gives up when the local data service never starts', async () => {
+  let t = 0;
+  const ok = await waitUntilReady(async () => { throw new Error('down'); }, { timeoutMs: 3000, intervalMs: 1000, sleep: async (ms) => { t += ms; }, now: () => t });
+  assert.equal(ok, false);
+});
