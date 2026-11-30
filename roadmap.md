@@ -111,3 +111,9 @@
 - [x] Fila persistente no servidor com progresso e recuperação após reinício
 - [x] Envio de Motion IA e Overlay, acompanhamento e download do MP4
 - [x] Testes de fila e recuperação; Motion IA real em ambos motores e Overlay FFmpeg com navegador fechado, retorno e download H.264/AAC
+
+## Perfil e diagnóstico do localhost
+- [ ] Ocultar modelo, motor e planos no PC; preservar tokens protegidos e consentimento explícito
+- [ ] Perfil com licença central, produções, tempo medido, espaço ocupado e limpeza segura
+- [ ] Saudação, suporte WhatsApp e página de registros locais ao vivo
+- [ ] Diagnosticar YouTube nativo e testar alterações; download real depende do Windows do cliente
