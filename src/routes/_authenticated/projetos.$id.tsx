@@ -113,7 +113,7 @@ function Editor() {
         <section className="flex min-w-0 flex-col gap-4">
           <div className="h-[45vh] min-h-[260px] sm:h-[56vh] sm:min-h-[320px]">
             <ScenePlayer scenes={single ? (cena ? [cena] : []) : ready} width={p.config.largura} height={p.config.altura}
-              start={single ? 0 : Math.max(0, ready.findIndex((c) => c.id === cena?.id))} playing={playing} loopSingle={single} sfx={!!p.config.sons} />
+              start={single ? 0 : Math.max(0, ready.findIndex((c) => c.id === cena?.id))} playing={playing} loopSingle={single} sfx={!!p.config.sons} {...(p.config.voz && p.narracaoAudio ? { narration: p.narracaoAudio } : {})} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={() => setPlaying((x) => !x)} className="inline-flex items-center gap-2 rounded-md bg-secondary px-3 py-2 text-sm">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{playing ? "Pausar" : "Reproduzir"}</button>

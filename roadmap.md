@@ -1,8 +1,9 @@
 # Roadmap MotionMRO
 ## Narração opcional ElevenLabs
-- [ ] Configurar token criptografado e voz própria no Admin central e local
-- [ ] Gerar fala contínua opcional, ajustar ao tempo do Motion e integrar prévia, editor e MP4
-- [ ] Testar regras, segurança e fluxo; chamada real depende de token ElevenLabs autorizado
+- [x] Configurar token criptografado e voz própria no Admin central e local
+- [x] Gerar fala contínua opcional, ajustar ao tempo do Motion e integrar prévia, editor e MP4
+- [x] Testar regras e ajuste de duração: 85 testes do app e 3 do renderizador passaram
+- [ ] Validar fala real — depende de token ElevenLabs e da atualização da VPS
 ## Instalação Windows para clientes
 - [x] Preparar ZIP com INSTALAR.cmd, dependências, inicialização automática e atualização preservando dados
 - [x] Validar sessão, licença, propriedade e revogação central por API; nenhuma credencial privilegiada distribuída

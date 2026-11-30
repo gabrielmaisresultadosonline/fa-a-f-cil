@@ -3,9 +3,9 @@ import type { Scene } from "@/lib/projects";
 import { scheduleSons } from "@/lib/sfx";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
 
-export function ScenePlayer({ scenes, width, height, start = 0, startOffset = 0, playing, onIndex, loopSingle, sfx = false, stageRef, noLoop }: {
+export function ScenePlayer({ scenes, width, height, start = 0, startOffset = 0, playing, onIndex, loopSingle, sfx = false, stageRef, noLoop, narration }: {
   scenes: Scene[]; width: number; height: number; start?: number; startOffset?: number; playing: boolean; onIndex?: (i: number) => void; loopSingle?: boolean;
-  sfx?: boolean; stageRef?: Ref<HTMLDivElement>; noLoop?: boolean;
+  sfx?: boolean; stageRef?: Ref<HTMLDivElement>; noLoop?: boolean; narration?: Blob;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.3);
@@ -18,6 +18,19 @@ export function ScenePlayer({ scenes, width, height, start = 0, startOffset = 0,
     ro.observe(el); return () => ro.disconnect();
   }, [width, height]);
   const cur = scenes[i];
+  const voice = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (!narration) return;
+    const audio = new Audio(URL.createObjectURL(narration)); voice.current = audio;
+    return () => { audio.pause(); URL.revokeObjectURL(audio.src); voice.current = null; };
+  }, [narration]);
+  useEffect(() => {
+    const audio = voice.current; if (!audio) return;
+    if (!playing || loopSingle) { audio.pause(); return; }
+    const at = scenes.slice(0, i).reduce((sum, scene) => sum + scene.duracao, 0) + startOffset;
+    if (Math.abs(audio.currentTime - at) > 0.25) audio.currentTime = at;
+    void audio.play().catch(() => {});
+  }, [playing, loopSingle, i, nonce, scenes, startOffset]);
   useEffect(() => { onIndex?.(i); }, [i, onIndex]);
   useEffect(() => {
     if (!playing || !cur) return;

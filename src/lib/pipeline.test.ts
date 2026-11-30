@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "./projects";
 
-const mocks=vi.hoisted(()=>({callAgent:vi.fn(),saveProject:vi.fn(),validateSceneLayout:vi.fn(),gerarVoz:vi.fn()}));
+const mocks=vi.hoisted(()=>({callAgent:vi.fn(),saveProject:vi.fn(),validateSceneLayout:vi.fn(),gerarVoz:vi.fn(),ajustarVoz:vi.fn(),voiceOptions:vi.fn()}));
 vi.mock("./ai",()=>({callAgent:mocks.callAgent}));
 vi.mock("./projects",()=>({saveProject:mocks.saveProject}));
-vi.mock("./tts",()=>({gerarVoz:mocks.gerarVoz}));
+vi.mock("./tts",()=>({gerarVoz:mocks.gerarVoz,ajustarVoz:mocks.ajustarVoz}));
+vi.mock("./voice.functions",()=>({voiceOptions:mocks.voiceOptions}));
 vi.mock("./saas.functions",()=>({reserveGeneration:vi.fn(),completeGeneration:vi.fn()}));
 vi.mock("./sceneLayout",()=>({prepareSceneHtml:(html:string)=>html,validateSceneLayout:mocks.validateSceneLayout}));
 import { generateScene, runPipeline } from "./pipeline";
@@ -27,10 +28,25 @@ describe("Validated motion generation",()=>{
     expect(p.cenas[0]?.htmlRejeitado).toContain("<html>");
     expect(mocks.saveProject).toHaveBeenCalledTimes(1);
   });
-  it("does not generate automatic voice even for a legacy project with voice enabled",async()=>{
-    const p=makeProject();p.config.voz=true;p.direcao="Direção pronta";p.cenas[0]!.html="<html><body>Pronto</body></html>";
+  it("does not generate voice when narration is off",async()=>{
+    const p=makeProject();p.direcao="Direção pronta";p.cenas[0]!.html="<html><body>Pronto</body></html>";
     await runPipeline(p,vi.fn());
     expect(p.status).toBe("pronto");
     expect(mocks.gerarVoz).not.toHaveBeenCalled();
+  });
+  it("creates one continuous voice and fits it to the video when narration is on",async()=>{
+    const p=makeProject();p.config.voz=true;p.direcao="Direção pronta";p.narracaoTexto="Oferta especial hoje.";p.cenas[0]!.html="<html><body>Pronto</body></html>";
+    mocks.voiceOptions.mockResolvedValue({configured:true});mocks.gerarVoz.mockResolvedValue(new Blob(["mp3"]));mocks.ajustarVoz.mockResolvedValue(new Blob(["wav"]));
+    await runPipeline(p,vi.fn());
+    expect(mocks.gerarVoz).toHaveBeenCalledTimes(1);
+    expect(mocks.ajustarVoz).toHaveBeenCalledTimes(1);
+    expect(p.narracaoAudio).toBeInstanceOf(Blob);
+    expect(p.status).toBe("pronto");
+  });
+  it("stops before paid generation when narration is on but ElevenLabs is not configured",async()=>{
+    const p=makeProject();p.config.voz=true;mocks.voiceOptions.mockResolvedValue({configured:false});
+    await runPipeline(p,vi.fn());
+    expect(p.status).toBe("erro");
+    expect(mocks.callAgent).not.toHaveBeenCalled();
   });
 });
