@@ -1,4 +1,6 @@
 # Roadmap MotionMRO
+## Progresso do instalador Windows
+- [x] Mostrar etapas, porcentagem real/MB/velocidade nos downloads, progresso de extração/cópia, avisos de espera e etapa de falha; nove testes PowerShell/pacote passaram, incluindo download sem dados por 60s (instalação completa em Windows continua pendente)
 ## Narração opcional ElevenLabs
 - [x] Configurar token criptografado e voz própria no Admin central e local
 - [x] Gerar fala contínua opcional, ajustar ao tempo do Motion e integrar prévia, editor e MP4
