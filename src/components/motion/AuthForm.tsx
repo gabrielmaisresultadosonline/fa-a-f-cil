@@ -17,7 +17,7 @@ export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
   async function submit(e:React.FormEvent) {
     e.preventDefault(); setBusy(true);setError("");setMessage("");
     try {
-      if (mode === "signup") {
+      if (mode === "signup" && !local) {
         if (name.trim().length<2 || !/^\+?[\d\s()-]{10,20}$/.test(phone)) throw new Error("Preencha seu nome e um WhatsApp válido com DDD.");
         const { data,error:failure }=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{emailRedirectTo:`${window.location.origin}/auth`,data:{name:name.trim(),whatsapp:phone.replace(/[^+\d]/g,"")}}});
         if (failure) throw failure;
@@ -38,6 +38,18 @@ export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
     setBusy(false);if(failure)setError(failure.message);else setMessage("Se o e-mail estiver cadastrado, você receberá o link para definir uma nova senha.");
   }
   const field="mt-2 h-11 w-full rounded-md border border-input bg-background px-3 outline-none focus:border-primary";
+  if (local && mode !== "admin") return <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10 text-foreground">
+    <div className="w-full max-w-sm">
+      <div className="mb-8 flex items-center justify-center gap-3 text-2xl font-bold"><Clapperboard className="text-primary" aria-hidden="true"/><span>Motion<span className="text-primary">MRO</span></span></div>
+      <form onSubmit={submit} className="space-y-5">
+        <h1 className="text-center text-2xl font-semibold">Entrar</h1>
+        <label className="block text-sm">E-mail<input required type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} className={field}/></label>
+        <label className="block text-sm">Senha<div className="relative"><input required type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className={`${field} pr-12`}/><Button type="button" variant="ghost" size="icon" className="absolute right-1 top-2 h-11 text-muted-foreground" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff/> : <Eye/>}</Button></div></label>
+        {error && <p role="alert" className="break-words rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        <Button size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin"/> : <ArrowRight/>}Entrar</Button>
+      </form>
+    </div>
+  </main>;
   if (mode === "admin") return <main className="min-h-screen bg-background px-5 py-8 text-foreground">
     <div className="mx-auto max-w-6xl"><Link to="/" className="inline-flex items-center gap-3 text-xl font-bold"><Clapperboard className="text-primary"/>Motion<span className="text-primary">MRO</span></Link></div>
     <div className="mx-auto mt-12 grid max-w-6xl gap-10 lg:grid-cols-2 lg:gap-24">

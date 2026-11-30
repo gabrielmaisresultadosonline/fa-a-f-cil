@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Login nativo com conta do domínio
+- [x] Configuração local explícita na compilação e login exclusivo de e-mail/senha; validação central existente preservada
+- [x] Configuração efetiva do Vite, isolamento de chaves e políticas testados; tela conferida em 390/1280px, páginas públicas do domínio preservadas
+- [ ] Confirmar login com a conta real após ATUALIZAR — depende do Windows e da conta na VPS do operador; erro de chave na instalação atual não reproduzido neste ambiente
 ## Entrada direta no localhost
 - [x] Abrir dashboard protegido/login sem vendas ou cadastro local, preservando autenticação e licença central e as páginas públicas do domínio
 - [x] Verificar entrada/ambiente/licenças: 19 testes passaram; login sem cadastro conferido em 390px com modo desktop simulado e cadastro do domínio preservado

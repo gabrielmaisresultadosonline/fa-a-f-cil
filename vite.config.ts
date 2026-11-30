@@ -8,8 +8,17 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { desktopBuildOptions } from "./deploy/desktop-build.mjs";
+import { nativeStatus, state } from "./deploy/windows/native/common.mjs";
+
+const desktopOptions = process.env['MRO_DEPLOYMENT_MODE'] === 'desktop'
+  ? desktopBuildOptions(nativeStatus(), readFileSync(join(state, 'settings-key'), 'utf8').trim(), process.env)
+  : {};
 
 export default defineConfig({
+  ...desktopOptions,
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
