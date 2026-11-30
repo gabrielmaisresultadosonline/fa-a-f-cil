@@ -1,0 +1,2 @@
+GRANT SELECT (id,kind,width,height,duration,video_path,updated_at,published,allow_public) ON public.desktop_generations TO anon;
+CREATE POLICY desktop_generations_public ON public.desktop_generations FOR SELECT TO anon USING (published = true AND allow_public = true AND video_path IS NOT NULL);

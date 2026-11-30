@@ -1,0 +1,136 @@
+// Node-only local runtime. Never import this module from src/.
+import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { readFile, writeFile, mkdir, rename, readdir, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { localCredentials } from '../local-env.mjs';
+import { Readable } from 'node:stream';
+
+const state=join(homedir(),'.local/share/motionmro');
+await mkdir(state,{recursive:true,mode:0o700});
+const key=readFile(join(state,'settings-key'),'utf8').then(k=>createHash('sha256').update(k.trim()).digest());
+const secret=process.env.MRO_DESKTOP_BRIDGE_KEY;
+if(!secret)throw new Error('Chave local não configurada.');
+const raw=spawnSync(process.env.SUPABASE_CLI||'supabase',['--workdir',join(state,'backend'),'status','--output','json'],{encoding:'utf8'});
+if(raw.status!==0)throw new Error('Banco local indisponível.');
+const db=localCredentials(JSON.parse(raw.stdout));
+const origin='https://motionmro.com.br';
+const version=await readFile(new URL('./VERSION',import.meta.url),'utf8').then(s=>s.trim());
+const sessionFile=join(state,'desktop-session.enc');
+let session={installationId:randomUUID(),outbox:{},allowPublic:false};
+try{const b=JSON.parse(await readFile(sessionFile,'utf8'));const cipher=createDecipheriv('aes-256-gcm',await key,Buffer.from(b.iv,'hex'));cipher.setAuthTag(Buffer.from(b.tag,'hex'));session=JSON.parse(Buffer.concat([cipher.update(Buffer.from(b.data,'hex')),cipher.final()]).toString());}catch(e){if(e.code!=='ENOENT')throw new Error('Não foi possível abrir a sessão local protegida.');}
+async function persist(){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',await key,iv);const data=Buffer.concat([c.update(JSON.stringify(session)),c.final()]);await writeFile(sessionFile+'.tmp',JSON.stringify({iv:iv.toString('hex'),tag:c.getAuthTag().toString('hex'),data:data.toString('hex')}),{mode:0o600});await rename(sessionFile+'.tmp',sessionFile);}
+await persist();
+const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
+async function body(req){let s='';for await(const b of req){s+=b;if(s.length>10000)throw new Error('Pedido inválido.');}return JSON.parse(s||'{}');}
+async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error('Operação local recusada.');return r.status===204?null:r.json();}
+async function central(data,token=session.accessToken){const r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});const j=await r.json();if(!r.ok)throw new Error(j.erro||'Acesso MotionMRO indisponível.');return j;}
+// Serialize refresh-token rotation, login and durable session updates.
+let chain=Promise.resolve();
+function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
+async function access(userId){return locked(async()=>{
+  if(!session.localUserId||session.localUserId!==userId||!session.refreshToken)throw new Error('Entre com sua conta MotionMRO.');
+  if(!session.expiresAt||session.expiresAt*1000<Date.now()+60000){Object.assign(session,await central({action:'refresh',refreshToken:session.refreshToken}));await persist();}
+  return central({action:'check',installationId:session.installationId,version});
+});}
+async function login(email,password){return locked(async()=>{
+  const accepted=await central({action:'login',email,password,installationId:session.installationId,version},null);
+  if(session.userId&&session.userId!==accepted.userId)throw new Error('Esta instalação está vinculada a outra conta.');
+  const users=await local('/auth/v1/admin/users?filter='+encodeURIComponent(email));
+  let user=users.users?.find(u=>u.email===email);
+  const localPassword=session.localPassword||randomBytes(48).toString('base64url');
+  if(!user)user=await local('/auth/v1/admin/users','POST',{email,password:localPassword,email_confirm:true,user_metadata:{name:email.split('@')[0],whatsapp:''}});
+  else await local('/auth/v1/admin/users/'+user.id,'PUT',{password:localPassword,email_confirm:true});
+  const roles=await local('/rest/v1/user_roles?user_id=eq.'+user.id+'&role=eq.admin');
+  if(!roles.length)await local('/rest/v1/user_roles','POST',{user_id:user.id,role:'admin'});
+  await local('/rest/v1/saas_accounts?user_id=eq.'+user.id,'PATCH',{plan:accepted.plan});
+  await local('/rest/v1/app_settings?id=eq.true','PATCH',{render_url:'http://localhost:8085/render',sales_enabled:false,...(!session.localUserId?{render_engine:'hyperframes'}:{})});
+  Object.assign(session,accepted,{localUserId:user.id,localPassword});await persist();
+  const r=await fetch(db.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:db.publishable,'Content-Type':'application/json'},body:JSON.stringify({email,password:localPassword})});
+  if(!r.ok)throw new Error('Login local indisponível.');return r.json();
+});}
+async function sync(){
+  if(!session.localUserId)return;
+  await access(session.localUserId);
+  // Cursor pagination: no silent loss above the API row limit.
+  for(let offset=0;;offset+=100){
+    const projects=await local(`/rest/v1/customer_projects?user_id=eq.${session.localUserId}&kind=in.(motion,overlay)&order=id&limit=100&offset=${offset}`);
+    for(const p of projects){
+      if(session.outbox[p.id]===p.updated_at+':'+session.allowPublic)continue;
+      const d=p.data||{},config=d.config||{},items=(d.cenas||d.overlays||[]).filter(c=>c.html||c.htmlRejeitado).map((c,i)=>({label:String(c.titulo||c.texto||'Cena '+(i+1)).slice(0,500),duration:Number(c.duracao||((c.fim||0)-(c.inicio||0)))||0,html:c.html||'',rejected:c.htmlRejeitado||''}));
+      if(!items.length)continue;
+      await central({action:'generation',installationId:session.installationId,projectId:p.id,name:p.name,kind:p.kind,width:d.largura||config.largura||1080,height:d.altura||config.altura||1920,duration:d.duracao||config.duracao||30,items,allowPublic:session.allowPublic});
+      await locked(async()=>{session.outbox[p.id]=p.updated_at+':'+session.allowPublic;await persist();});
+    }
+    if(projects.length<100)break;
+  }
+  const root=join(state,'renders');
+  for(const id of await readdir(root).catch(()=>[])){
+    if(!/^[0-9a-f-]{36}$/.test(id)||session.outbox['mp4:'+id])continue;
+    const dir=join(root,id);
+    try{
+      const job=JSON.parse(await readFile(join(dir,'job.json'),'utf8'));
+      if(job.status!=='concluido'||job.userId!==session.localUserId)continue;
+      const m=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
+      if(!session.outbox[m.projectId])continue;
+      const file=join(dir,'final.mp4'),info=await stat(file);
+      const u=await central({action:'upload',installationId:session.installationId,projectId:m.projectId,renderId:id,bytes:info.size});
+      if(!u.complete){
+        const uploaded=await fetch(u.url,{method:'PUT',headers:{'Content-Type':'video/mp4','Content-Length':String(info.size)},body:createReadStream(file),duplex:'half',signal:AbortSignal.timeout(600000)});
+        if(!uploaded.ok)throw new Error('Envio do MP4 interrompido.');
+        await central({action:'uploaded',installationId:session.installationId,projectId:m.projectId,renderId:id});
+      }
+      await locked(async()=>{session.outbox['mp4:'+id]=true;await persist();});
+    }catch{session.syncError='Há um MP4 aguardando envio. A tentativa será repetida automaticamente.';}
+  }
+  session.lastSync=new Date().toISOString();await locked(persist);
+}
+let syncing=false;
+setInterval(async()=>{if(syncing)return;syncing=true;try{await sync();session.syncError='';}catch{session.syncError='Conexão pendente: verifique internet e acesso MotionMRO.';}finally{syncing=false;}},30000).unref();
+// Internal only: called by app/renderer, protected by a machine-local secret.
+http.createServer(async(req,res)=>{
+  try{
+    if(req.headers.authorization!==`Bearer ${secret}`)return json(res,403,{erro:'Acesso recusado.'});
+    const d=await body(req);if(req.url==='/license'){await access(d.userId);return json(res,200,{ok:true});}
+    return json(res,404,{erro:'Indisponível.'});
+  }catch{return json(res,403,{erro:'Acesso local não confirmado.'});}
+}).listen(4410,'127.0.0.1');
+
+// Browser origin proxy: no LAN exposure, no permissive CORS, Host/Origin checks prevent DNS rebinding/CSRF.
+http.createServer(async(req,res)=>{
+  try{
+    if(!['localhost:8085','127.0.0.1:8085'].includes(req.headers.host))return json(res,403,{erro:'Origem inválida.'});
+    if(req.headers.origin&&!['http://localhost:8085','http://127.0.0.1:8085'].includes(req.headers.origin))return json(res,403,{erro:'Origem inválida.'});
+    const u=new URL(req.url,'http://localhost:8085');
+    if(u.pathname==='/auth/v1/token'&&req.method==='POST'&&u.searchParams.get('grant_type')==='password'){
+      const d=await body(req);return json(res,200,await login(d.email,d.password));
+    }
+    if(['/auth/v1/signup','/auth/v1/admin/users'].some(p=>u.pathname.startsWith(p)))return json(res,403,{erro:'Cadastre ou gerencie sua conta em https://motionmro.com.br.'});
+    const auth=req.headers.authorization;
+    let userId;
+    if(auth?.startsWith('Bearer ')&&auth!==`Bearer ${db.publishable}`){
+      const r=await fetch(db.url+'/auth/v1/user',{headers:{apikey:db.publishable,Authorization:auth}});
+      if(!r.ok)throw new Error('Entre novamente.');userId=(await r.json()).id;if(u.pathname!=='/auth/v1/logout')await access(userId);
+    }
+    if(u.pathname==='/desktop/status'){
+      if(!userId)throw new Error('Entre na conta.');return json(res,200,{local:true,version,allowPublic:session.allowPublic,lastSync:session.lastSync||null,syncError:session.syncError||''});
+    }
+    if(u.pathname==='/desktop/consent'&&req.method==='POST'){
+      if(!userId)throw new Error('Entre na conta.');const d=await body(req);if(typeof d.enabled!=='boolean')throw new Error('Opção inválida.');
+      await locked(async()=>{await central({action:'consent',installationId:session.installationId,enabled:d.enabled});session.allowPublic=d.enabled;await persist();});return json(res,200,{ok:true});
+    }
+    if(u.pathname.startsWith('/auth/v1/token')){if(!session.localUserId)throw new Error('Entre com sua conta.');await access(session.localUserId);}
+    const isBackend=/^\/(auth|rest|storage|realtime)\/v1\//.test(u.pathname);
+    const isRender=u.pathname.startsWith('/render');
+    const target=isBackend?db.url:isRender?'http://127.0.0.1:4400':'http://127.0.0.1:8080';
+    const path=isRender?u.pathname.slice(7)||'/':u.pathname;
+    const headers={...req.headers};delete headers['content-length'];delete headers.connection;
+    const upstream=await fetch(target+path+u.search,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),redirect:'manual'});
+    const h=Object.fromEntries(upstream.headers);delete h['content-encoding'];delete h['content-length'];delete h['transfer-encoding'];
+    const cookies=upstream.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies;
+    res.writeHead(upstream.status,h);if(upstream.body)Readable.fromWeb(upstream.body).pipe(res);else res.end();
+  }catch(e){json(res,403,{erro:e.message||'Acesso não confirmado.',msg:e.message||'Acesso não confirmado.'});}
+}).listen(8085,'127.0.0.1',()=>console.log('MotionMRO local disponível em http://localhost:8085'));

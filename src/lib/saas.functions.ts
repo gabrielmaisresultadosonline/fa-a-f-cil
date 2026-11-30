@@ -11,9 +11,10 @@ export const checkAdmin = createServerFn({ method: "POST" }).middleware([require
   return !error && data === true;
 });
 export const accountInfo = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const {assertDesktopAccess}=await import("./desktopAccess");await assertDesktopAccess(context.userId);
   const [profile,account,admin] = await Promise.all([context.supabase.from("profiles").select("*").eq("id", context.userId).single(),context.supabase.from("saas_accounts").select("*").eq("user_id",context.userId).single(),context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"})]);
   if (profile.error || account.error) throw new Error("Não foi possível carregar sua conta.");
-  return { profile: profile.data, account: account.data, admin: admin.data === true };
+  return { profile: profile.data, account: account.data, admin: admin.data === true, localInstallation: process.env['MRO_DEPLOYMENT_MODE'] === "desktop" };
 });
 export const redeemTrial = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ code:z.string().trim().min(4).max(64) })).handler(async ({ data,context }) => {
   // Only the platform-provided client IP is trusted, never user input or x-forwarded-for.
@@ -28,6 +29,7 @@ export const redeemTrial = createServerFn({ method: "POST" }).middleware([requir
   return { ok:true };
 });
 export const reserveGeneration = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ projectId:z.uuid(),seconds:z.number().int().min(1).max(600) })).handler(async ({ data,context }) => {
+  const {assertDesktopAccess}=await import("./desktopAccess");await assertDesktopAccess(context.userId);
   const { data: project,error } = await context.supabase.from("customer_projects").select("id,data,kind").eq("id",data.projectId).eq("user_id",context.userId).single();
   if (error || !project || !["motion","overlay"].includes(project.kind)) throw new Error("Projeto não encontrado.");
   const document=project.data;

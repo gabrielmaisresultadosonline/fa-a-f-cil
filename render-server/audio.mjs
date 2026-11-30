@@ -79,7 +79,8 @@ export async function downloadYoutube(root, value, options = {}, onProgress = ()
   let title;
   try {
     let buffered = "";
-    const output = await run("yt-dlp", youtubeArguments(join(dir, "download.%(ext)s"), value, cookieFile), dir, (chunk) => {
+    const localBrowser = process.env.MRO_DEPLOYMENT_MODE === "desktop" && ["firefox", "chrome", "edge"].includes(options.browser);
+    const output = await run(localBrowser ? "mro-ytdlp" : "yt-dlp", localBrowser ? [join(dir, "download.%(ext)s"), value, options.browser] : youtubeArguments(join(dir, "download.%(ext)s"), value, cookieFile), dir, (chunk) => {
       buffered += chunk; const lines = buffered.split(/\r?\n/); buffered = lines.pop() || "";
       for (const line of lines) { const m = /MROPCT\s*([\d.]+)%/.exec(line); if (m) onProgress(Math.min(90, Number(m[1]) * 0.9), "baixando"); }
     });

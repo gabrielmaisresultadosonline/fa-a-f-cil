@@ -1,5 +1,19 @@
 # Instalação MotionMRO — Ubuntu 24.04 ou 26.04 LTS
 
+## Clientes no Windows
+
+Após atualizar a VPS, abra **Admin → Instalador localhost → Baixar ZIP Windows**. Extraia o ZIP inteiro e abra `INSTALAR.cmd`; ele pede elevação, instala uma distribuição WSL2 dedicada, dependências, PostgreSQL, Node, FFmpeg, HyperFrames, Chromium e UVR. Windows 10/11 x64, virtualização e 20 GB livres são necessários. O Windows pode exigir reinicialização e uma segunda execução. A instalação completa ainda precisa de validação em Windows real.
+
+O estúdio abre em `http://localhost:8085`; inicia ao entrar no Windows por tarefa agendada. O login usa a conta do domínio `https://motionmro.com.br`: plano diferente de `none` e licença não bloqueada são exigidos. A API central revalida operações locais; sem internet não autoriza novas gerações/renderizações. A conta administrativa local configura somente seu próprio estúdio e token OpenAI; não recebe credenciais da VPS. Tokens ficam criptografados no computador. Ser administrador do computador permite modificar o código local; isso não é proteção contra adulteração do cliente.
+
+Gerações e MP4s concluídos entram em uma fila de envio privada, repetida automaticamente com o serviço ativo. O Admin principal acompanha clientes, versões, últimas conexões, HTML e MP4. A publicação requer autorização opcional do cliente e aprovação do administrador; ocultar bloqueia novos links (links já emitidos expiram em até 60 segundos). Essas cópias de revisão são independentes do prazo de dois dias dos downloads.
+
+YouTube só reaparece no editor da instalação Windows e exige autorização por download. Um processo Windows lê a sessão do navegador escolhido localmente, nunca a envia à VPS. Chrome/Edge podem impedir essa leitura; usar Firefox ou arquivos autorizados continua sendo a alternativa, sem garantia contra restrições do YouTube.
+
+`ATUALIZAR.cmd` baixa o código atual do GitHub, reinstala dependências, aplica migrações e refaz a versão local, preservando `/home/motionmro/.local/share/motionmro` dentro da distribuição. `ABRIR.cmd` inicia a tarefa e abre o estúdio. Não exclua a distribuição WSL MotionMRO nem essa pasta de estado.
+
+APIs centrais: `/api/public/desktop` para autenticação, conferência de licença, HTML, autorização de upload e confirmação; `/api/public/desktop-showcase` devolve somente vídeos autorizados/aprovados com links curtos. O prefixo público não dispensa autenticação: operações privadas verificam sessão, licença e proprietário da instalação. Arquivos, segredos e `.git` são excluídos do ZIP.
+
 ## Comando único para a VPS
 
 Em uma VPS Ubuntu **24.04 ou 26.04 LTS**, com acesso root/sudo e IP público, execute esta única linha:

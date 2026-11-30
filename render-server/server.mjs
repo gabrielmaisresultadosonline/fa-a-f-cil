@@ -10,10 +10,11 @@ import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
 import { RenderQueue, validJobId, validateManifest } from "./jobs.mjs";
 import { copyMediaIntoJob, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
-import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration } from "./security.mjs";
+import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense } from "./security.mjs";
 import { PaymentChecks } from "./payments.mjs";
 import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
 import { Showcase } from './showcase.mjs';
+import { streamDesktopInstaller } from './desktop-installer.mjs';
 const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 
 const PORT = Number(process.env.PORT || 4400);
@@ -188,6 +189,7 @@ function cors(req,res) {
 }
 
 const queue = new RenderQueue(DATA_DIR, async (m, dir, progress) => {
+  await assertDesktopLicense(m.userId);
   const video = join(dir, "input.mp4");
   const exists = (path) => stat(path).then(() => true, () => false);
   let browser;
@@ -246,6 +248,11 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     const user=await authenticate(req);
+    if (path === '/admin/desktop-installer' && req.method === 'GET') {
+      await assertAdministrator(user);
+      if(process.env.MRO_DEPLOYMENT_MODE==='desktop')throw new Error('Baixe o instalador no domínio principal.');
+      return await streamDesktopInstaller(res);
+    }
     if (path === '/admin/youtube') {
       await assertAdministrator(user);
       if (req.method === 'GET') return json(res, 200, await youtubeSettings.status());
@@ -269,7 +276,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && path === "/media/youtube") {
       const body = await bodyJson(req);
-      const options = await youtubeSettings.downloadOptions();
+      const desktop = process.env.MRO_DEPLOYMENT_MODE === 'desktop';
+      if(desktop && (body.consent !== true || !['firefox','chrome','edge'].includes(body.browser)))throw new Error('Autorize o uso da sessão do navegador neste computador.');
+      const options = desktop ? { allowEnvironment: false, browser: body.browser } : await youtubeSettings.downloadOptions();
       // Downloads run in the background so the editor can poll and show progress.
       const taskId = randomUUID(); const task = { user: user.id, progresso: 0, fase: "iniciando" };
       tasks.set(taskId, task);

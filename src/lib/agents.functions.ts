@@ -28,6 +28,8 @@ export const runAgent = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
+    const { assertDesktopAccess } = await import("./desktopAccess");
+    await assertDesktopAccess(context.userId);
     const { studioSettings, openaiToken } = await import("./saas.server");
     const settings = await studioSettings();
     const token = await openaiToken();

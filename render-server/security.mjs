@@ -8,7 +8,14 @@ export async function authenticate(req) {
   const response=await fetch(`${url.replace(/\/+$/,"")}/auth/v1/user`,{headers:{apikey:key,Authorization:bearer},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw new Error("Sessão inválida ou expirada.");
   const user=await response.json();if(!user.id)throw new Error("Sessão inválida.");
+  await assertDesktopLicense(user.id);
   return {id:user.id,bearer};
+}
+export async function assertDesktopLicense(userId) {
+  if(process.env.MRO_DEPLOYMENT_MODE!=="desktop")return;
+  if(!process.env.MRO_DESKTOP_BRIDGE_KEY)throw new Error("Instalação local incompleta.");
+  const r=await fetch("http://127.0.0.1:4410/license",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${process.env.MRO_DESKTOP_BRIDGE_KEY}`},body:JSON.stringify({userId}),signal:AbortSignal.timeout(20000)});
+  if(!r.ok)throw new Error("Acesso local não confirmado. Verifique a internet e seu plano MotionMRO.");
 }
 export async function assertAdministrator(user) {
   const response = await fetch(`${process.env.AUTH_URL}/rest/v1/rpc/has_role`, {

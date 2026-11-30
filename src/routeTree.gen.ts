@@ -27,6 +27,8 @@ import { Route as AuthenticatedOverlayIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedOverlayIdRouteImport } from './routes/_authenticated/overlay.$id'
 import { Route as AuthenticatedProjetosIndexRouteImport } from './routes/_authenticated/projetos.index'
 import { Route as AuthenticatedProjetosIdRouteImport } from './routes/_authenticated/projetos.$id'
+import { Route as ApiPublicDesktopRouteImport } from './routes/api/public/desktop'
+import { Route as ApiPublicDesktopShowcaseRouteImport } from './routes/api/public/desktop-showcase'
 import { Route as ApiPublicInfinitepayRouteImport } from './routes/api/public/infinitepay'
 import { Route as ApiPublicPaymentPollRouteImport } from './routes/api/public/payment-poll'
 import { Route as AuthenticatedAdminAdminCustosRouteImport } from './routes/_authenticated/_admin/admin.custos'
@@ -123,6 +125,17 @@ const AuthenticatedProjetosIdRoute = AuthenticatedProjetosIdRouteImport.update({
   path: '/projetos/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicDesktopRoute = ApiPublicDesktopRouteImport.update({
+  id: '/api/public/desktop',
+  path: '/api/public/desktop',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicDesktopShowcaseRoute =
+  ApiPublicDesktopShowcaseRouteImport.update({
+    id: '/api/public/desktop-showcase',
+    path: '/api/public/desktop-showcase',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicInfinitepayRoute = ApiPublicInfinitepayRouteImport.update({
   id: '/api/public/infinitepay',
   path: '/api/public/infinitepay',
@@ -167,6 +180,8 @@ export interface FileRoutesByFullPath {
   '/novo': typeof AuthenticatedNovoRoute
   '/overlay/$id': typeof AuthenticatedOverlayIdRoute
   '/projetos/$id': typeof AuthenticatedProjetosIdRoute
+  '/api/public/desktop': typeof ApiPublicDesktopRoute
+  '/api/public/desktop-showcase': typeof ApiPublicDesktopShowcaseRoute
   '/api/public/infinitepay': typeof ApiPublicInfinitepayRoute
   '/api/public/payment-poll': typeof ApiPublicPaymentPollRoute
   '/overlay/': typeof AuthenticatedOverlayIndexRoute
@@ -190,6 +205,8 @@ export interface FileRoutesByTo {
   '/novo': typeof AuthenticatedNovoRoute
   '/overlay/$id': typeof AuthenticatedOverlayIdRoute
   '/projetos/$id': typeof AuthenticatedProjetosIdRoute
+  '/api/public/desktop': typeof ApiPublicDesktopRoute
+  '/api/public/desktop-showcase': typeof ApiPublicDesktopShowcaseRoute
   '/api/public/infinitepay': typeof ApiPublicInfinitepayRoute
   '/api/public/payment-poll': typeof ApiPublicPaymentPollRoute
   '/overlay': typeof AuthenticatedOverlayIndexRoute
@@ -216,6 +233,8 @@ export interface FileRoutesById {
   '/_authenticated/novo': typeof AuthenticatedNovoRoute
   '/_authenticated/overlay/$id': typeof AuthenticatedOverlayIdRoute
   '/_authenticated/projetos/$id': typeof AuthenticatedProjetosIdRoute
+  '/api/public/desktop': typeof ApiPublicDesktopRoute
+  '/api/public/desktop-showcase': typeof ApiPublicDesktopShowcaseRoute
   '/api/public/infinitepay': typeof ApiPublicInfinitepayRoute
   '/api/public/payment-poll': typeof ApiPublicPaymentPollRoute
   '/_authenticated/overlay/': typeof AuthenticatedOverlayIndexRoute
@@ -241,6 +260,8 @@ export interface FileRouteTypes {
     | '/novo'
     | '/overlay/$id'
     | '/projetos/$id'
+    | '/api/public/desktop'
+    | '/api/public/desktop-showcase'
     | '/api/public/infinitepay'
     | '/api/public/payment-poll'
     | '/overlay/'
@@ -264,6 +285,8 @@ export interface FileRouteTypes {
     | '/novo'
     | '/overlay/$id'
     | '/projetos/$id'
+    | '/api/public/desktop'
+    | '/api/public/desktop-showcase'
     | '/api/public/infinitepay'
     | '/api/public/payment-poll'
     | '/overlay'
@@ -289,6 +312,8 @@ export interface FileRouteTypes {
     | '/_authenticated/novo'
     | '/_authenticated/overlay/$id'
     | '/_authenticated/projetos/$id'
+    | '/api/public/desktop'
+    | '/api/public/desktop-showcase'
     | '/api/public/infinitepay'
     | '/api/public/payment-poll'
     | '/_authenticated/overlay/'
@@ -309,6 +334,8 @@ export interface RootRouteChildren {
   PlanosRoute: typeof PlanosRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiPublicDesktopRoute: typeof ApiPublicDesktopRoute
+  ApiPublicDesktopShowcaseRoute: typeof ApiPublicDesktopShowcaseRoute
   ApiPublicInfinitepayRoute: typeof ApiPublicInfinitepayRoute
   ApiPublicPaymentPollRoute: typeof ApiPublicPaymentPollRoute
 }
@@ -441,6 +468,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjetosIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/desktop': {
+      id: '/api/public/desktop'
+      path: '/api/public/desktop'
+      fullPath: '/api/public/desktop'
+      preLoaderRoute: typeof ApiPublicDesktopRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/desktop-showcase': {
+      id: '/api/public/desktop-showcase'
+      path: '/api/public/desktop-showcase'
+      fullPath: '/api/public/desktop-showcase'
+      preLoaderRoute: typeof ApiPublicDesktopShowcaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/infinitepay': {
       id: '/api/public/infinitepay'
       path: '/api/public/infinitepay'
@@ -533,6 +574,8 @@ const rootRouteChildren: RootRouteChildren = {
   PlanosRoute: PlanosRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiPublicDesktopRoute: ApiPublicDesktopRoute,
+  ApiPublicDesktopShowcaseRoute: ApiPublicDesktopShowcaseRoute,
   ApiPublicInfinitepayRoute: ApiPublicInfinitepayRoute,
   ApiPublicPaymentPollRoute: ApiPublicPaymentPollRoute,
 }

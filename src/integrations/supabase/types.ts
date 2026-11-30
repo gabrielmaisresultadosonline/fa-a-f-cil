@@ -82,6 +82,139 @@ export type Database = {
           },
         ]
       }
+      desktop_generations: {
+        Row: {
+          allow_public: boolean
+          created_at: string
+          duration: number
+          height: number
+          id: string
+          installation_id: string
+          items: Json
+          kind: string
+          name: string
+          project_id: string
+          published: boolean
+          updated_at: string
+          upload_bytes: number | null
+          upload_path: string | null
+          user_id: string
+          video_path: string | null
+          width: number
+        }
+        Insert: {
+          allow_public?: boolean
+          created_at?: string
+          duration: number
+          height: number
+          id?: string
+          installation_id: string
+          items?: Json
+          kind: string
+          name: string
+          project_id: string
+          published?: boolean
+          updated_at?: string
+          upload_bytes?: number | null
+          upload_path?: string | null
+          user_id: string
+          video_path?: string | null
+          width: number
+        }
+        Update: {
+          allow_public?: boolean
+          created_at?: string
+          duration?: number
+          height?: number
+          id?: string
+          installation_id?: string
+          items?: Json
+          kind?: string
+          name?: string
+          project_id?: string
+          published?: boolean
+          updated_at?: string
+          upload_bytes?: number | null
+          upload_path?: string | null
+          user_id?: string
+          video_path?: string | null
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "desktop_generations_installation_id_fkey"
+            columns: ["installation_id"]
+            isOneToOne: false
+            referencedRelation: "desktop_installations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "desktop_generations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      desktop_installations: {
+        Row: {
+          created_at: string
+          id: string
+          last_seen: string
+          user_id: string
+          version: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          last_seen?: string
+          user_id: string
+          version: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_seen?: string
+          user_id?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "desktop_installations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      desktop_licenses: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "desktop_licenses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       generations: {
         Row: {
           calls: number

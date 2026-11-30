@@ -6,6 +6,7 @@ export const transcribeAudio=createServerFn({method:"POST"}).middleware([require
   if(!(file instanceof Blob)||file.size>25*1024*1024||file.size<44||typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))throw new Error("Áudio ou projeto inválido.");
   return input;
 }).handler(async({data,context})=>{
+  const {assertDesktopAccess}=await import("./desktopAccess");await assertDesktopAccess(context.userId);
   const projectId=String(data.get("projectId"));const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:generationId,error:denied}=await supabaseAdmin.rpc("generation_call",{p_user:context.userId,p_project:projectId});if(denied)throw new Error(denied.message);
   const {openaiToken}=await import("./saas.server");const token=await openaiToken();const file=data.get("file");if(!(file instanceof Blob))throw new Error("Áudio inválido.");

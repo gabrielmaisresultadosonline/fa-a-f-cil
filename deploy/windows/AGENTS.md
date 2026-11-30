@@ -1,0 +1,5 @@
+- Windows packages use a dedicated WSL2 distribution and the existing Node/PostgreSQL stack, so the studio and renderer remain the same product.
+- Central customer authentication issues local sessions only after verifying the central paid license; paid local calls revalidate centrally and fail closed when offline.
+- Never ship environment files, repository metadata, customer files, provider credentials or browser sessions in installer archives.
+- Local sync projects only bounded HTML descriptors and completed MP4s into owner-scoped central records; publication requires separate client consent and admin moderation.
+- Native Windows browser extraction is opt-in per download and stays local; modern browser protections and YouTube restrictions must never be bypassed or promised away.

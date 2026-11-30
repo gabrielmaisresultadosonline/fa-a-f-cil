@@ -1,7 +1,7 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, ChevronDown, Film, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, AudioLines, ChevronDown, Film, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/motion/AppShell";
 import { RenderStatus } from "@/components/motion/RenderStatus";
@@ -12,7 +12,8 @@ import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
 import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, type EditorModule, type EditorProject } from "@/lib/editor";
 import { EditorAudioEngine } from "@/lib/editorAudio";
-import { audioDuration, separateVocals } from "@/lib/media";
+import { audioDuration, separateVocals, downloadYoutubeAudio } from "@/lib/media";
+import { useAccount } from "@/components/motion/AccountProvider";
 import { getProject, type Project } from "@/lib/projects";
 import { getOverlay, type OverlayProject } from "@/lib/overlays";
 import { enfileirar } from "@/lib/queue";
@@ -41,6 +42,9 @@ function AudioControls({ volume, grave, agudo, onChange }: { volume: number; gra
 }
 
 function VideoEditor() {
+  const {info}=useAccount();
+  const [youtubeOpen,setYoutubeOpen]=useState(false),[youtubeLink,setYoutubeLink]=useState(""),[youtubeConsent,setYoutubeConsent]=useState(false);
+  const [youtubeBrowser,setYoutubeBrowser]=useState<"firefox"|"chrome"|"edge">("firefox");
   const { modulo: rawModule, id } = Route.useParams();
   const modulo = (rawModule === "overlay" ? "overlay" : "motion") as EditorModule;
   const [editor, setEditor] = useState<EditorProject | null>(null);
@@ -174,6 +178,15 @@ function VideoEditor() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível adicionar o áudio"); }
     finally { setBusy(""); }
   }
+  async function addYoutube(){
+    if(!editor||!info?.localInstallation||!youtubeConsent)return;
+    setBusy("youtube");setProgress(0);
+    try{
+      const media=await downloadYoutubeAudio(youtubeLink,setProgress,youtubeBrowser);
+      const next=addClip(editorRef.current||editor,{nome:media.nome,sourceDuration:media.duracao,inicio:timeRef.current,mediaId:media.id,tipo:"audio",novaFaixa:true});
+      setEditor(next);setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);setYoutubeOpen(false);setYoutubeLink("");setYoutubeConsent(false);toast.success("Áudio adicionado.");
+    }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível baixar.");}finally{setBusy("");}
+  }
 
   async function toggleRecording() {
     if (recording) { recorderRef.current?.stop(); return; }
@@ -283,6 +296,8 @@ function VideoEditor() {
             </button>
           </section>
 
+          {info?.localInstallation&&<section className="space-y-3 border-t border-border pt-3"><Button variant="outline" size="sm" onClick={()=>setYoutubeOpen(!youtubeOpen)}><Youtube/>YouTube local</Button>{youtubeOpen&&<div className="space-y-3"><input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e=>setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={field}/><label className="block text-xs">Navegador neste computador<select value={youtubeBrowser} onChange={e=>setYoutubeBrowser(e.target.value==="chrome"?"chrome":e.target.value==="edge"?"edge":"firefox")} className={field}><option value="firefox">Firefox</option><option value="chrome">Chrome</option><option value="edge">Edge</option></select></label><label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e=>setYoutubeConsent(e.target.checked)}/>Autorizo usar a sessão deste navegador somente neste computador para baixar conteúdo que posso utilizar.</label><p className="text-xs text-muted-foreground">Chrome e Edge podem bloquear a leitura da sessão. Nesse caso, use Firefox ou adicione o arquivo autorizado.</p><Button disabled={!youtubeLink||!youtubeConsent||busy==="youtube"} onClick={()=>void addYoutube()}>{busy==="youtube"?<Loader2 className="animate-spin"/>:<DownloadYoutubeIcon/>}{busy==="youtube"?`Baixando ${progress||0}%`:"Baixar e adicionar"}</Button></div>}</section>}
+
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-md border border-border bg-card p-1">
               <button aria-label="Cursor de seleção" title="Selecionar e mover" onClick={() => setTool("select")} data-on={tool === "select"} className="flex items-center gap-2 rounded px-3 py-1.5 text-xs data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"><MousePointer2 className="h-4 w-4" />Seleção</button>
@@ -323,3 +338,4 @@ function VideoEditor() {
     </AppShell>
   );
 }
+function DownloadYoutubeIcon(){return <Youtube/>;}

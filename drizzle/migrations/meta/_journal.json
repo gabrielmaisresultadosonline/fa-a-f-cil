@@ -64,6 +64,20 @@
       "when": 1795894223584,
       "tag": "0008_admin_grant_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796007361799,
+      "tag": "0009_desktop_licenses_and_generations",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796007626349,
+      "tag": "0010_desktop_public_showcase_columns",
+      "breakpoints": true
     }
   ]
 }
