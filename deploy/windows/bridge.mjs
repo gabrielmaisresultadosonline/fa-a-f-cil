@@ -150,7 +150,7 @@ http.createServer(async(req,res)=>{
     const isRender=u.pathname.startsWith('/render');
     const target=isBackend?db.url:isRender?`http://127.0.0.1:${PORTS.render}`:`http://127.0.0.1:${PORTS.app}`;
     const path=isRender?u.pathname.slice(7)||'/':u.pathname;
-    const headers={...req.headers};delete headers['content-length'];delete headers.connection;
+    const headers={};for(const[k,v]of Object.entries(req.headers))if(v!==undefined&&!['content-length','connection','transfer-encoding','keep-alive','upgrade','expect','proxy-connection','te','trailer'].includes(k))headers[k]=Array.isArray(v)?v.join(', '):v;
     const upstream=await fetch(target+path+u.search,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),redirect:'manual'});
     const h=Object.fromEntries(upstream.headers);delete h['content-encoding'];delete h['content-length'];delete h['transfer-encoding'];
     const cookies=upstream.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies;
