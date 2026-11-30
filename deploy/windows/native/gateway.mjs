@@ -216,17 +216,41 @@ async function storage(req, res, path, url) {
   }
   return fail(res, 404, 'Recurso indisponível.', 'not_found');
 }
+const HOP = ['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'expect', 'proxy-connection', 'te', 'trailer', 'accept-encoding'];
+async function rawBody(req, limit = 64 * 1024 * 1024) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error('Pedido grande demais.'), { status: 413 }); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+// Buffer the body so a request can be retried while PostgREST (re)starts, and strip hop-by-hop
+// headers that undici's fetch rejects (a rejected header previously surfaced as a fake 503).
 async function rest(req, res, path, url) {
-  const headers = { ...req.headers };
-  delete headers.host; delete headers.connection; delete headers['content-length'];
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers)) if (!HOP.includes(k) && v !== undefined) headers[k] = Array.isArray(v) ? v.join(', ') : v;
   if (!headers.authorization && headers.apikey) headers.authorization = `Bearer ${headers.apikey}`;
-  // While the data service starts or restarts, answer 503 (retryable) instead of a generic 500.
-  const upstream = await fetch(`http://127.0.0.1:${PORTS.postgrest}${path}${url.search}`, { method: req.method, headers, ...(['GET', 'HEAD'].includes(req.method) ? {} : { body: Readable.toWeb(req), duplex: 'half' }) })
-    .catch(() => { throw Object.assign(new Error('O serviço local de dados está iniciando. Tente novamente em alguns segundos.'), { status: 503, code: 'service_starting' }); });
+  const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await rawBody(req);
+  let upstream, lastError;
+  for (let i = 0; i < 20 && !upstream; i++) {
+    try { upstream = await fetch(`http://127.0.0.1:${PORTS.postgrest}${path}${url.search}`, { method: req.method, headers, body }); }
+    catch (e) {
+      lastError = e;
+      const code = e?.cause?.code || '';
+      if (!['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE'].includes(code)) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  if (!upstream) {
+    const code = lastError?.cause?.code || '';
+    console.error('rest', req.method, path, lastError?.message, code, lastError?.cause?.message || '');
+    if (['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE'].includes(code)) throw Object.assign(new Error('O serviço local de dados (PostgREST) não está respondendo. Feche e abra o MotionMRO pelo ABRIR; se continuar, envie o arquivo logs\\postgrest.log.'), { status: 503, code: 'service_unavailable' });
+    throw Object.assign(new Error(`Falha ao repassar o pedido ao banco local: ${lastError?.message || 'erro desconhecido'}`), { status: 502, code: 'gateway_forward_failed' });
+  }
   const out = Object.fromEntries(upstream.headers);
-  delete out['content-encoding']; delete out['content-length']; delete out['transfer-encoding'];
-  res.writeHead(upstream.status, { ...out, ...cors });
-  if (upstream.body) Readable.fromWeb(upstream.body).pipe(res); else res.end();
+  delete out['content-encoding']; delete out['content-length']; delete out['transfer-encoding']; delete out.connection;
+  const data = Buffer.from(await upstream.arrayBuffer());
+  if (upstream.status >= 500) console.error('rest upstream', upstream.status, req.method, path, data.toString().slice(0, 500));
+  res.writeHead(upstream.status, { ...out, ...cors, 'content-length': data.length });
+  res.end(req.method === 'HEAD' ? undefined : data);
 }
 export const server = http.createServer(async (req, res) => {
   try {
