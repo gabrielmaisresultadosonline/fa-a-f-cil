@@ -44,20 +44,9 @@ try {
 
   # Stop a running copy so files can be replaced; data folders are never touched.
   Stop-ScheduledTask -TaskName 'MotionMRO - Iniciar' -ErrorAction SilentlyContinue
-  $pidFile = Join-Path $state 'supervisor.pid'
-  if (Test-Path -LiteralPath $pidFile -PathType Leaf) {
-    $supervisorId = 0
-    if ([int]::TryParse((Get-Content $pidFile -Raw).Trim(), [ref]$supervisorId) -and $supervisorId -gt 0 -and
-        (Get-Process -Id $supervisorId -ErrorAction SilentlyContinue)) {
-      Write-Host 'Encerrando a cópia anterior do MotionMRO...'
-      $previous = Start-InstallerProcess (Join-Path $env:SystemRoot 'System32\taskkill.exe') "/PID $supervisorId /T /F"
-      try {
-        $previous.WaitForExit()
-        if ($previous.ExitCode -ne 0) { Write-Host 'A cópia anterior não foi encerrada; se houver arquivos em uso, feche o MotionMRO e tente novamente.' -ForegroundColor Yellow }
-      } finally { $previous.Dispose() }
-    }
-  }
+  Stop-MotionMROProcesses $tools
   Stop-ExistingPostgres (Join-Path $tools 'pgsql\bin\pg_ctl.exe') (Join-Path $state 'pgdata')
+  Assert-MotionMROPortsFree @(8085, 54321, 54332, 54333, 54380, 54340)
 
   $source = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
   if ($Update) {
@@ -189,12 +178,16 @@ try {
   # Login is validated online by motionmro.com.br, but the local data service must be up to open the studio.
   $health = $null
   for ($i = 0; $i -lt 45; $i++) {
-    try { $health = Invoke-RestMethod 'http://localhost:8085/desktop/health' -TimeoutSec 15 } catch { $health = $null }
+    try { $health = (Invoke-WebRequest 'http://localhost:8085/desktop/health' -UseBasicParsing -TimeoutSec 15).Content | ConvertFrom-Json } catch { $health = $null }
     if ($health -and $health.local -eq 'ok') { break }
     Write-Host "Aguardando o serviço local de dados — tentativa $($i + 1) de 45..."
     Start-Sleep -Seconds 2
   }
-  if (-not $health -or $health.local -ne 'ok') { throw "O serviço local de dados não iniciou. Os registros estão em $state\logs (postgrest.log e gateway.log)." }
+  if (-not $health -or $health.local -ne 'ok') {
+    if ($health) { Write-Host "Diagnóstico: gateway=$($health.gateway) | postgrest=$($health.postgrest) | banco=$($health.banco)" -ForegroundColor Yellow }
+    Show-MotionMROLogs $state
+    throw "O serviço local de dados não iniciou. Os registros estão em $state\logs (postgrest.log e gateway.log)."
+  }
   if ($health.dominio -ne 'ok') { Write-Host 'Aviso: sem conexão com https://motionmro.com.br agora. O login precisa de internet para validar sua conta.' -ForegroundColor Yellow }
   # The studio must be this installation's production build, never a developer server left open on the PC.
   $page = (Invoke-WebRequest 'http://127.0.0.1:54380/auth' -UseBasicParsing -TimeoutSec 15).Content

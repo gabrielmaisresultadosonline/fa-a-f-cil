@@ -94,5 +94,24 @@ if ($code -ne 3) {{ throw 'Native exit code was not preserved' }}
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('123', result.stderr)
 
+class OrphanedServices(InstallerLifecycle):
+    def test_only_motionmro_tool_processes_are_selected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tools = Path(directory) / 'MotionMRO' / 'tools'
+            other = Path(directory) / 'Other'
+            result = self.run_ps(f"""
+$list = @(
+  [pscustomobject]@{{ Name='node.exe'; ProcessId=11; ExecutablePath='{tools / 'node.exe'}' }},
+  [pscustomobject]@{{ Name='postgrest.exe'; ProcessId=12; ExecutablePath='{tools / 'postgrest' / 'postgrest.exe'}' }},
+  [pscustomobject]@{{ Name='node.exe'; ProcessId=13; ExecutablePath='{other / 'node.exe'}' }},
+  [pscustomobject]@{{ Name='node.exe'; ProcessId=14; ExecutablePath='{str(tools) + '-copy'}/node.exe' }},
+  [pscustomobject]@{{ Name='postgres.exe'; ProcessId=15; ExecutablePath='{tools / 'pgsql' / 'bin' / 'postgres.exe'}' }},
+  [pscustomobject]@{{ Name='node.exe'; ProcessId=16; ExecutablePath=$null }}
+)
+(Select-MotionMROProcesses $list '{tools}' | ForEach-Object ProcessId) -join ','
+""")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), '11,12')
+
 if __name__ == '__main__':
     unittest.main()

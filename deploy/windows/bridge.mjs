@@ -60,6 +60,12 @@ async function login(email,password){return locked(async()=>{
   if(!r.ok)throw new Error('Login local indisponível.');return r.json();
 });}
 async function localReady(){const r=await fetch(db.url+'/rest/v1/app_settings?select=id&limit=1',{headers:{apikey:db.service,Authorization:`Bearer ${db.service}`},signal:AbortSignal.timeout(5000)});return r.ok;}
+// Names which local piece is down so installer and support see the real cause, never secrets.
+async function probe(url){try{return (await fetch(url,{signal:AbortSignal.timeout(4000)})).status;}catch{return 0;}}
+async function localParts(){
+  const [gateway,postgrest]=await Promise.all([probe(db.url+'/rest/v1/'),probe(`http://127.0.0.1:${PORTS.postgrest}/`)]);
+  return {gateway:gateway?'ok':'parado',postgrest:!postgrest?'parado':postgrest===503?'sem banco':'ok',banco:!postgrest?'desconhecido':postgrest===503?'indisponível':'ok'};
+}
 async function centralReachable(){try{const r=await fetch(origin+'/',{method:'HEAD',signal:AbortSignal.timeout(8000)});return r.status<500;}catch{return false;}}
 async function sync(){
   if(!session.localUserId)return;
@@ -119,8 +125,8 @@ http.createServer(async(req,res)=>{
     }
     // Public diagnostics without secrets: is the domain reachable and is the local data service up?
     if(u.pathname==='/desktop/health'&&req.method==='GET'){
-      const [dominio,local]=await Promise.all([centralReachable(),localReady().catch(()=>false)]);
-      return json(res,200,{login:origin,dominio:dominio?'ok':'sem conexão',local:local?'ok':'iniciando'});
+      const [dominio,local,parts]=await Promise.all([centralReachable(),localReady().catch(()=>false),localParts()]);
+      return json(res,200,{login:origin,dominio:dominio?'ok':'sem conexão',local:local?'ok':'iniciando',...parts});
     }
     if(u.pathname==='/auth/v1/token'&&req.method==='POST'&&u.searchParams.get('grant_type')==='password'){
       const d=await body(req);return json(res,200,await login(d.email,d.password));

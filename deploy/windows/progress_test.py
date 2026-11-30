@@ -151,7 +151,7 @@ if ($errors.Count) {{ throw ($errors | Out-String) }}
         source = (ROOT / 'install.ps1').read_text(encoding='utf-8-sig')
         self.assertNotIn('Invoke-RestMethod', source)
         self.assertNotIn('Expand-Archive', source)
-        self.assertEqual(source.count('Invoke-WebRequest'), 2)  # localhost readiness and production-page check only
+        self.assertEqual(source.count('Invoke-WebRequest'), 3)  # localhost readiness, local health and production-page check only
         for line in [l for l in source.splitlines() if 'Invoke-WebRequest' in l]:
             self.assertRegex(line, r"Invoke-WebRequest 'http://(localhost|127\.0\.0\.1):")
 
