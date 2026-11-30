@@ -123,6 +123,12 @@ export function validateManifest(m) {
   m.fps ??= 30;
   if (!Number.isInteger(m.fps) || m.fps < 1 || m.fps > 60) throw new Error("FPS inválido");
   if (!Array.isArray(m.overlays) || m.overlays.length > 300) throw new Error("Camadas inválidas");
+  // Overlays generated from timestamps can slightly exceed the video or collapse to zero: clamp/drop instead of rejecting the whole job.
+  m.overlays = m.overlays.filter((o) => {
+    if (!o || !Number.isFinite(o.inicio) || !Number.isFinite(o.fim)) return true;
+    o.inicio = Math.max(0, o.inicio); o.fim = Math.min(o.fim, m.duracao);
+    return o.fim - o.inicio >= 0.04;
+  });
   for (const o of m.overlays) {
     if (!Number.isFinite(o.inicio) || !Number.isFinite(o.fim) || o.inicio < 0 || o.fim <= o.inicio || o.fim > m.duracao + 0.001 || typeof o.html !== "string" || o.html.length > 2_000_000) throw new Error("Camada inválida");
     if (!["nenhum", "punch", "zoom-in", "zoom-out", "pan-esquerda", "pan-direita", undefined].includes(o.camera)) throw new Error("Câmera inválida");
