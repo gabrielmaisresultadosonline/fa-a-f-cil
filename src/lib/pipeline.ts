@@ -6,6 +6,9 @@ import { buildMotionBrief } from "./projectBrief";
 import { prepareSceneHtml, validateSceneLayout } from "./sceneLayout";
 import { MODELO_SUPERVISOR } from "./settings";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
+import { gerarVoz, ajustarVoz } from './tts';
+import { validateNarration } from './narrationPolicy';
+import { voiceOptions } from './voice.functions';
 
 const meta = (p: Project, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.config.nome, modulo: "motion", etapa });
 
@@ -20,6 +23,7 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
   const base = { largura: c.largura, altura: c.altura };
   p.status = "produzindo";
   try {
+    if (c.voz && !p.narracaoOriginal && !(await voiceOptions()).configured) throw new Error('Configure o token ElevenLabs e a voz em Administração antes de gerar a narração.');
     await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(c.duracao)}});
     if (!p.direcao) {
       p.agentes.diretor = "executando"; await push("Diretor Criativo", "Interpretando a ideia…");
@@ -29,12 +33,30 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
     if (!p.cenas.length) {
       p.agentes.roteirista = "executando"; await push("Roteirista", "Escrevendo o roteiro…");
       const r = await callAgent({ ...base, agente: "roteirista", contexto: `${brief}\n\nDIREÇÃO CRIATIVA:\n${p.direcao}` }, meta(p, "Roteirista"));
-      const parsed = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { cenas: Omit<Scene, "id">[] };
+      const parsed = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { cenas: Omit<Scene, "id">[]; narracaoCompleta?: string };
+      if (c.voz && parsed.narracaoCompleta) p.narracaoTexto = parsed.narracaoCompleta;
       p.cenas = parsed.cenas.map((x) => ({ ...x, duracao: Number(x.duracao) || 4, id: createId() }));
       const total=p.cenas.reduce((sum,scene)=>sum+scene.duracao,0);
       if(!total)throw new Error("O roteiro não contém cenas.");
       p.cenas.forEach((scene)=>{scene.duracao=scene.duracao*c.duracao/total;});
       p.agentes.roteirista = "concluido"; await push("Roteirista", `Roteiro com ${p.cenas.length} cenas.`);
+    }
+    if (c.voz && !p.narracaoAudio) {
+      p.agentes.locutor = 'executando';
+      if (!p.narracaoOriginal) {
+        let valid = false;
+        try { validateNarration(p.narracaoTexto ?? '', c.duracao); valid = true; } catch { /* A bounded rewrite occurs before paid synthesis. */ }
+        if (!valid) {
+          await push('Locutor', 'Ajustando a fala completa à duração do vídeo…');
+          const narration = await callAgent({ ...base, agente: 'narrador', contexto: `${brief}\nROTEIRO:\n${JSON.stringify(p.cenas.map(({ narracao, textoPrincipal, textoSecundario, duracao }) => ({ narracao, textoPrincipal, textoSecundario, duracao })))}` }, meta(p, 'Roteiro da narração contínua'));
+          p.narracaoTexto = validateNarration(narration.text, c.duracao);
+        }
+        await push('Locutor', 'Gerando uma única fala contínua na ElevenLabs…');
+        p.narracaoOriginal = await gerarVoz(p.id);
+        await push('Locutor', 'Fala original salva. Ajustando o áudio sem cortar palavras…');
+      }
+      p.narracaoAudio = await ajustarVoz(p.narracaoOriginal, p.id);
+      p.agentes.locutor = 'concluido'; await push('Locutor', `Narração pronta para ${c.duracao}s.`);
     }
     p.agentes.desenvolvedor = "executando";
     for (let i = 0; i < p.cenas.length; i++) {

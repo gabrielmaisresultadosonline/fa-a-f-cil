@@ -77,6 +77,7 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string): P
   if (saved) return saved;
   let nome: string, largura: number, altura: number, duracao: number;
   let eventos: { t: number; tipo: string }[] = [];
+  let narration: Blob | undefined;
   if (modulo === "motion") {
     const p = await getProject(alvoId);
     if (!p) throw new Error("Projeto Motion não encontrado");
@@ -84,6 +85,7 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string): P
     if (!scenes.length) throw new Error("Gere a prévia antes de abrir o editor");
     nome = p.config.nome; largura = p.config.largura; altura = p.config.altura;
     duracao = scenes.reduce((sum, c) => sum + c.duracao, 0);
+    if (p.config.voz) narration = p.narracaoAudio;
     if (p.config.sons) {
       let t = 0;
       for (const cena of scenes) {
@@ -107,6 +109,10 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string): P
     }]));
   } else tracks.push(track("efeitos", "Efeitos sonoros"));
   tracks.push(track("musica", "Música"), track("gravacao", "Gravações"));
+  if (narration) tracks.push(track('audio', 'Narração ElevenLabs', [{
+    id: createId(), assetId: createId(), nome: 'Fala completa', inicio: 0, offset: 0, duracao,
+    sourceDuration: duracao, volume: 1, grave: 0, agudo: 0, blob: narration,
+  }]));
   const editor: EditorProject = {
     id: createId(), modulo, alvoId, nome, largura, altura, duracao,
     criadoEm: Date.now(), atualizadoEm: Date.now(), tracks,

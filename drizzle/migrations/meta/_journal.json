@@ -78,6 +78,13 @@
       "when": 1796007626349,
       "tag": "0010_desktop_public_showcase_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796008689090,
+      "tag": "0011_optional_elevenlabs_narration",
+      "breakpoints": true
     }
   ]
 }

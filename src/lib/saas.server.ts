@@ -20,7 +20,10 @@ export async function encryptToken(token: string) {
 export async function openaiToken() {
   const { data } = await supabaseAdmin.from("private_settings").select("openai_encrypted").eq("id",true).single();
   if (!data?.openai_encrypted) throw new Error("A administração precisa configurar a OpenAI antes de iniciar produções.");
-  const encrypted = JSON.parse(data.openai_encrypted) as { iv: number[]; data: number[] };
+  return decryptToken(data.openai_encrypted);
+}
+export async function decryptToken(value: string) {
+  const encrypted = JSON.parse(value) as { iv: number[]; data: number[] };
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(encrypted.iv) }, await encryptionKey(), new Uint8Array(encrypted.data)));
 }
 export async function verifiedPayment(orderId: string, transaction: string, slug: string) {

@@ -38,6 +38,7 @@ export interface ProjectConfig {
   intensidade: string;
   sons?: boolean;
   voz?: boolean;
+  voiceId?: string;
 }
 
 export interface Project {
@@ -47,6 +48,9 @@ export interface Project {
   config: ProjectConfig;
   pedidoOriginal?: ProjectConfig;
   direcao?: string;
+  narracaoTexto?: string;
+  narracaoOriginal?: Blob;
+  narracaoAudio?: Blob;
   cenas: Scene[];
   agentes: Partial<Record<AgentKey, AgentStatus>>;
   log: { t: number; agente: string; msg: string }[];
@@ -80,6 +84,7 @@ export const AGENTES: { key: AgentKey; nome: string; desc: string }[] = [
   { key: "diretor", nome: "Diretor Criativo", desc: "Conceito, cores, tipografia e estilo" },
   { key: "roteirista", nome: "Roteirista", desc: "Narrativa dividida em cenas" },
   { key: "desenvolvedor", nome: "Dev. de Motion", desc: "Código HTML/CSS/JS de cada cena" },
+  { key: "locutor", nome: "Locutor", desc: "Narração contínua opcional" },
   { key: "validador", nome: "Validador", desc: "Confere o código e as durações" },
 ];
 

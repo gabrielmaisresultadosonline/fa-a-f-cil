@@ -337,14 +337,17 @@ export type Database = {
       }
       private_settings: {
         Row: {
+          eleven_encrypted: string | null
           id: boolean
           openai_encrypted: string
         }
         Insert: {
+          eleven_encrypted?: string | null
           id?: boolean
           openai_encrypted?: string
         }
         Update: {
+          eleven_encrypted?: string | null
           id?: boolean
           openai_encrypted?: string
         }

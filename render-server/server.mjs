@@ -15,6 +15,7 @@ import { PaymentChecks } from "./payments.mjs";
 import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
 import { Showcase } from './showcase.mjs';
 import { streamDesktopInstaller } from './desktop-installer.mjs';
+import { fitNarration } from './narration.mjs';
 const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 
 const PORT = Number(process.env.PORT || 4400);
@@ -294,6 +295,19 @@ const server = http.createServer(async (req, res) => {
       if (!task || task.user !== user.id) return json(res, 404, { erro: "Tarefa não encontrada. Tente baixar novamente." });
       if (task.erro) return json(res, 400, { erro: task.erro });
       return json(res, 200, { progresso: task.progresso, fase: task.fase, resultado: task.resultado });
+    }
+    if (req.method === 'POST' && path === '/media/narration') {
+      let received = 0;
+      const limited = Readable.from((async function* () {
+        for await (const chunk of req) { received += chunk.length; if (received > 20 * 1024 * 1024) throw new Error('Narração acima do limite de envio.'); yield chunk; }
+      })());
+      const form = await new Request('http://localhost', { method: 'POST', headers: req.headers, body: limited, duplex: 'half' }).formData();
+      const project = await ownedCloudRow(user, 'customer_projects', String(form.get('projectId')));
+      if (project.kind !== 'motion' || project.data?.config?.voz !== true) throw new Error('Narração não ativada neste Motion.');
+      const audio = form.get('audio');
+      if (!audio || typeof audio === 'string') throw new Error('Narração ausente.');
+      const wav = await fitNarration(Buffer.from(await audio.arrayBuffer()), project.data.config.duracao);
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' }); res.end(wav); return;
     }
     if (req.method === 'POST' && path === '/media/upload') {
       const max = 300 * 1024 * 1024 + 100_000;

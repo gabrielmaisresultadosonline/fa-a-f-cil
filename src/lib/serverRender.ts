@@ -1,6 +1,6 @@
 import type { OverlayProject } from "./overlays";
 import type { Project } from "./projects";
-import { renderSfxWav } from "./sfx";
+import { renderSfxWav, renderTrilhaWav } from "./sfx";
 import { getStudioSettings, resolveRenderBase } from "./settings";
 import { renderFetch, renderHeaders } from "./renderAuth";
 import { prepareSceneHtml } from "./sceneLayout";
@@ -73,7 +73,9 @@ export async function prepararMotion(p: Project, engine: Engine) {
   fd.append("manifest", JSON.stringify({ projectId:p.id, nome: p.config.nome, engine, largura: p.config.largura, altura: p.config.altura, duracao: t, fps: 30,
     overlays: camadas.map(({ cena: _c, ...o }) => o) }));
   const ev = p.config.sons ? camadas.flatMap((o) => (o.cena.sons ?? []).map((s) => ({ t: o.inicio + s.t, tipo: s.tipo }))) : [];
-  if (ev.length) fd.append("sfx", await renderSfxWav(ev, t), "trilha.wav");
+  if (p.config.voz && !p.narracaoAudio) throw new Error('Conclua a narração antes de renderizar este Motion.');
+  if (p.config.voz && p.narracaoAudio) fd.append('sfx', await renderTrilhaWav(ev, [{ t: 0, blob: p.narracaoAudio }], t), 'trilha.wav');
+  else if (ev.length) fd.append("sfx", await renderSfxWav(ev, t), "trilha.wav");
   return fd;
 }
 
