@@ -10,7 +10,7 @@
 - [x] Integrar configurações locais de OpenAI, geração/renderização e YouTube com autorização explícita; 43 testes focados passaram
 - [x] Enviar HTML e MP4 privados para o Admin; envio real, leitura e reprodução verificados com conta temporária
 - [x] Disponibilizar instalador e controle de instalações no Admin, verificados em desktop e 390px
-- [ ] Executar INSTALAR e login completo em Windows, testar geração OpenAI, renderização e YouTube local — depende de Windows com virtualização e token do cliente
+- [ ] Executar INSTALAR e login completo em Windows, testar geração OpenAI, renderização e YouTube local — modo nativo sem virtualização; depende de um Windows real e token do cliente
 - [ ] Aplicar atualização e baixar ZIP em motionmro.com.br — depende da execução de update-vps.sh pelo operador
 ## Progresso da regeneração do Overlay
 - [x] Mostrar progresso por etapas em regenerar/aplicar ajuste, incluindo correção, salvamento, conclusão e falha; oito testes passaram, tela verificada com conta temporária no início e erro de OpenAI não configurada, sem chamadas pagas

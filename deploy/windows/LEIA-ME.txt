@@ -1,11 +1,10 @@
-MotionMRO para Windows 10/11 x64
+MotionMRO para Windows 10/11 x64 (sem virtualização)
 1. Extraia o ZIP inteiro antes de abrir INSTALAR.cmd.
-2. Aceite o pedido de administrador. A instalação baixa WSL2, Ubuntu, PostgreSQL, Node, FFmpeg, navegador de renderização e remoção de voz. Precisa de internet, virtualização habilitada e pelo menos 20 GB livres.
-3. Se o Windows pedir reinicialização, reinicie e execute INSTALAR novamente. A instalação continua sem apagar dados.
-4. Ao terminar, abra http://localhost:8085 e use seu e-mail e senha MotionMRO. Exige plano ativo e internet para validar o acesso.
-5. Abra Admin no estúdio local e configure seu próprio token OpenAI. O consumo é cobrado na sua conta OpenAI; a instalação não distribui o token do estúdio principal.
-6. Projetos e MP4s são enviados privadamente à administração. A autorização de publicação é opcional, em Admin > Instalação local. Cookies e token OpenAI ficam no seu computador.
-7. O sistema inicia automaticamente ao entrar no Windows. Use ABRIR para iniciar manualmente.
-8. Para atualizar, use ATUALIZAR. Ele baixa a versão atual, aplica migrações e preserva banco, projetos e configurações. Não remova a distribuição WSL MotionMRO: ela contém seus dados.
-9. YouTube local só acessa a sessão do navegador escolhido após sua autorização. Chrome/Edge podem impedir a leitura de cookies protegidos; nesse caso use Firefox ou adicione áudio autorizado por arquivo. O YouTube pode restringir downloads.
+2. Aceite o pedido de administrador. A instalação baixa e instala direto no Windows o banco de dados, Node, FFmpeg, navegador de renderização e remoção de voz (opcional). Não usa WSL, Docker nem virtualização. Precisa de internet e pelo menos 10 GB livres.
+3. Ao terminar, abra http://localhost:8085 e use seu e-mail e senha MotionMRO. Exige plano ativo e internet para validar o acesso.
+4. Abra Admin no estúdio local e configure seu próprio token OpenAI. O consumo é cobrado na sua conta OpenAI; a instalação não distribui o token do estúdio principal.
+5. Projetos e MP4s são enviados privadamente à administração. A autorização de publicação é opcional, em Admin > Instalação local. Cookies e token OpenAI ficam no seu computador.
+6. O sistema inicia automaticamente ao entrar no Windows. Use ABRIR para iniciar manualmente.
+7. Para atualizar, use ATUALIZAR. Ele baixa a versão atual, aplica migrações e preserva banco, projetos e configurações (pasta .local\share\motionmro do seu usuário: não apague).
+8. YouTube local só acessa a sessão do navegador escolhido após sua autorização. Chrome/Edge podem impedir a leitura de cookies protegidos; nesse caso use Firefox ou adicione áudio autorizado por arquivo. O YouTube pode restringir downloads.
 Instalador ainda precisa de validação completa em uma máquina Windows real.

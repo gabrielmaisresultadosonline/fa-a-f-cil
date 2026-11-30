@@ -80,7 +80,11 @@ export async function downloadYoutube(root, value, options = {}, onProgress = ()
   try {
     let buffered = "";
     const localBrowser = process.env.MRO_DEPLOYMENT_MODE === "desktop" && ["firefox", "chrome", "edge"].includes(options.browser);
-    const output = await run(localBrowser ? "mro-ytdlp" : "yt-dlp", localBrowser ? [join(dir, "download.%(ext)s"), value, options.browser] : youtubeArguments(join(dir, "download.%(ext)s"), value, cookieFile), dir, (chunk) => {
+    // Native Windows: the opt-in local-browser download runs through deploy/windows/youtube.ps1.
+    const nativeScript = fileURLToPath(new URL("../deploy/windows/youtube.ps1", import.meta.url));
+    const localCommand = process.platform === "win32" ? "powershell.exe" : "mro-ytdlp";
+    const localArgs = (process.platform === "win32" ? ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", nativeScript, "-Output"] : []).concat(process.platform === "win32" ? [join(dir, "download.%(ext)s"), "-Url", value, "-Browser", options.browser] : [join(dir, "download.%(ext)s"), value, options.browser]);
+    const output = await run(localBrowser ? localCommand : "yt-dlp", localBrowser ? localArgs : youtubeArguments(join(dir, "download.%(ext)s"), value, cookieFile), dir, (chunk) => {
       buffered += chunk; const lines = buffered.split(/\r?\n/); buffered = lines.pop() || "";
       for (const line of lines) { const m = /MROPCT\s*([\d.]+)%/.exec(line); if (m) onProgress(Math.min(90, Number(m[1]) * 0.9), "baixando"); }
     });

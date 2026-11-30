@@ -1,4 +1,5 @@
-- Windows packages use a dedicated WSL2 distribution and the existing Node/PostgreSQL stack, so the studio and renderer remain the same product.
+- Windows packages run natively without WSL/Docker/virtualization (deploy/windows/native: portable PostgreSQL + PostgREST + a Node auth/storage gateway on :54321 speaking the client SDK protocol), because many customer PCs cannot start a VM; the studio and renderer code stay identical.
+- The native gateway accepts browsers only via the same-origin bridge (:8085), enforces owner-prefixed storage paths like the hosted RLS policy, and strips PG* env vars so other PostgreSQL installs cannot redirect it.
 - Central customer authentication issues local sessions only after verifying the central paid license; paid local calls revalidate centrally and fail closed when offline.
 - Never ship environment files, repository metadata, customer files, provider credentials or browser sessions in installer archives.
 - Local sync projects only bounded HTML descriptors and completed MP4s into owner-scoped central records; publication requires separate client consent and admin moderation.

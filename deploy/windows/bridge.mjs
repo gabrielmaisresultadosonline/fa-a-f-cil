@@ -1,12 +1,12 @@
 // Node-only local runtime. Never import this module from src/.
 import http from 'node:http';
-import { spawnSync } from 'node:child_process';
 import { readFile, writeFile, mkdir, rename, readdir, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { localCredentials } from '../local-env.mjs';
+import { nativeStatus } from './native/common.mjs';
 import { Readable } from 'node:stream';
 
 const state=join(homedir(),'.local/share/motionmro');
@@ -14,9 +14,8 @@ await mkdir(state,{recursive:true,mode:0o700});
 const key=readFile(join(state,'settings-key'),'utf8').then(k=>createHash('sha256').update(k.trim()).digest());
 const secret=process.env.MRO_DESKTOP_BRIDGE_KEY;
 if(!secret)throw new Error('Chave local não configurada.');
-const raw=spawnSync(process.env.SUPABASE_CLI||'supabase',['--workdir',join(state,'backend'),'status','--output','json'],{encoding:'utf8'});
-if(raw.status!==0)throw new Error('Banco local indisponível.');
-const db=localCredentials(JSON.parse(raw.stdout));
+// Native Windows backend (no virtualization): credentials come from the machine-local state file.
+const db=localCredentials(nativeStatus());
 const origin='https://motionmro.com.br';
 const version=await readFile(new URL('./VERSION',import.meta.url),'utf8').then(s=>s.trim());
 const sessionFile=join(state,'desktop-session.enc');
