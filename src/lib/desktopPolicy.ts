@@ -1,7 +1,18 @@
 import { z } from "zod";
 
-export function desktopAllowed(plan: string | null | undefined, enabled: boolean, admin = false) {
-  return enabled && (admin || (!!plan && plan !== "none"));
+export const desktopPlans = ["mensal", "anual", "vitalicio"] as const;
+export type DesktopPlan = (typeof desktopPlans)[number];
+/** Localhost access needs an admin-granted monthly, yearly or lifetime plan that has not expired. */
+export function desktopAllowed(planType: string | null | undefined, expiresAt: string | null | undefined, enabled: boolean, admin = false, now = Date.now()) {
+  if (!enabled) return false;
+  if (admin) return true;
+  if (!desktopPlans.includes(planType as DesktopPlan)) return false;
+  if (planType === "vitalicio") return true;
+  return !!expiresAt && new Date(expiresAt).getTime() > now;
+}
+/** Expiry for a plan granted now: 30 days monthly, 365 yearly, none for lifetime. */
+export function desktopExpiry(plan: DesktopPlan, from = Date.now()) {
+  return plan === "vitalicio" ? null : new Date(from + (plan === "mensal" ? 30 : 365) * 86400000).toISOString();
 }
 export function canPublishDesktop(consent: boolean, path: string | null) { return consent && !!path; }
 export const desktopGenerationInput = z.object({

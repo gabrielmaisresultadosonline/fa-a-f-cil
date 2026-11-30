@@ -193,16 +193,22 @@ export type Database = {
         Row: {
           created_at: string
           enabled: boolean
+          expires_at: string | null
+          plan_type: string | null
           user_id: string
         }
         Insert: {
           created_at?: string
           enabled?: boolean
+          expires_at?: string | null
+          plan_type?: string | null
           user_id: string
         }
         Update: {
           created_at?: string
           enabled?: boolean
+          expires_at?: string | null
+          plan_type?: string | null
           user_id?: string
         }
         Relationships: [

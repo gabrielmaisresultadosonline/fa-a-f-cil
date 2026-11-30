@@ -27,9 +27,9 @@ async function licensed(token: string) {
   const userId=data.user.id;
   // All role/access decisions use the customer's authenticated client, not privileged reads.
   const scoped=createClient<Database>(process.env['SUPABASE_URL'] || "", process.env['SUPABASE_PUBLISHABLE_KEY'] || "", {auth:{persistSession:false}, global:{headers:{Authorization:`Bearer ${token}`}}});
-  const [account,license,role]=await Promise.all([scoped.from("saas_accounts").select("plan").eq("user_id",userId).single(),scoped.from("desktop_licenses").select("enabled").eq("user_id",userId).maybeSingle(),scoped.rpc("has_role",{_user_id:userId,_role:"admin"})]);
-  if(account.error||license.error||role.error||!desktopAllowed(account.data?.plan,license.data?.enabled!==false,role.data===true))throw new Error("A instalação local exige plano ativo e acesso liberado pela administração.");
-  return {userId,plan:account.data?.plan||"none",client};
+  const [account,license,role]=await Promise.all([scoped.from("saas_accounts").select("plan").eq("user_id",userId).single(),scoped.from("desktop_licenses").select("enabled,plan_type,expires_at").eq("user_id",userId).maybeSingle(),scoped.rpc("has_role",{_user_id:userId,_role:"admin"})]);
+  if(account.error||license.error||role.error||!desktopAllowed(license.data?.plan_type,license.data?.expires_at,license.data?.enabled!==false,role.data===true))throw new Error("Seu acesso ao MotionMRO local exige plano mensal, anual ou vitalício ativo. Fale com a administração.");
+  return {userId,plan:license.data?.plan_type||account.data?.plan||"none",client};
 }
 async function installation(id:string,userId:string) {
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");

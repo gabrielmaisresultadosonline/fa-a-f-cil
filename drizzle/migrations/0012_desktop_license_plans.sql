@@ -1,0 +1,2 @@
+ALTER TABLE public.desktop_licenses ADD COLUMN IF NOT EXISTS plan_type text CHECK (plan_type IN ('mensal','anual','vitalicio'));
+ALTER TABLE public.desktop_licenses ADD COLUMN IF NOT EXISTS expires_at timestamptz;

@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { canPublishDesktop, desktopAllowed, desktopGenerationInput } from "./desktopPolicy";
+import { canPublishDesktop, desktopAllowed, desktopExpiry, desktopGenerationInput } from "./desktopPolicy";
 describe("Acesso local de clientes", () => {
-  it("exige cliente pagante, não libera conta de teste", () => {
-    expect(desktopAllowed("starter", true)).toBe(true);
-    expect(desktopAllowed("none", true)).toBe(false);
+  const now = Date.parse("2026-11-30T12:00:00Z");
+  it("libera mensal/anual dentro da validade e vitalício sempre", () => {
+    expect(desktopAllowed("mensal", "2026-12-15T00:00:00Z", true, false, now)).toBe(true);
+    expect(desktopAllowed("anual", "2026-11-29T00:00:00Z", true, false, now)).toBe(false);
+    expect(desktopAllowed("vitalicio", null, true, false, now)).toBe(true);
+  });
+  it("sem plano local não acessa", () => {
+    expect(desktopAllowed(null, null, true, false, now)).toBe(false);
   });
   it("bloqueio central também recusa administrador", () => {
-    expect(desktopAllowed("pro", false)).toBe(false);
-    expect(desktopAllowed("none", false, true)).toBe(false);
+    expect(desktopAllowed("vitalicio", null, false, true, now)).toBe(false);
+  });
+  it("mensal vence em 30 dias, anual em 365, vitalício nunca", () => {
+    expect(desktopExpiry("mensal", now)).toBe("2026-12-30T12:00:00.000Z");
+    expect(desktopExpiry("anual", now)).toBe("2027-11-30T12:00:00.000Z");
+    expect(desktopExpiry("vitalicio", now)).toBeNull();
   });
   it("amostra só é publicável com autorização e MP4", () => {
     expect(canPublishDesktop(false, "private/video.mp4")).toBe(false);

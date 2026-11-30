@@ -85,6 +85,13 @@
       "when": 1796008689090,
       "tag": "0011_optional_elevenlabs_narration",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796055273409,
+      "tag": "0012_desktop_license_plans",
+      "breakpoints": true
     }
   ]
 }
