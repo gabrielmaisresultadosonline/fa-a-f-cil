@@ -123,14 +123,23 @@ async function renderFFmpeg(m, dir, video, sfx, frames, progress, editorAudio) {
   return out;
 }
 
+// Alpha-preserving overlay chain shared by both engines (straight RGBA from PNG frames).
+function overlayChain(m, count) {
+  let fc = "[0:v]null[b0]";
+  for (let i = 0; i < count; i++) {
+    const o = m.overlays[i];
+    fc += `;[${i + 1}:v]format=rgba,setpts=PTS-STARTPTS+${o.inicio}/TB[o${i}];[b${i}][o${i}]overlay=0:0:format=auto:enable='between(t,${o.inicio},${o.fim})':eof_action=pass[b${i + 1}]`;
+  }
+  return fc;
+}
+
 const CAM = { "punch": [1.14, 0, 0.25], "zoom-in": [1.1, 0], "zoom-out": [1, 0], "pan-esquerda": [1.12, 4], "pan-direita": [1.12, -4] };
 async function renderHyperFrames(m, dir, video, sfx, frames, progress, editorAudio) {
   const proj = join(dir, "hf"); await mkdir(join(proj, "assets"), { recursive: true });
   await run("ffmpeg", ["-y", "-i", video, "-c", "copy", join(proj, "assets", "video.mp4")], dir).catch(() => run("ffmpeg", ["-y", "-i", video, join(proj, "assets", "video.mp4")], dir));
-  for (let i = 0; i < frames.length; i++) {
-    await run("ffmpeg", ["-y", "-framerate", String(m.fps), "-i", join(frames[i], "%05d.png"), "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "4M", join(proj, "assets", `ov${i}.webm`)], dir);
-    progress(75 + 10 * (i + 1) / frames.length, `Preparando camada ${i + 1}/${frames.length} · HyperFrames`);
-  }
+  // Overlays are NOT passed to HyperFrames as alpha WebM: its frame extraction drops the VP9
+  // alpha plane, turning semi-transparent backgrounds fully opaque. They are composited from the
+  // lossless RGBA PNG frames with FFmpeg after HyperFrames renders the base (video + camera + audio).
   if (sfx) await writeFile(join(proj, "assets", "sfx.wav"), await readFile(sfx));
   const hasA = await temAudio(video), keepVideoAudio = hasA && !editorAudio;
   const tweens = m.overlays.map((o) => {
@@ -142,7 +151,6 @@ async function renderHyperFrames(m, dir, video, sfx, frames, progress, editorAud
 <style>html,body{margin:0;background:#000}#cam{position:absolute;inset:0;transform-origin:50% 50%}#cam video{width:100%;height:100%;object-fit:cover}</style></head><body>
 <div id="root" data-composition-id="root" data-start="0" data-duration="${m.duracao}" data-width="${m.largura}" data-height="${m.altura}" style="position:relative;width:${m.largura}px;height:${m.altura}px;overflow:hidden">
   <div id="cam"><video class="clip" src="assets/video.mp4" playsinline ${keepVideoAudio ? 'data-has-audio="true"' : "muted"} data-start="0" data-duration="${m.duracao}" data-track-index="0"></video></div>
-  ${m.overlays.map((o, i) => `<video class="clip" src="assets/ov${i}.webm" muted playsinline style="position:absolute;inset:0;width:100%;height:100%" data-start="${o.inicio}" data-duration="${(o.fim - o.inicio).toFixed(3)}" data-track-index="${i + 1}"></video>`).join("\n  ")}
   ${sfx ? `<audio class="clip" src="assets/sfx.wav" data-start="0" data-duration="${m.duracao}" data-track-index="${frames.length + 1}"></audio>` : ""}
 </div>
 <script>const tl=gsap.timeline({paused:true});tl.set("#cam",{scale:1},0);
@@ -150,10 +158,10 @@ ${tweens}
 tl.set({}, {}, ${m.duracao});window.__timelines=window.__timelines||{};window.__timelines.root=tl;</script></body></html>`;
   await writeFile(join(proj, "index.html"), html);
   await writeFile(join(proj, "hyperframes.json"), JSON.stringify({ name: "motionmro", fps: m.fps }, null, 2));
-  const out = join(dir, "final.mp4");
-  progress(85, "Codificando MP4 · HyperFrames");
+  const base = join(dir, "hf-base.mp4"), out = join(dir, "final.mp4");
+  progress(78, "Codificando base · HyperFrames");
   let pending = "", last = 0;
-  await run("npx", ["--yes", "hyperframes@0.9.100", "render", "--output", out, "--fps", String(m.fps), "--workers", "1"], proj, (chunk) => {
+  await run("npx", ["--yes", "hyperframes@0.9.100", "render", "--output", base, "--fps", String(m.fps), "--workers", "1"], proj, (chunk) => {
     process.stdout.write(chunk);
     pending += chunk;
     const lines = pending.split("\n"); pending = lines.pop() || "";
@@ -162,11 +170,15 @@ tl.set({}, {}, ${m.duracao});window.__timelines=window.__timelines||{};window.__
       try {
         const event = JSON.parse(line.slice(13));
         if (Number.isFinite(event.pct) && (Date.now() - last > 500 || event.pct === 100)) {
-          last = Date.now(); progress(85 + 14 * Math.min(100, Math.max(0, event.pct)) / 100, "Codificando MP4 · HyperFrames");
+          last = Date.now(); progress(78 + 12 * Math.min(100, Math.max(0, event.pct)) / 100, "Codificando base · HyperFrames");
         }
       } catch { /* Ignore non-progress CLI output. */ }
     }
   });
+  if (!frames.length) { await rename(base, out); return out; }
+  progress(90, "Aplicando camadas com transparência");
+  await run("ffmpeg", ["-y", "-i", base, ...frames.flatMap((f) => ["-framerate", String(m.fps), "-i", join(f, "%05d.png")]), "-filter_complex_threads", "1", "-filter_complex", overlayChain(m, frames.length), "-map", `[b${frames.length}]`, "-map", "0:a?", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-t", String(m.duracao), "-movflags", "+faststart", out], dir);
+  await rm(base, { force: true });
   return out;
 }
 
