@@ -148,6 +148,7 @@ function Editor() {
               {cena.movimentoCamera && <p className="text-xs"><span className="text-muted-foreground">Câmera:</span> {cena.movimentoCamera}</p>}
               {cena.narracao && <p className="text-xs"><span className="text-muted-foreground">Narração:</span> “{cena.narracao}”</p>}
               {!!cena.sons?.length && <p className="text-xs"><span className="text-muted-foreground">Sons:</span> {cena.sons.map((s) => `${s.tipo} ${s.t}s`).join(" · ")}</p>}
+              {!!cena.imagens?.length && <div className="text-xs"><span className="text-muted-foreground">Imagens:</span>{cena.imagens.map((im) => <a key={im.pagina} href={im.pagina} target="_blank" rel="noreferrer" className="block break-words text-primary underline-offset-2 hover:underline">{im.titulo} — {im.credito} ({im.licenca})</a>)}</div>}
               <textarea value={ajuste} onChange={(e) => setAjuste(e.target.value)} rows={3} placeholder="Peça um ajuste: ex. deixe o texto maior e a entrada mais rápida"
                 className="w-full rounded-md border border-input bg-background p-2 text-sm" />
               {!podeRegenerar && <p className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-200"><Lock className="h-3.5 w-3.5 shrink-0" />{REGEN_BLOCKED_MESSAGE}</p>}

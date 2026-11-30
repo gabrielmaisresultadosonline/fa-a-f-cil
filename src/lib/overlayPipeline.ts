@@ -8,6 +8,8 @@ import { getPrecos } from "./settings";
 import { prepareSceneHtml, validateSceneLayout } from "./sceneLayout";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
 import { centerOverlay, directOverlayPlan } from "./overlayDirection";
+import { findImages } from './images.functions';
+import { credits, imageBrief, insertImages, type MotionImage } from './imageSearch';
 
 const meta = (p: OverlayProject, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.nome, modulo: "overlay", etapa });
 
@@ -28,7 +30,7 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
     }
     if (!p.overlays.length) {
       await push("Planejando overlays, câmera e sons…");
-      const ctx = `Vídeo: ${p.largura}x${p.altura}, ${p.duracao.toFixed(1)}s.\nEfeitos sonoros: ${p.sons ? "SIM" : "não"}.\n\nTRANSCRIÇÃO:\n${p.transcricao.map((s) => `[${s.inicio}-${s.fim}] ${s.texto}`).join("\n")}${observationBrief(p)}`;
+      const ctx = `Vídeo: ${p.largura}x${p.altura}, ${p.duracao.toFixed(1)}s.\nEfeitos sonoros: ${p.sons ? "SIM" : "não"}.\nImagens reais: ${p.imagens ? 'SIM — em overlays que ganham força com uma referência real, preencha "buscaImagem" com 2 a 5 palavras em inglês (pessoa, lugar, objeto ou acontecimento citado); senão ""' : 'não'}.\n\nTRANSCRIÇÃO:\n${p.transcricao.map((s) => `[${s.inicio}-${s.fim}] ${s.texto}`).join("\n")}${observationBrief(p)}`;
       const r = await callAgent({ agente: "overlay_plano", contexto: ctx, largura: p.largura, altura: p.altura }, meta(p, "Planejamento de overlays"));
       const j = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { estilo: string; overlays: Omit<Overlay, "id">[] };
       p.estilo = j.estilo;
@@ -56,18 +58,20 @@ export async function generateOverlay(p: OverlayProject, i: number, ajuste?: str
   const o = centerOverlay(saved);
   onProgress?.({ percent: 0, stage: "Preparando regeneração…" });
   if(!inPipeline)await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
-  const ctx = `ESTILO: ${p.estilo}\n\nOVERLAY (duração ${(o.fim - o.inicio).toFixed(2)}s):\n${JSON.stringify({ ...o, html: undefined }, null, 2)}${observationBrief(p)}${ajuste ? `\n\nAJUSTE PEDIDO: ${ajuste}${o.html ? `\n\nCÓDIGO ATUAL:\n${o.html.slice(0, 30000)}` : ""}` : ""}`;
+  let images: MotionImage[] = [];
+  if (p.imagens && o.buscaImagem?.trim()) { onProgress?.({ percent: 5, stage: 'Pesquisando imagens…' }); images = (await findImages({ data: { projectId: p.id, query: o.buscaImagem.trim().slice(0, 120), largura: p.largura, altura: p.altura, max: 2 } })).images; }
+  const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}ESTILO: ${p.estilo}\n\nOVERLAY (duração ${(o.fim - o.inicio).toFixed(2)}s):\n${JSON.stringify({ ...o, html: undefined }, null, 2)}${observationBrief(p)}${ajuste ? `\n\nAJUSTE PEDIDO: ${ajuste}${o.html ? `\n\nCÓDIGO ATUAL:\n${o.html.slice(0, 30000)}` : ""}` : ""}`;
   let issues: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     onProgress?.({ percent: attempt ? 75 : 15, stage: attempt ? "Corrigindo enquadramento…" : "Gerando animação…" });
     const contexto = attempt ? `${ctx}\n\nCorrija o layout no formato ${p.largura}x${p.altura}: ${issues.join(" ")} Mantenha textos e ícones dentro do quadro, com texto principal centralizado e fundo cobrindo todo o formato. Não mova a composição para o canto para preservar o rosto.` : ctx;
     const r = await callAgent({ agente: "overlay_dev", contexto, largura: p.largura, altura: p.altura }, meta(p, `Overlay ${i + 1}${attempt ? " — correção de layout" : ""}`));
-    const html = prepareSceneHtml(r.text, p.largura, p.altura);
+    const html = prepareSceneHtml(insertImages(r.text, images), p.largura, p.altura);
     onProgress?.({ percent: attempt ? 85 : 65, stage: "Verificando o resultado…" });
     issues = await validateSceneLayout(html, p.largura, p.altura);
     if (!issues.length) {
       onProgress?.({ percent: 90, stage: "Salvando overlay…" });
-      o.html = html; p.overlays[i] = o; await saveOverlay(p);
+      o.html = html; o.imagens = credits(images.filter(im => html.includes(im.src))); p.overlays[i] = o; await saveOverlay(p);
       if(!inPipeline && p.status==="pronto")await completeGeneration({data:{projectId:p.id}});
       onProgress?.({ percent: 100, stage: "Overlay atualizado" });
       return;

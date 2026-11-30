@@ -4,6 +4,7 @@ import type { OverlayProject } from "./overlays";
 const mocks = vi.hoisted(() => ({ callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn() }));
 vi.mock("./ai", () => ({ callAgent: mocks.callAgent }));
 vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay }));
+vi.mock("./images.functions", () => ({ findImages: vi.fn() }));
 vi.mock("./transcribe", () => ({ transcribe: mocks.transcribe }));
 vi.mock("./settings", () => ({ getCreds: vi.fn(), getPrecos: vi.fn() }));
 vi.mock("./costs", () => ({ logCusto: vi.fn() }));

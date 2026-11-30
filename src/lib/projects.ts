@@ -18,6 +18,8 @@ export interface Scene {
   movimentoCamera?: string;
   sons?: Som[];
   narracao?: string;
+  buscaImagem?: string;
+  imagens?: import('./imageSearch').ImageCredit[];
   audio?: Blob;
   html?: string;
   htmlRejeitado?: string;
@@ -39,6 +41,7 @@ export interface ProjectConfig {
   sons?: boolean;
   voz?: boolean;
   voiceId?: string;
+  imagens?: boolean;
 }
 
 export interface Project {

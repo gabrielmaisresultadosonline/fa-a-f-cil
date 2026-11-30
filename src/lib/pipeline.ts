@@ -9,6 +9,8 @@ import { reserveGeneration,completeGeneration } from "./saas.functions";
 import { gerarVoz, ajustarVoz } from './tts';
 import { validateNarration } from './narrationPolicy';
 import { voiceOptions } from './voice.functions';
+import { findImages } from './images.functions';
+import { credits, imageBrief, insertImages, type MotionImage } from './imageSearch';
 
 const meta = (p: Project, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.config.nome, modulo: "motion", etapa });
 
@@ -92,15 +94,17 @@ export async function generateScene(p: Project, i: number, ajuste?: string, inPi
   if (!cena) throw new Error("Cena não encontrada.");
   if(!inPipeline)await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(c.duracao)}});
   const prev = p.cenas[i - 1]; const next = p.cenas[i + 1];
-  const ctx = `DIREÇÃO CRIATIVA:\n${p.direcao}\n\nCENA ${i + 1} de ${p.cenas.length} (duração ${cena.duracao}s):\n${JSON.stringify({ ...cena, html: undefined }, null, 2)}\n\nCena anterior: ${prev?.titulo ?? "nenhuma (abertura)"}\nPróxima cena: ${next?.titulo ?? "nenhuma (encerramento)"}\nIdioma: ${c.idioma}. Velocidade: ${c.velocidade}. Intensidade: ${c.intensidade}.${ajuste ? `\n\nAJUSTE PEDIDO PELO USUÁRIO: ${ajuste}${cena.html ? `\n\nCÓDIGO ATUAL:\n${cena.html.slice(0, 30000)}` : ""}` : ""}`;
+  let images: MotionImage[] = [];
+  if (c.imagens && cena.buscaImagem?.trim()) images = (await findImages({ data: { projectId: p.id, query: cena.buscaImagem.trim().slice(0, 120), largura: c.largura, altura: c.altura, max: 2 } })).images;
+  const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}DIREÇÃO CRIATIVA:\n${p.direcao}\n\nCENA ${i + 1} de ${p.cenas.length} (duração ${cena.duracao}s):\n${JSON.stringify({ ...cena, html: undefined }, null, 2)}\n\nCena anterior: ${prev?.titulo ?? "nenhuma (abertura)"}\nPróxima cena: ${next?.titulo ?? "nenhuma (encerramento)"}\nIdioma: ${c.idioma}. Velocidade: ${c.velocidade}. Intensidade: ${c.intensidade}.${ajuste ? `\n\nAJUSTE PEDIDO PELO USUÁRIO: ${ajuste}${cena.html ? `\n\nCÓDIGO ATUAL:\n${cena.html.slice(0, 30000)}` : ""}` : ""}`;
   let issues: string[] = [];
   let html = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     const contexto = attempt ? `${ctx}\n\nCORRIJA O ENQUADRAMENTO. A validação no navegador detectou: ${issues.join(" ")} Refaça a composição no formato ${c.largura}x${c.altura}, com todos os textos e ícones legíveis dentro do quadro.` : ctx;
     const r = await callAgent({ agente: "desenvolvedor", contexto, largura: c.largura, altura: c.altura, ...(attempt ? { modelo: MODELO_SUPERVISOR } : {}) }, meta(p, `Dev. de Motion — cena ${i + 1}${attempt ? " — correção de layout (supervisor)" : ""}`));
-    html = prepareSceneHtml(r.text, c.largura, c.altura);
+    html = prepareSceneHtml(insertImages(r.text, images), c.largura, c.altura);
     issues = await validateSceneLayout(html, c.largura, c.altura);
-    if (!issues.length) { cena.html = html; delete cena.htmlRejeitado; await saveProject(p); if(!inPipeline && p.status==="pronto")await completeGeneration({data:{projectId:p.id}}); return; }
+    if (!issues.length) { cena.html = html; cena.imagens = credits(images.filter(im => html.includes(im.src))); delete cena.htmlRejeitado; await saveProject(p); if(!inPipeline && p.status==="pronto")await completeGeneration({data:{projectId:p.id}}); return; }
   }
   cena.htmlRejeitado = html;
   await saveProject(p);

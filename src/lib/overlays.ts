@@ -2,10 +2,10 @@ import { saveCloud, getCloud, deleteCloud, listCloud } from "./cloudRepository";
 import type { Som } from "./sfx";
 
 export interface Segmento { inicio: number; fim: number; texto: string }
-export interface Overlay { id: string; inicio: number; fim: number; tipo: string; texto: string; posicao: string; modo?: "texto" | "escurecido" | "tela-cheia"; descricao: string; camera: string; sons?: Som[]; html?: string }
+export interface Overlay { id: string; inicio: number; fim: number; tipo: string; texto: string; posicao: string; modo?: "texto" | "escurecido" | "tela-cheia"; descricao: string; camera: string; sons?: Som[]; html?: string; buscaImagem?: string; imagens?: import('./imageSearch').ImageCredit[] }
 export interface OverlayProject {
   id: string; nome: string; criadoEm: number; atualizadoEm: number;
-  video: Blob; largura: number; altura: number; duracao: number; sons: boolean;
+  video: Blob; largura: number; altura: number; duracao: number; sons: boolean; imagens?: boolean;
   transcricao?: Segmento[]; estilo?: string; observacoes?: string; overlays: Overlay[];
   status: "rascunho" | "produzindo" | "pronto" | "erro"; log: { t: number; msg: string }[];
 }
