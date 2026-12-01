@@ -7,7 +7,7 @@ import { prepareSceneHtml, validateSceneLayout } from "./sceneLayout";
 import { MODELO_SUPERVISOR } from "./settings";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
 import { gerarVoz, ajustarVoz } from './tts';
-import { validateNarration } from './narrationPolicy';
+import { validateNarration, narratorContext } from './narrationPolicy';
 import { voiceOptions } from './voice.functions';
 import { findImages } from './images.functions';
 import { credits, imageBrief, insertImages, type MotionImage } from './imageSearch';
@@ -47,13 +47,10 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
     if (c.voz && !p.narracaoAudio) {
       p.agentes.locutor = 'executando';
       if (!p.narracaoOriginal) {
-        let valid = false;
-        try { validateNarration(p.narracaoTexto ?? '', c.duracao); valid = true; } catch { /* A bounded rewrite occurs before paid synthesis. */ }
-        if (!valid) {
-          await push('Locutor', 'Ajustando a fala completa à duração do vídeo…');
-          const narration = await callAgent({ ...base, agente: 'narrador', contexto: `${brief}\nROTEIRO:\n${JSON.stringify(p.cenas.map(({ narracao, textoPrincipal, textoSecundario, duracao }) => ({ narracao, textoPrincipal, textoSecundario, duracao })))}` }, meta(p, 'Roteiro da narração contínua'));
-          p.narracaoTexto = validateNarration(narration.text, c.duracao);
-        }
+        // Always write the final spoken script from the user's words, timed per scene, before paid synthesis.
+        await push('Locutor', 'Escrevendo o roteiro completo da fala, no tempo de cada cena…');
+        const narration = await callAgent({ ...base, agente: 'narrador', contexto: narratorContext(brief, p.cenas, c.duracao, p.narracaoTexto) }, meta(p, 'Roteiro da narração contínua'));
+        p.narracaoTexto = validateNarration(narration.text, c.duracao);
         await push('Locutor', 'Gerando uma única fala contínua na ElevenLabs…');
         p.narracaoOriginal = await gerarVoz(p.id);
         await push('Locutor', 'Fala original salva. Ajustando o áudio sem cortar palavras…');
@@ -98,7 +95,7 @@ export async function generateScene(p: Project, i: number, ajuste?: string, inPi
   const prev = p.cenas[i - 1]; const next = p.cenas[i + 1];
   let images: MotionImage[] = [];
   if (c.imagens && cena.buscaImagem?.trim()) images = (await findImages({ data: { projectId: p.id, query: cena.buscaImagem.trim().slice(0, 120), largura: c.largura, altura: c.altura, max: 2 } })).images;
-  const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}DIREÇÃO CRIATIVA:\n${p.direcao}\n\nCENA ${i + 1} de ${p.cenas.length} (duração ${cena.duracao}s):\n${JSON.stringify({ ...cena, html: undefined }, null, 2)}\n\nCena anterior: ${prev?.titulo ?? "nenhuma (abertura)"}\nPróxima cena: ${next?.titulo ?? "nenhuma (encerramento)"}\nIdioma: ${c.idioma}. Velocidade: ${c.velocidade}. Intensidade: ${c.intensidade}.${ajuste ? `\n\nAJUSTE PEDIDO PELO USUÁRIO: ${ajuste}${cena.html ? `\n\nCÓDIGO ATUAL:\n${cena.html.slice(0, 30000)}` : ""}` : ""}`;
+  const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}DIREÇÃO CRIATIVA:\n${p.direcao}\n\nCENA ${i + 1} de ${p.cenas.length} (duração ${cena.duracao}s):\n${JSON.stringify({ ...cena, html: undefined, htmlRejeitado: undefined, imagens: undefined }, null, 2)}\n\nCena anterior: ${prev?.titulo ?? "nenhuma (abertura)"}\nPróxima cena: ${next?.titulo ?? "nenhuma (encerramento)"}\nIdioma: ${c.idioma}. Velocidade: ${c.velocidade}. Intensidade: ${c.intensidade}.${ajuste ? `\n\nAJUSTE PEDIDO PELO USUÁRIO: ${ajuste}${cena.html ? `\n\nCÓDIGO ATUAL:\n${cena.html.slice(0, 40000)}` : ""}` : ""}`;
   let issues: string[] = [];
   let html = "";
   for (let attempt = 0; attempt < 2; attempt++) {
