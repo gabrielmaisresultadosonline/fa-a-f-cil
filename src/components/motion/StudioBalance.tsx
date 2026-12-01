@@ -10,6 +10,7 @@ export function StudioBalance() {
   useEffect(()=>{setCode(sessionStorage.getItem("motionmro:pending-trial") || "");},[]);
   async function redeem(){setBusy(true);try{await redeemTrial({data:{code}});sessionStorage.removeItem("motionmro:pending-trial");setCode("");await refresh();toast.success("Teste ativado: 90 segundos para suas produções.");}catch(e){toast.error(e instanceof Error?e.message:"Não foi possível ativar o teste.");}finally{setBusy(false);}}
   const trial=info?.account.trial_seconds ?? 0;
+  if(info?.localInstallation)return null;
   return <section className="mb-6 grid gap-4 border-b border-border pb-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
     <div className="min-w-0"><p className="text-sm text-muted-foreground">{info?.profile.name || "Seu estúdio"}</p><p className="text-lg font-semibold">{info?.admin ? "Conta administrativa" : `${info?.account.credits ?? 0} créditos`}</p>
       {sales && <Button asChild className="mt-3"><Link to="/planos">Escolher plano<ArrowRight/></Link></Button>}</div>

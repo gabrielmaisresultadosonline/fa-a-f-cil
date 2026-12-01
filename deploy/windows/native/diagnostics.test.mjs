@@ -19,7 +19,8 @@ test('limpeza remove somente MP4 concluído do proprietário já sincronizado', 
   } finally { await rm(state,{recursive:true,force:true}); }
 });
 test('métricas usam conclusão e intervalos registrados, sem estimativas inventadas', () => {
-  assert.deepEqual(productionMetrics([{data:{status:'pronto',log:[{t:100},{t:3100}]}},{data:{status:'erro'}}],[{job:{status:'concluido',inicio:1000,fim:6000}},{job:{status:'renderizando'}}]),{generated:1,rendered:1,generationMs:3000,renderMs:5000});
+  assert.deepEqual(productionMetrics([{data:{status:'pronto',generationDurationMs:3000,log:[{t:100},{t:10000000}]}},{data:{status:'erro'}}],[{job:{status:'concluido',inicio:1000,fim:6000}},{job:{status:'renderizando'}}]),{generated:1,rendered:1,generationMs:3000,renderMs:5000});
+  assert.equal(productionMetrics([{data:{status:'pronto'}}],[]).generationMs,null);
 });
 test('logs não mostram sessões nem registros de outra conta', async () => {
   const state=await mkdtemp(join(tmpdir(),'mro-logs-'));

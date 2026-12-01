@@ -3,6 +3,7 @@ import { readdir, lstat, readFile, open, rm, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 const uuid = /^[0-9a-f-]{36}$/i;
 export async function folderBytes(dir, budget = { remaining: 100000 }) {
+  const root=await lstat(dir).catch(()=>null);if(!root||root.isSymbolicLink())return 0;
   let bytes = 0;
   for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
     if (--budget.remaining < 0) throw new Error('Há muitos arquivos para medir; tente novamente após limpar os MP4s.');
@@ -38,14 +39,20 @@ export async function cleanCompleted(state, userId, outbox) {
 }
 export function productionMetrics(projects, renders) {
   const ready = projects.filter(p => p.data?.status === 'pronto');
-  const generation = ready.map(p => {
-    const times = (p.data.log || []).map(l => l.t).filter(t => Number.isFinite(t));
-    return times.length > 1 ? Math.max(...times) - Math.min(...times) : 0;
-  }).filter(t => t > 0);
+  const generation = ready.map(p=>p.data.generationDurationMs).filter(t => Number.isFinite(t) && t > 0);
   const complete = renders.filter(r => r.job.status === 'concluido');
   const render = complete.map(r => r.job.fim - r.job.inicio).filter(t => Number.isFinite(t) && t > 0);
   const mean = a => a.length ? Math.round(a.reduce((sum, t) => sum + t, 0) / a.length) : null;
   return { generated: ready.length, rendered: complete.length, generationMs: mean(generation), renderMs: mean(render) };
+}
+export async function ownedMediaBytes(state,userId){
+  const root=join(state,'renders','media');let bytes=0;
+  for(const id of await readdir(root).catch(()=>[])){
+    if(!uuid.test(id))continue;const dir=join(root,id);if((await lstat(dir)).isSymbolicLink())continue;
+    const owner=await readFile(join(dir,'owner.json'),'utf8').then(JSON.parse).catch(()=>null);
+    if(owner?.user_id===userId)bytes+=await folderBytes(dir);
+  }
+  return bytes;
 }
 export async function diskFree(state) {
   try { const s = await statfs(state); return s.bavail * s.bsize; } catch { return null; }

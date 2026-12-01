@@ -69,6 +69,10 @@ describe("Overlay generation integration", () => {
     expect(p.overlays.every((item) => item.html === "generated")).toBe(true);
     expect(mocks.callAgent).toHaveBeenCalledTimes(3);
   });
+  it("registra o tempo real da produção atual do Overlay",async()=>{
+    const p=project();const clock=vi.spyOn(Date,"now").mockReturnValueOnce(1000).mockReturnValue(6000);
+    try{await runOverlayPipeline(p,vi.fn());expect(p.status).toBe("pronto");expect(p.generationDurationMs).toBe(5000);}finally{clock.mockRestore();}
+  });
 
   it("sends saved color observations to planning and every animation without the project name", async () => {
     const p = project();

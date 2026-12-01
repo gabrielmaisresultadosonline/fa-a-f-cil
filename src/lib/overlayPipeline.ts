@@ -19,6 +19,7 @@ function observationBrief(p: OverlayProject) {
 }
 
 export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void) {
+  const startedAt=Date.now();
   const push = async (msg: string) => { p.log.push({ t: Date.now(), msg }); await saveOverlay(p); onUpdate({ ...p }); };
   p.status = "produzindo";
   try {
@@ -43,6 +44,7 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
       await push(`Animando overlay ${i + 1}/${p.overlays.length}: ${overlay.texto}`);
       await generateOverlay(p, i,undefined,true);
     }
+    p.generationDurationMs=Math.max(0,Date.now()-startedAt);
     p.status = "pronto"; await push("Overlays prontos.");
     await completeGeneration({data:{projectId:p.id}});
   } catch (e) {

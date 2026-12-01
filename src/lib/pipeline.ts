@@ -15,6 +15,7 @@ import { credits, imageBrief, insertImages, type MotionImage } from './imageSear
 const meta = (p: Project, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.config.nome, modulo: "motion", etapa });
 
 export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
+  const startedAt=Date.now();
   const c = p.config;
   const push = async (agente: string, msg: string) => {
     p.log.push({ t: Date.now(), agente, msg });
@@ -79,6 +80,7 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
     }
     p.agentes.validador = "concluido";
     p.status = "pronto";
+    p.generationDurationMs=Math.max(0,Date.now()-startedAt);
     await push("Validador", "Cenas verificadas no formato escolhido, com ajuste de enquadramento.");
     await completeGeneration({data:{projectId:p.id}});
   } catch (e) {

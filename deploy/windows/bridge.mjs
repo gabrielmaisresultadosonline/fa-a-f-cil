@@ -9,7 +9,7 @@ import { localCredentials } from '../local-env.mjs';
 import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
 import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, waitUntilReady, LoginStageError } from './desktop-account.mjs';
-import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog } from './native/diagnostics.mjs';
+import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, ownedMediaBytes } from './native/diagnostics.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -158,7 +158,7 @@ http.createServer(async(req,res)=>{
         projects.push(...page);if(page.length<100)break;
       }
       const renders=await ownedRenders(state,userId,session.outbox);
-      const assets=await folderBytes(join(state,'storage','customer-assets',userId));
+      const assets=await folderBytes(join(state,'storage','customer-assets',userId))+await ownedMediaBytes(state,userId);
       return json(res,200,{expiresAt:license.licenseExpiresAt||null,plan:license.plan,name:license.name||'',...productionMetrics(projects,renders),storageBytes:assets+renders.reduce((s,r)=>s+r.total,0),reclaimableBytes:renders.filter(r=>r.cleanable).reduce((s,r)=>s+r.bytes,0),freeBytes:await diskFree(state)});
     }
     if(u.pathname==='/desktop/consent'&&req.method==='POST'){

@@ -48,6 +48,7 @@ export interface Project {
   id: string;
   criadoEm: number;
   atualizadoEm: number;
+  generationDurationMs?: number;
   config: ProjectConfig;
   pedidoOriginal?: ProjectConfig;
   direcao?: string;

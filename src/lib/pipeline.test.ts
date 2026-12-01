@@ -14,6 +14,11 @@ import { generateScene, runPipeline } from "./pipeline";
 const makeProject=():Project=>({id:"motion",criadoEm:1,atualizadoEm:1,status:"produzindo",config:{nome:"Interno",ideia:"Oferta",duracao:4,largura:1080,altura:1920,estilo:"",paleta:"",publico:"",objetivo:"",idioma:"Português",velocidade:"Média",intensidade:"Alta"},agentes:{},log:[],cenas:[{id:"scene",titulo:"Oferta",duracao:4,textoPrincipal:"Oferta",descricaoVisual:"SVG",animacao:"Entrada",transicaoEntrada:"Fade",transicaoSaida:"Fade"}]});
 beforeEach(()=>{vi.clearAllMocks();mocks.callAgent.mockResolvedValue({text:"<html><body>Oferta</body></html>"});mocks.validateSceneLayout.mockResolvedValue([]);});
 describe("Validated motion generation",()=>{
+  it("registra o tempo da geração atual sem contar espera desde a criação",async()=>{
+    const p=makeProject();p.direcao="Pronta";const scene=p.cenas[0];if(!scene)throw new Error("Cena ausente");scene.html="pronto";
+    const clock=vi.spyOn(Date,"now").mockReturnValueOnce(1000).mockReturnValue(4000);
+    try{await runPipeline(p,vi.fn());expect(p.generationDurationMs).toBe(3000);}finally{clock.mockRestore();}
+  });
   it("uses the same generator for one correction when layout is rejected",async()=>{
     mocks.validateSceneLayout.mockResolvedValueOnce(["Texto fora do quadro"]);
     const p=makeProject();await generateScene(p,0);

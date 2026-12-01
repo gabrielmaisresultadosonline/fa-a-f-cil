@@ -113,7 +113,8 @@
 - [x] Testes de fila e recuperação; Motion IA real em ambos motores e Overlay FFmpeg com navegador fechado, retorno e download H.264/AAC
 
 ## Perfil e diagnóstico do localhost
-- [ ] Ocultar modelo, motor e planos no PC; preservar tokens protegidos e consentimento explícito
-- [ ] Perfil com licença central, produções, tempo medido, espaço ocupado e limpeza segura
-- [ ] Saudação, suporte WhatsApp e página de registros locais ao vivo
-- [ ] Diagnosticar YouTube nativo e testar alterações; download real depende do Windows do cliente
+- [x] Ocultar modelo, motor e planos no PC; preservar tokens protegidos e consentimento explícito
+- [x] Perfil com licença central, produções, tempo medido, espaço ocupado e limpeza segura
+- [x] Saudação, suporte WhatsApp e página de registros locais ao vivo; conferidos com conta temporária e dados locais simulados em 390/1280px
+- [x] Ajustar execução do PowerShell no YouTube nativo e registrar falhas sem sessões; 54 testes focados e 3 testes do pacote passaram
+- [ ] Validar download real do YouTube, licença e limpeza no Windows — depende de ATUALIZAR e do PC do cliente; diagnóstico real da falha anterior ainda não fornecido

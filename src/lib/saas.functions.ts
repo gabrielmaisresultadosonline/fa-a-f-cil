@@ -107,7 +107,7 @@ export const adminAction = createServerFn({ method:"POST" }).middleware([require
     const { error } = await supabaseAdmin.rpc("admin_grant_credits",{p_user:data.userId,p_amount:data.amount}); if (error) throw new Error("Não foi possível adicionar os créditos.");
   }
   if (data.action === "settings") {
-    if(desktopSettingsLocked(process.env['MRO_DEPLOYMENT_MODE']==="desktop",data))throw new Error("Modelo e renderização são definidos pela instalação.");
+    if(desktopSettingsLocked(process.env['MRO_DEPLOYMENT_MODE']==="desktop",{...(data.model!==undefined?{model:data.model}:{}),...(data.engine!==undefined?{engine:data.engine}:{})}))throw new Error("Modelo e renderização são definidos pela instalação.");
     if (data.renderUrl && !/^https?:\/\//.test(data.renderUrl)) throw new Error("Endereço do servidor inválido.");
     const { error } = await supabaseAdmin.from("app_settings").update({ ...(data.sales !== undefined ? {sales_enabled:data.sales}:{}),...(data.renderUrl !== undefined ? {render_url:data.renderUrl}:{}),...(data.engine ? {render_engine:data.engine}:{}),...(data.handle ? {infinite_handle:data.handle}:{}),...(data.model ? {model:data.model}:{}),...(data.prices ? {prices:data.prices as Json}:{}) }).eq("id",true);
     if (error) throw error;
