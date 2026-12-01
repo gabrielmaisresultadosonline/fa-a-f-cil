@@ -62,7 +62,7 @@ export async function generateOverlay(p: OverlayProject, i: number, ajuste?: str
   if(!inPipeline)await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
   let images: MotionImage[] = [];
   if (p.imagens && o.buscaImagem?.trim()) { onProgress?.({ percent: 5, stage: 'Pesquisando imagens…' }); images = (await findImages({ data: { projectId: p.id, query: o.buscaImagem.trim().slice(0, 120), largura: p.largura, altura: p.altura, max: 2 } })).images; }
-  const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}ESTILO: ${p.estilo}\n\nOVERLAY (duração ${(o.fim - o.inicio).toFixed(2)}s):\n${JSON.stringify({ ...o, html: undefined }, null, 2)}${observationBrief(p)}${ajuste ? `\n\nAJUSTE PEDIDO: ${ajuste}${o.html ? `\n\nCÓDIGO ATUAL:\n${o.html.slice(0, 30000)}` : ""}` : ""}`;
+  const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}ESTILO: ${p.estilo}\n\nOVERLAY (duração ${(o.fim - o.inicio).toFixed(2)}s):\n${JSON.stringify({ ...o, html: undefined, htmlRejeitado: undefined, imagens: undefined }, null, 2)}${observationBrief(p)}${ajuste ? `\n\nAJUSTE PEDIDO: ${ajuste}${o.html ? `\n\nCÓDIGO ATUAL:\n${o.html.slice(0, 30000)}` : ""}` : ""}`;
   let issues: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     onProgress?.({ percent: attempt ? 75 : 15, stage: attempt ? "Corrigindo enquadramento…" : "Gerando animação…" });
