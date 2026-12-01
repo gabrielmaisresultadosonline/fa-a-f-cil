@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, readdir, writeFile, chmod, rm } from "node:fs
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { downloadYoutube, mixEditorAudio, probeDuration, rangeCovered, run, separateVocals, validYoutubeUrl } from "./audio.mjs";
+import { FALLBACK_MODEL, downloadYoutube, mixEditorAudio, probeDuration, rangeCovered, run, separateVocals, validYoutubeUrl } from "./audio.mjs";
 import { validateManifest } from "./jobs.mjs";
 
 const base = { nome: "Teste", engine: "ffmpeg", largura: 320, altura: 180, duracao: 4, fps: 30, overlays: [] };
@@ -117,6 +117,24 @@ test("UVR separates only the kept range and keeps the instrumental aligned to th
     assert.ok(Math.abs(await probeDuration(join(dir, "instrumental.wav")) - 4) < 0.05);
     assert.equal(rangeCovered(info.faixaSemVoz, { inicio: 1.2, fim: 1.8 }), true);
     assert.equal(rangeCovered(info.faixaSemVoz, { inicio: 0.5, fim: 1.8 }), false);
+  } finally {
+    if (previous === undefined) delete process.env.AUDIO_SEPARATOR_COMMAND; else process.env.AUDIO_SEPARATOR_COMMAND = previous;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("voice removal falls back to FFmpeg when UVR is not installed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "motion-uvr-fallback-")), id = randomUUID();
+  const previous = process.env.AUDIO_SEPARATOR_COMMAND;
+  try {
+    const dir = join(root, id); await mkdir(dir, { recursive: true });
+    await run("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-ac", "2", "-c:a", "pcm_s16le", join(dir, "original.wav")], dir);
+    await writeFile(join(dir, "info.json"), JSON.stringify({ id, nome: "Teste", duracao: 2 }));
+    process.env.AUDIO_SEPARATOR_COMMAND = join(root, "nao-existe.exe");
+    const info = await separateVocals(root, id);
+    assert.equal(info.instrumentalDisponivel, true);
+    assert.equal(info.modeloUvr, FALLBACK_MODEL);
+    assert.ok(Math.abs(await probeDuration(join(dir, "instrumental.wav")) - 2) < 0.05);
   } finally {
     if (previous === undefined) delete process.env.AUDIO_SEPARATOR_COMMAND; else process.env.AUDIO_SEPARATOR_COMMAND = previous;
     await rm(root, { recursive: true, force: true });

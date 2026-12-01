@@ -8,9 +8,18 @@ import { youtubeArguments, youtubeError, nativeYoutubeCommand } from "./youtube.
 
 export const validMediaId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
-export function run(cmd, args, cwd, onOutput) {
+export const FALLBACK_MODEL = "ffmpeg-voz-central";
+
+/** Vocals are usually mixed in the centre: subtracting channels removes them while keeping bass/drums via a low band. */
+export function removeCenterVoice(input, output, cwd) {
+  return run("ffmpeg", ["-y", "-i", input, "-filter_complex",
+    "[0:a]asplit=2[a][b];[a]pan=stereo|c0=c0-c1|c1=c1-c0,highpass=f=150[side];[b]lowpass=f=150,volume=0.8[low];[side][low]amix=inputs=2:normalize=0,alimiter=limit=0.95[out]",
+    "-map", "[out]", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", output], cwd);
+}
+
+export function run(cmd, args, cwd, onOutput, extraEnv) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, windowsHide: true });
+    const child = spawn(cmd, args, { cwd, windowsHide: true, ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}) });
     let err = "", out = "";
     child.stderr.on("data", (d) => { err += d; if (err.length > 30000) err = err.slice(-30000); });
     child.stdout.on("data", (d) => { out += d; if (onOutput) onOutput(String(d)); else process.stdout.write(d); });
@@ -160,6 +169,7 @@ export async function separateVocals(root, id, onProgress = () => {}, range) {
   // Separate short chunks one at a time and join them, keeping memory bounded.
   const work = join(dir, "separated"); await rm(work, { recursive: true, force: true }); await mkdir(work, { recursive: true });
   const chunkSeconds = String(Math.max(10, Number(process.env.UVR_CHUNK_SECONDS) || 45));
+  let usedModel = model;
   try {
     await run("ffmpeg", ["-y", "-ss", String(wanted.inicio), "-t", String(wanted.fim - wanted.inicio), "-i", join(dir, "original.wav"), "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", "-f", "segment", "-segment_time", chunkSeconds, join(work, "part%03d.wav")], dir);
     const parts = (await readdir(work)).filter((n) => /^part\d+\.wav$/.test(n)).sort();
@@ -167,11 +177,22 @@ export async function separateVocals(root, id, onProgress = () => {}, range) {
     onProgress(2, "separando");
     for (const [index, part] of parts.entries()) {
       const out = join(work, part.replace(".wav", "")); await mkdir(out, { recursive: true });
-      await run(command, [join(work, part), "--model_filename", model, "--model_file_dir", modelsDir, "--output_dir", out, "--output_format=WAV"], dir);
-      const names = await readdir(out);
-      const source = names.find((name) => /instrumental|accompaniment|other/i.test(name) && /\.(wav|mp3|flac|ogg)$/i.test(name));
-      if (!source) throw new Error(`O UVR não gerou a faixa instrumental. Arquivos recebidos: ${names.join(", ").slice(0, 300)}`);
-      outputs.push(join(out, source));
+      let source = null;
+      if (usedModel === model) {
+        try {
+          await run(command, [join(work, part), "--model_filename", model, "--model_file_dir", modelsDir, "--output_dir", out, "--output_format=WAV"], dir, undefined, { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" });
+          const names = await readdir(out);
+          const found = names.find((name) => /instrumental|accompaniment|other/i.test(name) && /\.(wav|mp3|flac|ogg)$/i.test(name));
+          if (!found) throw new Error(`O UVR não gerou a faixa instrumental. Arquivos recebidos: ${names.join(", ").slice(0, 300)}`);
+          source = join(out, found);
+        } catch (error) {
+          // Voice removal must not fail: when UVR is missing or breaks, fall back to FFmpeg centre-voice cancellation.
+          console.warn("UVR indisponível, usando remoção de voz pelo FFmpeg:", String(error?.message || error).slice(0, 2000));
+          usedModel = FALLBACK_MODEL;
+        }
+      }
+      if (!source) { source = join(out, "instrumental.wav"); await removeCenterVoice(join(work, part), source, dir); }
+      outputs.push(source);
       onProgress(Math.round(((index + 1) / parts.length) * 95), "separando");
     }
     if (!outputs.length) throw new Error("Áudio vazio para remover a voz.");
@@ -181,7 +202,7 @@ export async function separateVocals(root, id, onProgress = () => {}, range) {
     const delay = Math.round(wanted.inicio * 1000);
     await run("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", list, "-af", `adelay=${delay}:all=1,apad=whole_dur=${info.duracao}`, "-t", String(info.duracao), "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", instrumental], dir);
   } finally { await rm(work, { recursive: true, force: true }); }
-  const next = { ...info, instrumentalDisponivel: true, modeloUvr: model, faixaSemVoz: wanted };
+  const next = { ...info, instrumentalDisponivel: true, modeloUvr: usedModel, faixaSemVoz: wanted };
   await writeFile(join(dir, "info.json"), JSON.stringify(next));
   return next;
 }

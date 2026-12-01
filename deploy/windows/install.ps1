@@ -165,14 +165,22 @@ try {
   # Optional voice removal; the studio keeps working if it is not available.
   Set-InstallStage 'Preparando remoção de voz (opcional)'
   $sep = Join-Path $tools 'audio\bin\audio-separator.exe'
-  if (-not (Test-Path $sep)) {
+  $sepOk = $false
+  if (Test-Path $sep) {
+    $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
+    $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $sep --version *> $null; $sepOk = ($LASTEXITCODE -eq 0) } catch { $sepOk = $false }
+    $ErrorActionPreference = $savedPref
+    if (-not $sepOk) { Write-Host 'Remoção de voz instalada com defeito; reinstalando...' -ForegroundColor Yellow; Remove-Item (Join-Path $tools 'audio') -Recurse -Force -ErrorAction SilentlyContinue }
+  }
+  if (-not $sepOk) {
     try {
       Write-Host 'Instalando remoção de voz (opcional, pode demorar)...'
       $f = Join-Path $tools 'uv.zip'; Get-Verified 'https://github.com/astral-sh/uv/releases/download/0.8.13/uv-x86_64-pc-windows-msvc.zip' $f '60870fa18d438737088e533ed06617549e42531c522cc9a8fe4455d8e745dc29' 'uv'
       Expand-WithProgress $f (Join-Path $tools 'uv'); Remove-Item $f -Force
       $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
-      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --python 3.12 audio-separator[cpu]' 'Python e remoção de voz'
-    } catch { Write-Host 'Remoção de voz não instalada; o restante funciona normalmente. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
+      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.12 audio-separator[cpu]' 'Python e remoção de voz'
+    } catch { Write-Host 'UVR não instalado; a remoção de voz usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
   Set-InstallStage 'Configurando início automático no Windows'
