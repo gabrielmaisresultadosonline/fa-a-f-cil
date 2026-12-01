@@ -17,6 +17,14 @@ export async function assertDesktopLicense(userId) {
   const r=await fetch("http://127.0.0.1:4410/license",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${process.env.MRO_DESKTOP_BRIDGE_KEY}`},body:JSON.stringify({userId}),signal:AbortSignal.timeout(20000)});
   if(!r.ok)throw new Error("Acesso local não confirmado. Verifique a internet e seu plano MotionMRO.");
 }
+/** Customer installer download: own license must be enabled, active and unexpired (admins always pass). */
+export async function assertActivePlan(user) {
+  try{await assertAdministrator(user);return;}catch{}
+  const r=await fetch(`${process.env.AUTH_URL}/rest/v1/desktop_licenses?user_id=eq.${user.id}&select=enabled,access_status,plan_type,expires_at&limit=1`,{headers:{apikey:process.env.AUTH_PUBLISHABLE_KEY,Authorization:user.bearer},signal:AbortSignal.timeout(8000)});
+  const row=r.ok?(await r.json())[0]:null;
+  const ok=row&&row.enabled&&(row.access_status??'active')==='active'&&(row.plan_type==='vitalicio'||(['mensal','trimestral','semestral','anual'].includes(row.plan_type)&&row.expires_at&&Date.parse(row.expires_at)>Date.now()));
+  if(!ok)throw new Error('Seu plano ainda não está ativo.');
+}
 export async function assertAdministrator(user) {
   const response = await fetch(`${process.env.AUTH_URL}/rest/v1/rpc/has_role`, {
     method: 'POST', headers: { apikey: process.env.AUTH_PUBLISHABLE_KEY, Authorization: user.bearer, 'Content-Type': 'application/json' },

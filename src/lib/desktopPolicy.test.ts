@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPublishDesktop, desktopAllowed, desktopExpiry, desktopGenerationInput } from "./desktopPolicy";
+import { canPublishDesktop, desktopAllowed, desktopDaysLeft, desktopExpiry, desktopGenerationInput, desktopOffers } from "./desktopPolicy";
 describe("Acesso local de clientes", () => {
   const now = Date.parse("2026-11-30T12:00:00Z");
   it("libera mensal/anual dentro da validade e vitalício sempre", () => {
@@ -17,6 +17,17 @@ describe("Acesso local de clientes", () => {
     expect(desktopExpiry("mensal", now)).toBe("2026-12-30T12:00:00.000Z");
     expect(desktopExpiry("anual", now)).toBe("2027-11-30T12:00:00.000Z");
     expect(desktopExpiry("vitalicio", now)).toBeNull();
+  });
+  it("preços únicos: mensal 97, trimestral 197, semestral 297, anual 497", () => {
+    expect(desktopOffers.map((o) => [o.id, o.price])).toEqual([["mensal",97],["trimestral",197],["semestral",297],["anual",497]]);
+  });
+  it("trimestral vence em 90 dias e semestral em 180", () => {
+    expect(desktopExpiry("trimestral", now)).toBe("2027-02-28T12:00:00.000Z");
+    expect(desktopExpiry("semestral", now)).toBe("2027-05-29T12:00:00.000Z");
+  });
+  it("conta os dias restantes do plano", () => {
+    expect(desktopDaysLeft("mensal", "2026-12-15T12:00:00Z", now)).toBe(15);
+    expect(desktopDaysLeft("anual", "2026-11-01T00:00:00Z", now)).toBe(0);
   });
   it("amostra só é publicável com autorização e MP4", () => {
     expect(canPublishDesktop(false, "private/video.mp4")).toBe(false);

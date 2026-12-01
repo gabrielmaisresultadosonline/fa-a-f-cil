@@ -6,6 +6,9 @@ import { AppShell } from "@/components/motion/AppShell";
 import { AGENTES, listProjects, type Project } from "@/lib/projects";
 import { listOverlays, type OverlayProject } from "@/lib/overlays";
 import { listJobs, onQueue, type Job } from "@/lib/queue";
+import { isDesktopInstallation } from "@/lib/desktopEntry";
+import { useAccount } from "@/components/motion/AccountProvider";
+import { CustomerPortal } from "@/components/motion/CustomerPortal";
 
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -23,6 +26,12 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 const STATUS: Record<string, string> = { pronto: "bg-success/15 text-success", produzindo: "bg-primary/15 text-primary", erro: "bg-destructive/15 text-destructive", rascunho: "bg-secondary text-muted-foreground" };
 
 function Dashboard() {
+  const { info, loading } = useAccount();
+  if (!isDesktopInstallation() && !info?.admin) return loading ? null : <CustomerPortal />;
+  return <Studio />;
+}
+
+function Studio() {
   const [motion, setMotion] = useState<Project[]>([]);
   const [ovs, setOvs] = useState<OverlayProject[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);

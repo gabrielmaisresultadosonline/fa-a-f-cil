@@ -1,0 +1,2 @@
+ALTER TABLE public.desktop_licenses DROP CONSTRAINT IF EXISTS desktop_licenses_plan_type_check;
+ALTER TABLE public.desktop_licenses ADD CONSTRAINT desktop_licenses_plan_type_check CHECK (plan_type IN ('mensal','trimestral','semestral','anual','vitalicio'));

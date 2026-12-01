@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
 import { RenderQueue, validJobId, validateManifest } from "./jobs.mjs";
 import { copyMediaIntoJob, denoiseAudio, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
-import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense } from "./security.mjs";
+import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense,assertActivePlan } from "./security.mjs";
 import { PaymentChecks } from "./payments.mjs";
 import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
 import { Showcase } from './showcase.mjs';
@@ -276,6 +276,11 @@ const server = http.createServer(async (req, res) => {
       const file=/^\/admin\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
       if(file&&["GET","HEAD"].includes(req.method))return await tutorials.stream(req,res,file[1],true);
       return json(res,405,{erro:"Operação indisponível."});
+    }
+    if (path === '/desktop-installer' && req.method === 'GET') {
+      await assertActivePlan(user);
+      if(process.env.MRO_DEPLOYMENT_MODE==='desktop')throw new Error('Baixe o instalador no domínio principal.');
+      return await streamDesktopInstaller(res);
     }
     if (path === '/admin/desktop-installer' && req.method === 'GET') {
       await assertAdministrator(user);
