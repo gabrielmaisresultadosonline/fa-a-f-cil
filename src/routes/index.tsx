@@ -21,7 +21,7 @@ function Sales() {
   return <main className="public-experience min-h-screen text-foreground">
     <nav className="public-wrap flex items-center justify-between gap-3 py-5" aria-label="Navegação principal">
       <Link to="/" className="public-brand"><Clapperboard /><span>Motion<span className="text-primary">MRO</span></span></Link>
-      <div className="flex items-center gap-1 sm:gap-4"><Button variant="ghost" asChild><Link to="/planos">Planos</Link></Button><Button variant="outline" asChild><Link to={info ? "/dashboard" : "/auth"}>{info ? "Meu estúdio" : "Entrar"}<ArrowUpRight /></Link></Button></div>
+      <div className="flex items-center gap-1 sm:gap-4"><Button variant="ghost" asChild className="px-2 sm:px-4"><Link to="/tutoriais">Tutoriais</Link></Button><Button variant="ghost" asChild className="px-2 sm:px-4"><Link to="/planos">Planos</Link></Button><Button variant="outline" asChild><Link to={info ? "/dashboard" : "/auth"}>{info ? "Meu estúdio" : "Entrar"}<ArrowUpRight /></Link></Button></div>
     </nav>
     <section className="public-hero">
       <MotionShowcase />

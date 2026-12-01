@@ -65,7 +65,7 @@ export async function saveCloud(kind: Kind, id: string, name: string, value: unk
   const task = previous.catch(() => {}).then(async () => {
     const userId = await owner();
     const data = await packCached(value, `${userId}/${id}`, onUpload);
-    const { error } = await supabase.from("customer_projects").upsert({ id, kind, name, data, user_id: userId, updated_at: new Date().toISOString() });
+    const { error } = await supabase.from("customer_projects").upsert({ id, kind, name, data: data as NonNullable<Json>, user_id: userId, updated_at: new Date().toISOString() });
     if (error) throw error;
   });
   writes.set(id, task);

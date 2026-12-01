@@ -58,3 +58,4 @@ use the editor.
 - Persist optional Overlay observations separately from generated style and forward them to planning, animation and repair, so creative preferences survive regeneration.
 - Regeneration percentages reflect milestones, not elapsed time; report 100 only after saving and finalization.
 - Showcase: render server keeps completed MP4s and serves one only while showcase_videos lists it visible; admins alone hide/delete, so moderated videos are never served.
+- Central desktop control is server-decided: paused/cancelled/expired licenses block every bridge request, and the client gate only displays the reason. Tutorials live on the VPS renderer; public routes serve only published catalog files.

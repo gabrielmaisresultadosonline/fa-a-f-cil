@@ -1,10 +1,10 @@
 # Roadmap MotionMRO
 ## Controle central e tutoriais
-- [ ] Mostrar clientes conectados e enviar mensagens pelo Admin central
-- [ ] Bloquear acesso local por pausa, cancelamento ou vencimento, com motivo e suporte em aviso obrigatório
-- [ ] Administrar módulos, capas e vídeos MP4 públicos na VPS
-- [ ] Criar /tutoriais público e acesso interno no localhost
-- [ ] Testar permissões, bloqueios, publicação e experiência em celular/computador
+- [x] Mostrar clientes conectados e enviar mensagens pelo Admin central
+- [x] Bloquear acesso local por pausa, cancelamento ou vencimento, com motivo e suporte em aviso obrigatório; 7 regras testadas
+- [x] Administrar módulos, capas e vídeos MP4 públicos na VPS; ocultos e caminhos inválidos recusados em testes
+- [x] Criar /tutoriais público e acesso interno no localhost; página conferida em 390/1280px sem rolagem lateral
+- [ ] Validar envio real de MP4 e bloqueio no Windows — depende de update-vps.sh e ATUALIZAR no PC do cliente
 ## Promoção em /ferramentamropromo
 - [ ] Localizar página original — caminho ausente neste projeto; aguarda link completo do usuário para preservar os valores normais
 - [ ] Em dezembro de 2026: anual 12 × R$33 e vitalício 12 × R$100 sem juros, com tarjas grandes e pequenas de “Promoção de fim de ano”, válidas até 31/12/2026
