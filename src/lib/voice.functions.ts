@@ -45,14 +45,25 @@ export const synthesizeNarration = createServerFn({ method: 'POST' }).middleware
     const { data: generationId, error: denied } = await supabaseAdmin.rpc('generation_call', { p_user: context.userId, p_project: data.projectId });
     if (denied) throw new Error(denied.message);
     const model = 'eleven_multilingual_v2';
-    const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
-      method: 'POST', headers: { 'xi-api-key': voice.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true, speed: 1 } }),
-      signal: AbortSignal.timeout(180000),
-    });
-    await elevenResponse(response);
-    const bytes = await response.arrayBuffer();
-    const { error: usageError } = await supabaseAdmin.from('usage_costs').insert({ user_id: context.userId, project_id: data.projectId, generation_id: generationId, kind: 'voz', stage: 'Narração contínua ElevenLabs', model, units: text.length });
+    const target = parsed.data.config.duracao;
+    // Measure the spoken length from ElevenLabs timestamps and re-voice once at a calmer/faster speed so speech fills the video.
+    const speak = async (speed: number) => {
+      const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
+        method: 'POST', headers: { 'xi-api-key': voice.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true, speed } }),
+        signal: AbortSignal.timeout(180000),
+      });
+      await elevenResponse(response);
+      const body = await response.json() as { audio_base64?: string; alignment?: { character_end_times_seconds?: number[] } };
+      if (!body.audio_base64) throw new Error('A ElevenLabs não devolveu o áudio da fala.');
+      const ends = body.alignment?.character_end_times_seconds ?? [];
+      return { audio: body.audio_base64, seconds: ends.length ? ends[ends.length - 1] : 0 };
+    };
+    let result = await speak(1);
+    let calls = 1;
+    const speed = result.seconds > 0 ? Math.min(1.15, Math.max(0.75, result.seconds / (target * 0.95))) : 1;
+    if (Math.abs(speed - 1) > 0.05) { result = await speak(Number(speed.toFixed(2))); calls = 2; }
+    const { error: usageError } = await supabaseAdmin.from('usage_costs').insert({ user_id: context.userId, project_id: data.projectId, generation_id: generationId, kind: 'voz', stage: 'Narração contínua ElevenLabs', model, units: text.length * calls });
     if (usageError) throw new Error('A fala foi gerada, mas não foi possível registrar o consumo. Consulte a administração.');
-    return { audio: Buffer.from(bytes).toString('base64'), voiceId };
+    return { audio: result.audio, voiceId };
   });

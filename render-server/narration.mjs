@@ -8,7 +8,8 @@ export function narrationFilter(source, target) {
   // Preserve pitch and every spoken word. Do not truncate an overlong script.
   const speed = source / Math.max(0.5, target - Math.min(0.3, target * 0.05));
   if (speed > 1.35) throw new Error('A fala ficou longa demais. Reduza o roteiro antes de gerar novamente.');
-  return `asetpts=PTS-STARTPTS,atempo=${Math.max(1, speed)},apad,atrim=duration=${target},aresample=48000`;
+  // A slightly short narration is slowed gently (never below 0.85) so it ends near the video end instead of leaving silence.
+  return `asetpts=PTS-STARTPTS,atempo=${Math.max(0.85, speed).toFixed(3)},apad,atrim=duration=${target},aresample=48000`;
 }
 export async function fitNarration(bytes, target) {
   const dir = await mkdtemp(join(tmpdir(), 'motionmro-narration-'));

@@ -7,7 +7,7 @@ import { prepareSceneHtml, validateSceneLayout } from "./sceneLayout";
 import { MODELO_SUPERVISOR } from "./settings";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
 import { gerarVoz, ajustarVoz } from './tts';
-import { validateNarration, narratorContext } from './narrationPolicy';
+import { validateNarration, narratorContext, narrationTooShort } from './narrationPolicy';
 import { voiceOptions } from './voice.functions';
 import { findImages } from './images.functions';
 import { credits, imageBrief, insertImages, type MotionImage } from './imageSearch';
@@ -50,7 +50,13 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
         // Always write the final spoken script from the user's words, timed per scene, before paid synthesis.
         await push('Locutor', 'Escrevendo o roteiro completo da fala, no tempo de cada cena…');
         const narration = await callAgent({ ...base, agente: 'narrador', contexto: narratorContext(brief, p.cenas, c.duracao, p.narracaoTexto) }, meta(p, 'Roteiro da narração contínua'));
-        p.narracaoTexto = validateNarration(narration.text, c.duracao);
+        let script = narration.text;
+        for (let i = 0; i < 2 && narrationTooShort(script, c.duracao); i++) {
+          await push('Locutor', 'Roteiro curto para a duração do vídeo. Completando a fala…');
+          const longer = await callAgent({ ...base, agente: 'narrador', contexto: `${narratorContext(brief, p.cenas, c.duracao, script)}\n\nO rascunho tem só ${script.trim().split(/\s+/u).length} palavras e termina antes do vídeo. Desenvolva cada cena com mais detalhes do mesmo assunto até atingir a faixa de palavras pedida.` }, meta(p, 'Roteiro da narração contínua'));
+          script = longer.text;
+        }
+        p.narracaoTexto = validateNarration(script, c.duracao);
         await push('Locutor', 'Gerando uma única fala contínua na ElevenLabs…');
         p.narracaoOriginal = await gerarVoz(p.id);
         await push('Locutor', 'Fala original salva. Ajustando o áudio sem cortar palavras…');
