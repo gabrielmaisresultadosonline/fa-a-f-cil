@@ -57,7 +57,7 @@ export const synthesizeNarration = createServerFn({ method: 'POST' }).middleware
       const body = await response.json() as { audio_base64?: string; alignment?: { character_end_times_seconds?: number[] } };
       if (!body.audio_base64) throw new Error('A ElevenLabs não devolveu o áudio da fala.');
       const ends = body.alignment?.character_end_times_seconds ?? [];
-      return { audio: body.audio_base64, seconds: ends.length ? ends[ends.length - 1] : 0 };
+      return { audio: body.audio_base64, seconds: ends.length ? (ends[ends.length - 1] ?? 0) : 0 };
     };
     let result = await speak(1);
     let calls = 1;
