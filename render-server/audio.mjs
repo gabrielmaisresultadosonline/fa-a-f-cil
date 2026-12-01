@@ -207,6 +207,35 @@ export async function separateVocals(root, id, onProgress = () => {}, range) {
   return next;
 }
 
+export const DENOISE_FALLBACK = "ffmpeg-ruido";
+
+/** DeepFilterNet removes background noise while keeping the voice; FFmpeg's spectral denoiser keeps the button working when it is missing. */
+export async function denoiseAudio(root, bytes) {
+  if (!bytes.length || bytes.length > 300 * 1024 * 1024) throw new Error('Envie um áudio de até 300 MB.');
+  const dir = join(root, `denoise-${randomUUID()}`);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  try {
+    const source = join(dir, 'source'), input = join(dir, 'entrada.wav'), out = join(dir, 'saida');
+    await writeFile(source, bytes, { mode: 0o600 });
+    await run('ffmpeg', ['-y', '-i', source, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', input], dir, () => {});
+    await mkdir(out, { recursive: true });
+    let result = null, modelo = 'DeepFilterNet';
+    try {
+      await run(process.env.DEEPFILTER_COMMAND || 'deepFilter', [input, '-o', out], dir, () => {}, { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' });
+      const found = (await readdir(out)).find((n) => /\.wav$/i.test(n));
+      if (!found) throw new Error('O DeepFilterNet não gerou o áudio limpo.');
+      result = join(out, found);
+    } catch (error) {
+      console.warn('DeepFilterNet indisponível, usando limpeza de ruído pelo FFmpeg:', String(error?.message || error).slice(0, 2000));
+      modelo = DENOISE_FALLBACK; result = join(out, 'limpo-ffmpeg.wav');
+      await run('ffmpeg', ['-y', '-i', input, '-af', 'highpass=f=80,afftdn=nr=18:nf=-30:tn=1,lowpass=f=12000', '-c:a', 'pcm_s16le', result], dir, () => {});
+    }
+    const final = join(dir, 'final.wav');
+    await run('ffmpeg', ['-y', '-i', result, '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', final], dir, () => {});
+    return { wav: await readFile(final), modelo };
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
 export function streamMediaAudio(root, id, stem) {
   if (!['original', 'instrumental'].includes(stem)) throw new Error("Faixa de áudio inválida");
   const file = join(mediaDirectory(root, id), stem === "instrumental" ? "instrumental.wav" : "original.wav");

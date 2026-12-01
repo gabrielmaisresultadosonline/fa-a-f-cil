@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
 import { RenderQueue, validJobId, validateManifest } from "./jobs.mjs";
-import { copyMediaIntoJob, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
+import { copyMediaIntoJob, denoiseAudio, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
 import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense } from "./security.mjs";
 import { PaymentChecks } from "./payments.mjs";
 import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
@@ -338,6 +338,18 @@ const server = http.createServer(async (req, res) => {
       if (!audio || typeof audio === 'string') throw new Error('Narração ausente.');
       const wav = await fitNarration(Buffer.from(await audio.arrayBuffer()), project.data.config.duracao);
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' }); res.end(wav); return;
+    }
+    if (req.method === 'POST' && path === '/media/denoise') {
+      const max = 300 * 1024 * 1024 + 100_000;
+      let received = 0;
+      const limited = Readable.from((async function* () {
+        for await (const chunk of req) { received += chunk.length; if (received > max) throw new Error('Áudio acima do limite de 300 MB.'); yield chunk; }
+      })());
+      const form = await new Request('http://localhost', { method: 'POST', headers: req.headers, body: limited, duplex: 'half' }).formData();
+      const audio = form.get('audio');
+      if (!audio || typeof audio === 'string') throw new Error('Arquivo de áudio ausente.');
+      const { wav, modelo } = await denoiseAudio(MEDIA_DIR, Buffer.from(await audio.arrayBuffer()));
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store', 'X-Modelo': modelo }); res.end(wav); return;
     }
     if (req.method === 'POST' && path === '/media/upload') {
       const max = 300 * 1024 * 1024 + 100_000;

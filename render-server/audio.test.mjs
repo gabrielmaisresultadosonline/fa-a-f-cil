@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, readdir, writeFile, chmod, rm } from "node:fs
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FALLBACK_MODEL, downloadYoutube, mixEditorAudio, probeDuration, rangeCovered, run, separateVocals, validYoutubeUrl } from "./audio.mjs";
+import { DENOISE_FALLBACK, denoiseAudio, FALLBACK_MODEL, downloadYoutube, mixEditorAudio, probeDuration, rangeCovered, run, separateVocals, validYoutubeUrl } from "./audio.mjs";
 import { validateManifest } from "./jobs.mjs";
 
 const base = { nome: "Teste", engine: "ffmpeg", largura: 320, altura: 180, duracao: 4, fps: 30, overlays: [] };
@@ -139,4 +139,17 @@ test("voice removal falls back to FFmpeg when UVR is not installed", async () =>
     if (previous === undefined) delete process.env.AUDIO_SEPARATOR_COMMAND; else process.env.AUDIO_SEPARATOR_COMMAND = previous;
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("noise removal falls back to FFmpeg when DeepFilterNet is missing and keeps the duration", async () => {
+  const root = await mkdtemp(join(tmpdir(), "motion-denoise-"));
+  const saved = process.env.DEEPFILTER_COMMAND; process.env.DEEPFILTER_COMMAND = join(root, "nao-existe");
+  try {
+    const src = join(root, "in.wav");
+    await run("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "pcm_s16le", src], root, () => {});
+    const { wav, modelo } = await denoiseAudio(root, await readFile(src));
+    assert.equal(modelo, DENOISE_FALLBACK);
+    const out = join(root, "out.wav"); await writeFile(out, wav);
+    assert.ok(Math.abs(await probeDuration(out) - 2) < 0.05);
+  } finally { if (saved === undefined) delete process.env.DEEPFILTER_COMMAND; else process.env.DEEPFILTER_COMMAND = saved; await rm(root, { recursive: true, force: true }); }
 });

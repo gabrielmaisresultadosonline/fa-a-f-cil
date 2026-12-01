@@ -26,6 +26,8 @@ export interface EditorClip {
   stem?: AudioStem;
   /** Source range (seconds) that has vocals removed in the instrumental stem. */
   faixaSemVoz?: { inicio: number; fim: number };
+  /** Background noise already removed with DeepFilterNet. */
+  ruidoRemovido?: boolean;
 }
 
 export interface EditorTrack {
@@ -154,6 +156,14 @@ function replaceClip(project: EditorProject, id: string, replace: (clip: EditorC
 export function updateClip(project: EditorProject, id: string, patch: Partial<Pick<EditorClip, "volume" | "grave" | "agudo" | "nome" | "stem">>): EditorProject {
   return replaceClip(project, id, (c) => ({ ...c, ...patch,
     volume: clamp(patch.volume ?? c.volume, 0, 2), grave: clamp(patch.grave ?? c.grave, -12, 12), agudo: clamp(patch.agudo ?? c.agudo, -12, 12) }));
+}
+
+/** Swaps a clip's audio for a processed copy of the same source (same timing), e.g. noise removal. */
+export function replaceClipAudio(project: EditorProject, id: string, blob: Blob): EditorProject {
+  return replaceClip(project, id, (c) => {
+    const { mediaId: _m, servidor: _s, stem: _st, faixaSemVoz: _f, ...rest } = c;
+    return { ...rest, assetId: createId(), blob, ruidoRemovido: true };
+  });
 }
 
 export function updateTrack(project: EditorProject, id: string, patch: Partial<Pick<EditorTrack, "volume" | "grave" | "agudo" | "mudo" | "nome">>): EditorProject {

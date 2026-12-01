@@ -10,14 +10,15 @@ import { VideoPreview } from "@/components/editor/VideoPreview";
 import { MusicTrimmer } from "@/components/editor/MusicTrimmer";
 import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
-import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, type EditorModule, type EditorProject } from "@/lib/editor";
+import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, clipUrl, type EditorModule, type EditorProject } from "@/lib/editor";
 import { EditorAudioEngine } from "@/lib/editorAudio";
-import { audioDuration, separateVocals, downloadYoutubeAudio } from "@/lib/media";
+import { audioDuration, separateVocals, downloadYoutubeAudio, denoiseVoice } from "@/lib/media";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { getProject, type Project } from "@/lib/projects";
 import { getOverlay, type OverlayProject } from "@/lib/overlays";
 import { enfileirar } from "@/lib/queue";
 import { servidorUrl } from "@/lib/serverRender";
+import { renderFetch } from "@/lib/renderAuth";
 
 export const Route = createFileRoute("/_authenticated/editor/$modulo/$id")({
   head: () => ({ meta: [
@@ -239,6 +240,25 @@ function VideoEditor() {
     setEditor(updateClip(editor, selected.clip.id, { stem }));
   }
 
+  async function removeNoise() {
+    if (!editor) return;
+    const selected = findClip(editor, selectedClip); if (!selected) return;
+    pause(); setBusy("ruido");
+    try {
+      let source = selected.clip.blob;
+      if (!source) {
+        const response = await renderFetch(clipUrl(selected.clip));
+        if (!response?.ok) throw new Error("Não foi possível ler este áudio.");
+        source = await response.blob();
+      }
+      const clean = await denoiseVoice(source);
+      audioRef.current?.reset();
+      setEditor(replaceClipAudio(editorRef.current ?? editor, selected.clip.id, clean));
+      toast.success("Ruído removido. A voz foi mantida.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover o ruído"); }
+    finally { setBusy(""); }
+  }
+
   async function render() {
     if (!editor) return;
     pause(); setSending(true);
@@ -325,6 +345,11 @@ function VideoEditor() {
               <p className="text-xs text-muted-foreground">Voz da música (UVR)</p>
               <div className="grid grid-cols-2 gap-2"><Button variant={selected.clip.stem !== "instrumental" ? "default" : "outline"} size="sm" onClick={() => void changeStem("original")}>Original</Button><Button variant={selected.clip.stem === "instrumental" ? "default" : "outline"} size="sm" disabled={busy === "uvr"} onClick={() => void changeStem("instrumental")}>{busy === "uvr" ? <Loader2 className="animate-spin" /> : <Scissors />}{busy === "uvr" ? `Removendo ${progress ?? 0}%` : "Remover voz"}</Button></div>
               {busy === "uvr" && <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">Removendo a voz: {progress ?? 0}% concluído. A primeira vez pode levar alguns minutos para começar.</p></div>}
+            </div>}
+            {(selected?.clip.blob || selected?.clip.mediaId) && <div className="mt-5 space-y-2 border-t border-border pt-4">
+              <p className="text-xs text-muted-foreground">Ruído de fundo (DeepFilterNet)</p>
+              <Button variant="outline" size="sm" className="w-full" disabled={busy === "ruido" || selected.clip.ruidoRemovido} onClick={() => void removeNoise()}>{busy === "ruido" ? <Loader2 className="animate-spin" /> : <AudioLines />}{selected.clip.ruidoRemovido ? "Ruído já removido" : busy === "ruido" ? "Limpando o áudio…" : "Remover ruído e manter a voz"}</Button>
+              {busy === "ruido" && <p className="text-xs text-muted-foreground">Processando no seu computador. Pode levar alguns segundos por minuto de áudio.</p>}
             </div>}
             {selected && <Button variant="outline" className="mt-5 w-full text-destructive" onClick={removeSelected}><Trash2 />Remover este clipe</Button>}
           </section>}

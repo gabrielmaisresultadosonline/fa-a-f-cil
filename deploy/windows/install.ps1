@@ -183,6 +183,24 @@ try {
     } catch { Write-Host 'UVR não instalado; a remoção de voz usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
+  # Optional DeepFilterNet noise removal (local CPU); FFmpeg denoise is used when it is missing.
+  Set-InstallStage 'Preparando remoção de ruído DeepFilterNet (opcional)'
+  $df = Join-Path $tools 'audio\bin\deepFilter.exe'
+  $dfOk = $false
+  if (Test-Path $df) {
+    $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $df --help *> $null; $dfOk = ($LASTEXITCODE -eq 0) } catch { $dfOk = $false }
+    $ErrorActionPreference = $savedPref
+  }
+  if (-not $dfOk -and (Test-Path (Join-Path $tools 'uv\uv.exe'))) {
+    try {
+      Write-Host 'Instalando DeepFilterNet (opcional, pode demorar)...'
+      $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
+      # deepfilternet 0.5.x breaks with torchaudio >= 2.1, so pin the last compatible torch pair (Python 3.11 wheels).
+      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.11 deepfilternet==0.5.6 --with torch==2.0.1 --with torchaudio==2.0.2 --with "numpy<2"' 'DeepFilterNet'
+    } catch { Write-Host 'DeepFilterNet não instalado; a remoção de ruído usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
+  }
+
   Set-InstallStage 'Configurando início automático no Windows'
   $node = Join-Path $tools 'node.exe'
   $sup = Join-Path $app 'deploy\windows\native\supervisor.mjs'

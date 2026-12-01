@@ -46,6 +46,14 @@ export async function separateVocals(mediaId: string, onProgress: ProgressFn = (
   throw new Error("A remoção de voz demorou demais. Tente novamente.");
 }
 
+/** Sends a voice clip to the local DeepFilterNet and returns the noise-free WAV. */
+export async function denoiseVoice(source: Blob): Promise<Blob> {
+  const form = new FormData(); form.append("audio", source, "audio");
+  const response = await renderFetch(`${servidorUrl()}/media/denoise`, { method: "POST", body: form });
+  if (!response.ok) await responseJson(response);
+  return new Blob([await response.arrayBuffer()], { type: "audio/wav" });
+}
+
 export function audioDuration(blob: Blob): Promise<number> {
   return new Promise((resolve, reject) => {
     const audio = document.createElement("audio");
