@@ -19,16 +19,17 @@ export type Database = {
           id: boolean
           infinite_handle: string
           model: string
-          prices: Json
+          prices: NonNullable<Json>
           render_engine: string
           render_url: string
           sales_enabled: boolean
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           infinite_handle?: string
           model?: string
-          prices?: Json
+          prices?: NonNullable<Json>
           render_engine?: string
           render_url?: string
           sales_enabled?: boolean
@@ -37,7 +38,7 @@ export type Database = {
           id?: boolean
           infinite_handle?: string
           model?: string
-          prices?: Json
+          prices?: NonNullable<Json>
           render_engine?: string
           render_url?: string
           sales_enabled?: boolean
@@ -47,16 +48,17 @@ export type Database = {
       customer_projects: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           name: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           name?: string
@@ -65,7 +67,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           kind?: string
           name?: string
@@ -90,7 +92,7 @@ export type Database = {
           height: number
           id: string
           installation_id: string
-          items: Json
+          items: NonNullable<Json>
           kind: string
           name: string
           project_id: string
@@ -102,6 +104,7 @@ export type Database = {
           video_path: string | null
           width: number
         }
+        ComputedFields: never
         Insert: {
           allow_public?: boolean
           created_at?: string
@@ -109,7 +112,7 @@ export type Database = {
           height: number
           id?: string
           installation_id: string
-          items?: Json
+          items?: NonNullable<Json>
           kind: string
           name: string
           project_id: string
@@ -128,7 +131,7 @@ export type Database = {
           height?: number
           id?: string
           installation_id?: string
-          items?: Json
+          items?: NonNullable<Json>
           kind?: string
           name?: string
           project_id?: string
@@ -162,13 +165,16 @@ export type Database = {
           created_at: string
           id: string
           last_seen: string
+          studio_seen_at: string | null
           user_id: string
           version: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id: string
           last_seen?: string
+          studio_seen_at?: string | null
           user_id: string
           version: string
         }
@@ -176,6 +182,7 @@ export type Database = {
           created_at?: string
           id?: string
           last_seen?: string
+          studio_seen_at?: string | null
           user_id?: string
           version?: string
         }
@@ -191,23 +198,39 @@ export type Database = {
       }
       desktop_licenses: {
         Row: {
+          access_status: string
+          block_reason: string
           created_at: string
           enabled: boolean
           expires_at: string | null
+          message: string
+          message_at: string | null
+          message_id: string | null
           plan_type: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
+          access_status?: string
+          block_reason?: string
           created_at?: string
           enabled?: boolean
           expires_at?: string | null
+          message?: string
+          message_at?: string | null
+          message_id?: string | null
           plan_type?: string | null
           user_id: string
         }
         Update: {
+          access_status?: string
+          block_reason?: string
           created_at?: string
           enabled?: boolean
           expires_at?: string | null
+          message?: string
+          message_at?: string | null
+          message_id?: string | null
           plan_type?: string | null
           user_id?: string
         }
@@ -233,6 +256,7 @@ export type Database = {
           trial: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           calls?: number
           created_at?: string
@@ -270,6 +294,7 @@ export type Database = {
           key_hash: string
           order_id: string
         }
+        ComputedFields: never
         Insert: {
           key_hash: string
           order_id: string
@@ -303,6 +328,7 @@ export type Database = {
           transaction_nsu: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           check_until?: string
@@ -347,6 +373,7 @@ export type Database = {
           id: boolean
           openai_encrypted: string
         }
+        ComputedFields: never
         Insert: {
           eleven_encrypted?: string | null
           id?: boolean
@@ -367,6 +394,7 @@ export type Database = {
           name: string
           whatsapp: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string
@@ -390,6 +418,7 @@ export type Database = {
           trial_seconds: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           credits?: number
           plan?: string
@@ -424,6 +453,7 @@ export type Database = {
           user_id: string
           width: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           duration?: number
@@ -464,6 +494,7 @@ export type Database = {
           ip_hash: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           code_id: string
           created_at?: string
@@ -495,6 +526,7 @@ export type Database = {
           enabled: boolean
           id: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -524,6 +556,7 @@ export type Database = {
           units: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cached_input_tokens?: number
           created_at?: string
@@ -575,6 +608,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -592,7 +626,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      admin_cost_totals: { Args: never; Returns: Json }
+      admin_cost_totals: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_customer_costs: {
         Args: { p_offset?: number }
         Returns: {
@@ -607,7 +641,7 @@ export type Database = {
         Args: { p_amount: number; p_user: string }
         Returns: number
       }
-      admin_summary: { Args: never; Returns: Json }
+      admin_summary: { Args: Record<PropertyKey, never>; Returns: Json }
       claim_trial: {
         Args: { p_code: string; p_ip: string; p_user: string }
         Returns: undefined
@@ -648,8 +682,14 @@ export type Database = {
       }
       usage_cost_usd: {
         Args: {
-          c: Database["public"]["Tables"]["usage_costs"]["Row"]
-          s: Database["public"]["Tables"]["app_settings"]["Row"]
+          c: Omit<
+            Database["public"]["Tables"]["usage_costs"]["Row"],
+            Database["public"]["Tables"]["usage_costs"]["ComputedFields"]
+          >
+          s: Omit<
+            Database["public"]["Tables"]["app_settings"]["Row"],
+            Database["public"]["Tables"]["app_settings"]["ComputedFields"]
+          >
         }
         Returns: number
       }

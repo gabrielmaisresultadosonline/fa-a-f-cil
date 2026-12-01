@@ -19,7 +19,9 @@ import { Route as PagamentoRouteImport } from './routes/pagamento'
 import { Route as PlanosRouteImport } from './routes/planos'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as TutoriaisRouteImport } from './routes/tutoriais'
 import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authenticated/_admin/route'
+import { Route as AuthenticatedAulasRouteImport } from './routes/_authenticated/aulas'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedFilaRouteImport } from './routes/_authenticated/fila'
 import { Route as AuthenticatedLogsRouteImport } from './routes/_authenticated/logs'
@@ -86,8 +88,18 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TutoriaisRoute = TutoriaisRouteImport.update({
+  id: '/tutoriais',
+  path: '/tutoriais',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAdminRouteRoute = AuthenticatedAdminRouteRouteImport.update({
   id: '/_admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAulasRoute = AuthenticatedAulasRouteImport.update({
+  id: '/aulas',
+  path: '/aulas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -187,6 +199,8 @@ export interface FileRoutesByFullPath {
   '/planos': typeof PlanosRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/tutoriais': typeof TutoriaisRoute
+  '/aulas': typeof AuthenticatedAulasRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/fila': typeof AuthenticatedFilaRoute
   '/logs': typeof AuthenticatedLogsRoute
@@ -214,6 +228,8 @@ export interface FileRoutesByTo {
   '/planos': typeof PlanosRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/tutoriais': typeof TutoriaisRoute
+  '/aulas': typeof AuthenticatedAulasRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/fila': typeof AuthenticatedFilaRoute
   '/logs': typeof AuthenticatedLogsRoute
@@ -243,7 +259,9 @@ export interface FileRoutesById {
   '/planos': typeof PlanosRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/tutoriais': typeof TutoriaisRoute
   '/_authenticated/_admin': typeof AuthenticatedAdminRouteRouteWithChildren
+  '/_authenticated/aulas': typeof AuthenticatedAulasRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/fila': typeof AuthenticatedFilaRoute
   '/_authenticated/logs': typeof AuthenticatedLogsRoute
@@ -273,6 +291,8 @@ export interface FileRouteTypes {
     | '/planos'
     | '/privacidade'
     | '/reset-password'
+    | '/tutoriais'
+    | '/aulas'
     | '/dashboard'
     | '/fila'
     | '/logs'
@@ -300,6 +320,8 @@ export interface FileRouteTypes {
     | '/planos'
     | '/privacidade'
     | '/reset-password'
+    | '/tutoriais'
+    | '/aulas'
     | '/dashboard'
     | '/fila'
     | '/logs'
@@ -328,7 +350,9 @@ export interface FileRouteTypes {
     | '/planos'
     | '/privacidade'
     | '/reset-password'
+    | '/tutoriais'
     | '/_authenticated/_admin'
+    | '/_authenticated/aulas'
     | '/_authenticated/dashboard'
     | '/_authenticated/fila'
     | '/_authenticated/logs'
@@ -358,6 +382,7 @@ export interface RootRouteChildren {
   PlanosRoute: typeof PlanosRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  TutoriaisRoute: typeof TutoriaisRoute
   ApiPublicDesktopRoute: typeof ApiPublicDesktopRoute
   ApiPublicDesktopShowcaseRoute: typeof ApiPublicDesktopShowcaseRoute
   ApiPublicInfinitepayRoute: typeof ApiPublicInfinitepayRoute
@@ -436,11 +461,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tutoriais': {
+      id: '/tutoriais'
+      path: '/tutoriais'
+      fullPath: '/tutoriais'
+      preLoaderRoute: typeof TutoriaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/_admin': {
       id: '/_authenticated/_admin'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedAdminRouteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/aulas': {
+      id: '/_authenticated/aulas'
+      path: '/aulas'
+      fullPath: '/aulas'
+      preLoaderRoute: typeof AuthenticatedAulasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -576,6 +615,7 @@ const AuthenticatedAdminRouteRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRouteRoute: typeof AuthenticatedAdminRouteRouteWithChildren
+  AuthenticatedAulasRoute: typeof AuthenticatedAulasRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedFilaRoute: typeof AuthenticatedFilaRoute
   AuthenticatedLogsRoute: typeof AuthenticatedLogsRoute
@@ -590,6 +630,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRouteRoute: AuthenticatedAdminRouteRouteWithChildren,
+  AuthenticatedAulasRoute: AuthenticatedAulasRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedFilaRoute: AuthenticatedFilaRoute,
   AuthenticatedLogsRoute: AuthenticatedLogsRoute,
@@ -616,6 +657,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlanosRoute: PlanosRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  TutoriaisRoute: TutoriaisRoute,
   ApiPublicDesktopRoute: ApiPublicDesktopRoute,
   ApiPublicDesktopShowcaseRoute: ApiPublicDesktopShowcaseRoute,
   ApiPublicInfinitepayRoute: ApiPublicInfinitepayRoute,

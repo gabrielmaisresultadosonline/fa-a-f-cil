@@ -33,10 +33,12 @@ async function central(data,token=session.accessToken){let r;try{r=await fetch(o
 let chain=Promise.resolve();
 const events = new Map();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
-async function access(userId){return locked(async()=>{
+async function access(userId,{controlOnly=false,studioActive=false}={}){return locked(async()=>{
   if(!session.localUserId||session.localUserId!==userId||!session.refreshToken)throw new Error('Entre com sua conta MotionMRO.');
   if(!session.expiresAt||session.expiresAt*1000<Date.now()+60000){Object.assign(session,await central({action:'refresh',refreshToken:session.refreshToken}));await persist();}
-  return central({action:'check',installationId:session.installationId,version});
+  const result=await central({action:'check',installationId:session.installationId,version,studioActive});
+  if(!result.allowed&&!controlOnly)throw new Error(result.reason||'Acesso bloqueado pela administração.');
+  return result;
 });}
 async function login(email,password){return locked(async()=>{
   email=normalizeEmail(email);
@@ -138,7 +140,12 @@ http.createServer(async(req,res)=>{
     let userId;
     if(auth?.startsWith('Bearer ')&&auth!==`Bearer ${db.publishable}`){
       const r=await fetch(db.url+'/auth/v1/user',{headers:{apikey:db.publishable,Authorization:auth}});
-      if(!r.ok)throw new Error('Entre novamente.');userId=(await r.json()).id;if(u.pathname!=='/auth/v1/logout')await access(userId);
+      if(!r.ok)throw new Error('Entre novamente.');userId=(await r.json()).id;if(!['/auth/v1/logout','/desktop/control','/auth/v1/user'].includes(u.pathname))await access(userId);
+    }
+    if(u.pathname==='/desktop/control'&&req.method==='GET'){
+      if(!userId)throw new Error('Entre na conta.');
+      try{return json(res,200,await access(userId,{controlOnly:true,studioActive:true}));}
+      catch(e){return json(res,200,{allowed:false,reason:e.message||'Não foi possível confirmar o acesso. Verifique a internet.',message:'',messageId:null});}
     }
     if(u.pathname==='/desktop/status'){
       if(!userId)throw new Error('Entre na conta.');return json(res,200,{local:true,version,allowPublic:session.allowPublic,lastSync:session.lastSync||null,syncError:session.syncError||''});

@@ -5,14 +5,20 @@ import { canPublishDesktop, desktopExpiry, desktopPlans } from "./desktopPolicy"
 import { desktopStorageUrl } from "./desktopStorage";
 
 export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(z.object({
-  action:z.enum(["read","license","publish","detail","plan","create"]),page:z.number().int().min(0).max(100000).default(0),
+  action:z.enum(["read","license","publish","detail","plan","create","control"]),page:z.number().int().min(0).max(100000).default(0),
   userId:z.uuid().optional(),id:z.uuid().optional(),enabled:z.boolean().optional(),
+  status:z.enum(["active","paused","cancelled"]).optional(),reason:z.string().trim().max(2000).optional(),message:z.string().trim().max(2000).optional(),
   plan:z.enum(desktopPlans).optional(),name:z.string().trim().min(2).max(120).optional(),email:z.email().max(254).optional(),password:z.string().min(8).max(200).optional(),
 })).handler(async({data,context})=>{
   const {data:admin,error:roleError}=await context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"});
   if(roleError||!admin)throw new Error("Acesso exclusivo da administração.");
   if(process.env['MRO_DEPLOYMENT_MODE']==="desktop")throw new Error("Gerencie os clientes no domínio principal.");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  if(data.action==="control"){
+    if(!data.userId)throw new Error("Cliente inválido.");
+    const {error}=await supabaseAdmin.from("desktop_licenses").update({...(data.status?{access_status:data.status,enabled:data.status==="active",block_reason:data.reason||""}:{}),...(data.message!==undefined?{message:data.message,message_id:crypto.randomUUID(),message_at:new Date().toISOString()}: {})}).eq("user_id",data.userId);
+    if(error)throw new Error("Não foi possível enviar o controle.");
+  }
   if(data.action==="license"){
     if(!data.userId||typeof data.enabled!=="boolean")throw new Error("Cliente inválido.");
     const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,enabled:data.enabled});
@@ -20,7 +26,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
   }
   if(data.action==="plan"){
     if(!data.userId||!data.plan)throw new Error("Plano inválido.");
-    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,enabled:true,plan_type:data.plan,expires_at:desktopExpiry(data.plan)});
+    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,enabled:true,access_status:"active",block_reason:"",plan_type:data.plan,expires_at:desktopExpiry(data.plan)});
     if(error)throw new Error("Não foi possível salvar o plano.");
   }
   if(data.action==="create"){
@@ -29,7 +35,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
     if(error||!created.user)throw new Error(error?.message?.includes("already")?"Este e-mail já tem cadastro. Use o plano na lista abaixo.":"Não foi possível criar o usuário.");
     let profile=false;for(let i=0;i<10&&!profile;i++){const r=await supabaseAdmin.from("profiles").select("id").eq("id",created.user.id).maybeSingle();profile=!!r.data;if(!profile)await new Promise(r=>setTimeout(r,300));}
     if(!profile)throw new Error("Usuário criado, mas o perfil não ficou pronto. Atualize a lista.");
-    const {error:lic}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:created.user.id,enabled:true,plan_type:data.plan,expires_at:desktopExpiry(data.plan)});
+    const {error:lic}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:created.user.id,enabled:true,access_status:"active",block_reason:"",plan_type:data.plan,expires_at:desktopExpiry(data.plan)});
     if(lic)throw new Error("Usuário criado, mas não foi possível salvar o plano.");
   }
   let detail:null|{items:{label:string;html:string;rejected:string}[];url:string|null}=null;

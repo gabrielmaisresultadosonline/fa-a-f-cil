@@ -14,6 +14,7 @@ import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedClou
 import { PaymentChecks } from "./payments.mjs";
 import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
 import { Showcase } from './showcase.mjs';
+import { Tutorials, publicTutorials } from './tutorials.mjs';
 import { streamDesktopInstaller } from './desktop-installer.mjs';
 import { fitNarration } from './narration.mjs';
 import { youtubeFailureKind } from './youtube.mjs';
@@ -22,6 +23,7 @@ const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 const PORT = Number(process.env.PORT || 4400);
 const HOST = process.env.HOST || "127.0.0.1";
 const DATA_DIR = resolve(process.env.DATA_DIR || "./data");
+const tutorials = new Tutorials(DATA_DIR);
 const MEDIA_DIR = join(DATA_DIR, "media");
 const MAX_UPLOAD = Number(process.env.MAX_UPLOAD_MB || 512) * 1024 * 1024;
 const youtubeSettings = new YoutubeSettings(DATA_DIR);
@@ -260,8 +262,21 @@ const server = http.createServer(async (req, res) => {
     if (!(await showcase.isVisible(pub[1]).catch(() => false))) return json(res, 404, { erro: "Vídeo indisponível" });
     return showcase.stream(req, res, pub[1]).catch(() => { if (!res.headersSent) json(res, 404, { erro: "Vídeo indisponível" }); else res.destroy(); });
   }
+  if (path === "/tutorials" && req.method === "GET") return json(res,200,publicTutorials(await tutorials.read()));
+  const tutorialFile=/^\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
+  if(tutorialFile&&["GET","HEAD"].includes(req.method)){try{return await tutorials.stream(req,res,tutorialFile[1]);}catch{if(!res.headersSent)return json(res,404,{erro:"Tutorial indisponível."});return res.destroy();}}
   try {
     const user=await authenticate(req);
+    if(path.startsWith("/admin/tutorials")){
+      await assertAdministrator(user);
+      if(process.env.MRO_DEPLOYMENT_MODE==="desktop")throw new Error("Gerencie os tutoriais no domínio principal.");
+      if(path==="/admin/tutorials"&&req.method==="GET")return json(res,200,await tutorials.read());
+      if(path==="/admin/tutorials"&&req.method==="POST")return json(res,200,await tutorials.save(await bodyJson(req)));
+      if(path==="/admin/tutorials/upload"&&req.method==="POST")return json(res,200,await tutorials.upload(req));
+      const file=/^\/admin\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
+      if(file&&["GET","HEAD"].includes(req.method))return await tutorials.stream(req,res,file[1],true);
+      return json(res,405,{erro:"Operação indisponível."});
+    }
     if (path === '/admin/desktop-installer' && req.method === 'GET') {
       await assertAdministrator(user);
       if(process.env.MRO_DEPLOYMENT_MODE==='desktop')throw new Error('Baixe o instalador no domínio principal.');
