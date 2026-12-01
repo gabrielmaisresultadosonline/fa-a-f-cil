@@ -28,6 +28,35 @@ export interface EditorClip {
   faixaSemVoz?: { inicio: number; fim: number };
   /** Background noise already removed with DeepFilterNet. */
   ruidoRemovido?: boolean;
+  /** Untouched source kept so treatment always restarts from it (never chains two reducers) and can be restored. */
+  original?: ClipSource;
+  /** Settings of the MRO Audio Studio treatment currently applied. */
+  tratamento?: AudioTreatment;
+  /** Last treated audio kept while the original is active, so A/B switching is instant. */
+  tratadoGuardado?: { blob: Blob; assetId: string; tratamento: AudioTreatment };
+}
+
+export type ClipSource = Pick<EditorClip, "assetId" | "blob" | "mediaId" | "servidor" | "stem" | "faixaSemVoz">;
+export interface AudioTreatment { motor: "economico" | "qualidade"; intensidade: number; modelo: string; ganho?: number }
+
+function sourceOf(c: EditorClip): ClipSource {
+  const src: ClipSource = { assetId: c.assetId };
+  if (c.blob) src.blob = c.blob;
+  if (c.mediaId) src.mediaId = c.mediaId;
+  if (c.servidor) src.servidor = c.servidor;
+  if (c.stem) src.stem = c.stem;
+  if (c.faixaSemVoz) src.faixaSemVoz = c.faixaSemVoz;
+  return src;
+}
+
+/** The source to process: always the original, so a new treatment never stacks on a previous one. */
+export function untreatedSource(c: EditorClip): EditorClip {
+  return c.original ? { ...stripSource(c), ...c.original } : c;
+}
+
+function stripSource(c: EditorClip): EditorClip {
+  const { blob: _b, mediaId: _m, servidor: _s, stem: _st, faixaSemVoz: _f, ...rest } = c;
+  return rest as EditorClip;
 }
 
 export interface EditorTrack {
@@ -159,10 +188,30 @@ export function updateClip(project: EditorProject, id: string, patch: Partial<Pi
 }
 
 /** Swaps a clip's audio for a processed copy of the same source (same timing), e.g. noise removal. */
-export function replaceClipAudio(project: EditorProject, id: string, blob: Blob): EditorProject {
+export function replaceClipAudio(project: EditorProject, id: string, blob: Blob, tratamento?: AudioTreatment): EditorProject {
   return replaceClip(project, id, (c) => {
-    const { mediaId: _m, servidor: _s, stem: _st, faixaSemVoz: _f, ...rest } = c;
-    return { ...rest, assetId: createId(), blob, ruidoRemovido: true };
+    const { tratadoGuardado: _t, ...rest } = stripSource(c);
+    return { ...rest, original: c.original ?? sourceOf(c), assetId: createId(), blob, ruidoRemovido: true, ...(tratamento ? { tratamento } : {}) };
+  });
+}
+
+/** Brings back the untouched original (same timing) and keeps the treated copy for A/B switching. */
+export function restoreClipOriginal(project: EditorProject, id: string): EditorProject {
+  return replaceClip(project, id, (c) => {
+    if (!c.original) return c;
+    const { original, tratamento, ruidoRemovido: _r, tratadoGuardado: _t, ...rest } = stripSource(c);
+    void original;
+    return { ...rest, ...c.original, ...(c.blob && tratamento ? { tratadoGuardado: { blob: c.blob, assetId: c.assetId, tratamento } } : {}) };
+  });
+}
+
+/** Re-activates the kept treated copy without processing again. */
+export function reapplyTreatment(project: EditorProject, id: string): EditorProject {
+  return replaceClip(project, id, (c) => {
+    const tratadoGuardado = c.tratadoGuardado;
+    if (!tratadoGuardado) return c;
+    const { tratadoGuardado: _g, ...rest } = stripSource(c);
+    return { ...rest, original: sourceOf(c), assetId: tratadoGuardado.assetId, blob: tratadoGuardado.blob, ruidoRemovido: true, tratamento: tratadoGuardado.tratamento };
   });
 }
 

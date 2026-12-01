@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, readdir, writeFile, chmod, rm } from "node:fs
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DENOISE_FALLBACK, denoiseAudio, FALLBACK_MODEL, downloadYoutube, mixEditorAudio, probeDuration, rangeCovered, run, separateVocals, validYoutubeUrl } from "./audio.mjs";
+import { compensationGain, denoiseParams, DENOISE_FALLBACK, denoiseAudio, FALLBACK_MODEL, downloadYoutube, mixEditorAudio, probeDuration, rangeCovered, run, separateVocals, validYoutubeUrl } from "./audio.mjs";
 import { validateManifest } from "./jobs.mjs";
 
 const base = { nome: "Teste", engine: "ffmpeg", largura: 320, altura: 180, duracao: 4, fps: 30, overlays: [] };
@@ -152,4 +152,14 @@ test("noise removal falls back to FFmpeg when DeepFilterNet is missing and keeps
     const out = join(root, "out.wav"); await writeFile(out, wav);
     assert.ok(Math.abs(await probeDuration(out) - 2) < 0.05);
   } finally { if (saved === undefined) delete process.env.DEEPFILTER_COMMAND; else process.env.DEEPFILTER_COMMAND = saved; await rm(root, { recursive: true, force: true }); }
+});
+
+test("noise intensity 0 keeps the original and never lowers the voice volume", () => {
+  assert.equal(denoiseParams("qualidade", 0).level, 0);
+  assert.equal(denoiseParams("qualidade", 20).atten, 6);
+  assert.equal(denoiseParams("qualidade", 100).atten, null);
+  assert.equal(denoiseParams("economico", 60).mix, 0.6);
+  assert.equal(compensationGain(-20, -23), 3);
+  assert.equal(compensationGain(-20, -18), 0);
+  assert.equal(compensationGain(-20, -40), 12);
 });

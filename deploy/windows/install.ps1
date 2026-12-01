@@ -201,6 +201,13 @@ try {
     } catch { Write-Host 'DeepFilterNet não instalado; a remoção de ruído usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
+  # RNNoise model (Economy mode of MRO Audio Studio IA); FFmpeg's arnndn filter runs it on the CPU.
+  Set-InstallStage 'Preparando remoção de ruído RNNoise (modo econômico)'
+  try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $tools 'audio\rnnoise') | Out-Null
+    Get-Verified 'https://raw.githubusercontent.com/GregorR/rnnoise-models/master/somnolent-hogwash-2018-09-01/sh.rnnn' (Join-Path $tools 'audio\rnnoise\sh.rnnn') '70bb6685eb0c2a1d18e2918dca3fbfbd39317010b1802eb1b6ea73a92f3fdec0' 'Modelo RNNoise'
+  } catch { Write-Host 'RNNoise não instalado; o modo econômico usará a limpeza simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
+
   Set-InstallStage 'Configurando início automático no Windows'
   $node = Join-Path $tools 'node.exe'
   $sup = Join-Path $app 'deploy\windows\native\supervisor.mjs'

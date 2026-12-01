@@ -206,32 +206,73 @@ export async function separateVocals(root, id, onProgress = () => {}, range) {
   return next;
 }
 
+/** UI intensity steps (0–100) mapped to real engine parameters; calibrated to keep the voice natural rather than remove every noise. */
+export const DENOISE_STEPS = [0, 20, 40, 60, 80, 100];
+export function denoiseParams(motor, intensidade) {
+  const level = DENOISE_STEPS.reduce((best, s) => Math.abs(s - intensidade) < Math.abs(best - intensidade) ? s : best, 60);
+  const atten = { 20: 6, 40: 10, 60: 15, 80: 24, 100: null }[level]; // DeepFilterNet3 attenuation limit in dB (null = no limit)
+  const mix = level / 100; // RNNoise wet/dry mix
+  const nr = { 20: 6, 40: 10, 60: 14, 80: 20, 100: 28 }[level]; // FFmpeg afftdn fallback
+  return { level, motor: motor === 'economico' ? 'economico' : 'qualidade', atten, mix, nr };
+}
+
+async function meanVolume(file, cwd) {
+  const err = await new Promise((resolve) => {
+    const child = spawn('ffmpeg', ['-hide_banner', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { cwd, windowsHide: true });
+    let e = ''; child.stderr.on('data', (d) => { e += d; }); child.on('error', () => resolve('')); child.on('close', () => resolve(e));
+  });
+  const m = /mean_volume:\s*(-?[\d.]+) dB/.exec(String(err)); return m ? Number(m[1]) : null;
+}
+
+/** Gain that brings the cleaned voice back to the original loudness: never lowers it, at most +12 dB. */
+export function compensationGain(before, after) {
+  if (before == null || after == null || !Number.isFinite(before) || !Number.isFinite(after)) return 0;
+  return Math.min(12, Math.max(0, Math.round((before - after) * 10) / 10));
+}
+
 export const DENOISE_FALLBACK = "ffmpeg-ruido";
 
-/** DeepFilterNet removes background noise while keeping the voice; FFmpeg's spectral denoiser keeps the button working when it is missing. */
-export async function denoiseAudio(root, bytes) {
+/** Economy = RNNoise (FFmpeg arnndn), Quality = DeepFilterNet3; one reducer only, never chained, original never overwritten. */
+export async function denoiseAudio(root, bytes, options = {}) {
   if (!bytes.length || bytes.length > 300 * 1024 * 1024) throw new Error('Envie um áudio de até 300 MB.');
+  const p = denoiseParams(options.motor, Number(options.intensidade ?? 60));
   const dir = join(root, `denoise-${randomUUID()}`);
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  const started = Date.now();
   try {
     const source = join(dir, 'source'), input = join(dir, 'entrada.wav'), out = join(dir, 'saida');
     await writeFile(source, bytes, { mode: 0o600 });
     await run('ffmpeg', ['-y', '-i', source, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', input], dir, () => {});
     await mkdir(out, { recursive: true });
-    let result = null, modelo = 'DeepFilterNet';
-    try {
-      await run(process.env.DEEPFILTER_COMMAND || 'deepFilter', [input, '-o', out], dir, () => {}, { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' });
-      const found = (await readdir(out)).find((n) => /\.wav$/i.test(n));
-      if (!found) throw new Error('O DeepFilterNet não gerou o áudio limpo.');
-      result = join(out, found);
-    } catch (error) {
-      console.warn('DeepFilterNet indisponível, usando limpeza de ruído pelo FFmpeg:', String(error?.message || error).slice(0, 2000));
-      modelo = DENOISE_FALLBACK; result = join(out, 'limpo-ffmpeg.wav');
-      await run('ffmpeg', ['-y', '-i', input, '-af', 'highpass=f=80,afftdn=nr=18:nf=-30:tn=1,lowpass=f=12000', '-c:a', 'pcm_s16le', result], dir, () => {});
+    let result = input, modelo = 'original';
+    if (p.level > 0) {
+      try {
+        if (p.motor === 'economico') {
+          const model = process.env.RNNOISE_MODEL;
+          if (!model) throw new Error('Modelo RNNoise não instalado.');
+          await stat(model);
+          modelo = 'RNNoise'; result = join(out, 'rnnoise.wav');
+          // arnndn reads the model path inside the filter string; escape for FFmpeg.
+          const escaped = model.replace(/\\/g, '/').replace(/'/g, '');
+          await run('ffmpeg', ['-y', '-i', input, '-af', `arnndn=m='${escaped}':mix=${p.mix}`, '-c:a', 'pcm_s16le', result], dir, () => {});
+        } else {
+          modelo = 'DeepFilterNet3';
+          await run(process.env.DEEPFILTER_COMMAND || 'deepFilter', [input, '-o', out, '-m', 'DeepFilterNet3', ...(p.atten != null ? ['--atten-lim', String(p.atten)] : [])], dir, () => {}, { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' });
+          const found = (await readdir(out)).find((n) => /\.wav$/i.test(n));
+          if (!found) throw new Error('O DeepFilterNet não gerou o áudio limpo.');
+          result = join(out, found);
+        }
+      } catch (error) {
+        console.warn(`${p.motor === 'economico' ? 'RNNoise' : 'DeepFilterNet'} indisponível, usando limpeza de ruído pelo FFmpeg:`, String(error?.message || error).slice(0, 2000));
+        modelo = DENOISE_FALLBACK; result = join(out, 'limpo-ffmpeg.wav');
+        // No band cuts: keeps the full voice spectrum (rule: never cut important voice frequencies).
+        await run('ffmpeg', ['-y', '-i', input, '-af', `afftdn=nr=${p.nr}:nf=-40:tn=1`, '-c:a', 'pcm_s16le', result], dir, () => {});
+      }
     }
+    const gain = result === input ? 0 : compensationGain(await meanVolume(input, dir), await meanVolume(result, dir));
     const final = join(dir, 'final.wav');
-    await run('ffmpeg', ['-y', '-i', result, '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', final], dir, () => {});
-    return { wav: await readFile(final), modelo };
+    await run('ffmpeg', ['-y', '-i', result, '-af', gain > 0 ? `volume=${gain}dB,alimiter=limit=0.97:level=disabled` : 'anull', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', final], dir, () => {});
+    return { wav: await readFile(final), modelo, intensidade: p.level, motor: p.motor, ganho: gain, ms: Date.now() - started };
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 

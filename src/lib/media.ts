@@ -53,11 +53,11 @@ export async function importMedia(source: Blob, nome: string): Promise<RemoteAud
 }
 
 /** Sends a voice clip to the local DeepFilterNet and returns the noise-free WAV. */
-export async function denoiseVoice(source: Blob): Promise<Blob> {
-  const form = new FormData(); form.append("audio", source, "audio");
+export async function denoiseVoice(source: Blob, motor: "economico" | "qualidade" = "qualidade", intensidade = 60): Promise<{ blob: Blob; modelo: string; ganho: number; ms: number }> {
+  const form = new FormData(); form.append("audio", source, "audio"); form.append("motor", motor); form.append("intensidade", String(intensidade));
   const response = await renderFetch(`${servidorUrl()}/media/denoise`, { method: "POST", body: form });
   if (!response.ok) await responseJson(response);
-  return new Blob([await response.arrayBuffer()], { type: "audio/wav" });
+  return { blob: new Blob([await response.arrayBuffer()], { type: "audio/wav" }), modelo: response.headers.get("X-Modelo") ?? "", ganho: Number(response.headers.get("X-Ganho") ?? 0), ms: Number(response.headers.get("X-Tempo-Ms") ?? 0) };
 }
 
 export function audioDuration(blob: Blob): Promise<number> {

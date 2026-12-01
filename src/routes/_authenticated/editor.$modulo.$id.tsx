@@ -8,9 +8,10 @@ import { RenderStatus } from "@/components/motion/RenderStatus";
 import { Timeline } from "@/components/editor/Timeline";
 import { VideoPreview } from "@/components/editor/VideoPreview";
 import { MusicTrimmer } from "@/components/editor/MusicTrimmer";
+import { AudioStudioPanel } from "@/components/editor/AudioStudioPanel";
 import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
-import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, attachClipMedia, clipUrl, type EditorModule, type EditorProject } from "@/lib/editor";
+import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, restoreClipOriginal, reapplyTreatment, untreatedSource, attachClipMedia, clipUrl, type EditorClip, type EditorModule, type EditorProject } from "@/lib/editor";
 import { EditorAudioEngine } from "@/lib/editorAudio";
 import { audioDuration, separateVocals, downloadYoutubeAudio, denoiseVoice, importMedia } from "@/lib/media";
 import { useAccount } from "@/components/motion/AccountProvider";
@@ -246,21 +247,24 @@ function VideoEditor() {
     setEditor(updateClip(editor, selected.clip.id, { stem }));
   }
 
-  async function removeNoise() {
+  async function loadClipBlob(clip: EditorClip): Promise<Blob> {
+    if (clip.blob) return clip.blob;
+    const response = await renderFetch(clipUrl(clip));
+    if (!response?.ok) throw new Error("Não foi possível ler este áudio.");
+    return await response.blob();
+  }
+
+  /** Always processes the untouched original, so two noise reducers are never chained. */
+  async function removeNoise(motor: "economico" | "qualidade", intensidade: number) {
     if (!editor) return;
     const selected = findClip(editor, selectedClip); if (!selected) return;
     pause(); setBusy("ruido");
     try {
-      let source = selected.clip.blob;
-      if (!source) {
-        const response = await renderFetch(clipUrl(selected.clip));
-        if (!response?.ok) throw new Error("Não foi possível ler este áudio.");
-        source = await response.blob();
-      }
-      const clean = await denoiseVoice(source);
+      const source = await loadClipBlob(untreatedSource(selected.clip));
+      const clean = await denoiseVoice(source, motor, intensidade);
       audioRef.current?.reset();
-      setEditor(replaceClipAudio(editorRef.current ?? editor, selected.clip.id, clean));
-      toast.success("Ruído removido. A voz foi mantida.");
+      setEditor(replaceClipAudio(editorRef.current ?? editor, selected.clip.id, clean.blob, { motor, intensidade, modelo: clean.modelo, ganho: clean.ganho }));
+      toast.success(clean.modelo === "ffmpeg-ruido" ? "Ruído reduzido com a limpeza simples (o motor de IA não está instalado; rode o ATUALIZAR)." : "Ruído reduzido. Compare A/B e restaure o original se preferir.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover o ruído"); }
     finally { setBusy(""); }
   }
@@ -370,8 +374,9 @@ function VideoEditor() {
           <section className="space-y-4 rounded-lg border border-primary/40 bg-card p-4">
             <div><p className="font-mono text-[10px] uppercase tracking-widest text-primary">Ferramentas de áudio</p><p className="mt-1 text-xs text-muted-foreground">{audioClip ? <>Aplicando em: <b className="text-foreground">{audioClip.nome}</b></> : "Clique em um áudio na linha do tempo para usar as ferramentas."}</p></div>
             {modulo === "overlay" && <div className="space-y-2"><Button variant="outline" size="sm" className="w-full" disabled={!!busy || videoSplit} onClick={() => void splitVideoAudio()}>{busy === "separar" ? <Loader2 className="animate-spin" /> : <Unlink />}{videoSplit ? "Áudio do vídeo já separado" : busy === "separar" ? "Separando…" : "Separar áudio do vídeo"}</Button><p className="text-xs text-muted-foreground">Coloca o som do vídeo numa camada própria e silencia o original.</p></div>}
-            <div className="space-y-2"><Button size="sm" className="w-full" disabled={!audioClip || !!busy || audioClip.ruidoRemovido} onClick={() => void removeNoise()}>{busy === "ruido" ? <Loader2 className="animate-spin" /> : <AudioLines />}{audioClip?.ruidoRemovido ? "Voz já melhorada" : busy === "ruido" ? "Limpando o áudio…" : "Melhorar voz (remover ruído)"}</Button>
-              {busy === "ruido" && <p className="text-xs text-muted-foreground">Processando no seu computador. Pode levar alguns segundos por minuto de áudio.</p>}</div>
+            <AudioStudioPanel key={audioClip?.id ?? "none"} clip={audioClip} busy={busy === "ruido"} loadBlob={loadClipBlob} onBeforePlay={pause} onProcess={removeNoise}
+              onRestore={() => { if (audioClip) { audioRef.current?.reset(); setEditor(restoreClipOriginal(editorRef.current ?? editor, audioClip.id)); } }}
+              onReapply={() => { if (audioClip) { audioRef.current?.reset(); setEditor(reapplyTreatment(editorRef.current ?? editor, audioClip.id)); } }} />
             <div className="space-y-2"><div className="grid grid-cols-2 gap-2"><Button variant={audioClip?.stem !== "instrumental" ? "secondary" : "outline"} size="sm" disabled={!audioClip?.mediaId || !!busy} onClick={() => void changeStem("original")}>Original</Button><Button variant={audioClip?.stem === "instrumental" ? "default" : "outline"} size="sm" disabled={!audioClip || !!busy} onClick={() => void changeStem("instrumental")}>{busy === "uvr" ? <Loader2 className="animate-spin" /> : <Scissors />}{busy === "uvr" ? `Removendo ${progress ?? 0}%` : "Remover voz"}</Button></div>
               {busy === "uvr" ? <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">Removendo a voz: {progress ?? 0}%. A primeira vez pode levar alguns minutos para começar.</p></div> : <p className="text-xs text-muted-foreground">Remover voz deixa só o instrumental.</p>}</div>
           </section>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addClip, clipMix, deleteClip, moveClipTo, splitClip, trimClipTo, updateClip, updateTrack, type EditorProject } from "./editor";
+import { addClip, clipMix, deleteClip, moveClipTo, splitClip, trimClipTo, updateClip, updateTrack, replaceClipAudio, restoreClipOriginal, reapplyTreatment, untreatedSource, findClip, type EditorProject } from "./editor";
 
 function project(): EditorProject {
   return { id: "editor", modulo: "motion", alvoId: "video", nome: "Teste", largura: 1920, altura: 1080, duracao: 20, criadoEm: 1, atualizadoEm: 1,
@@ -60,5 +60,28 @@ describe("Non-destructive layer editing", () => {
     edited = updateTrack(edited, track.id, { volume: 1.5, grave: 10, agudo: -10 });
     const result = clipMix(edited.tracks[1]!.clips[0]!, edited.tracks[1]!);
     expect(result).toEqual({ volume: 2.25, grave: 18, agudo: -14 });
+  });
+});
+
+describe("MRO Audio Studio treatment", () => {
+  const t = { motor: "qualidade" as const, intensidade: 40, modelo: "DeepFilterNet3" };
+  it("keeps the original and never chains two reducers", () => {
+    const { next, clip } = withClip();
+    const src = new Blob(["orig"]);
+    const withBlob = { ...next, tracks: next.tracks.map((tr) => ({ ...tr, clips: tr.clips.map((c) => ({ ...c, blob: src })) })) };
+    const once = replaceClipAudio(withBlob, clip.id, new Blob(["a"]), t);
+    const twice = replaceClipAudio(once, clip.id, new Blob(["b"]), { ...t, intensidade: 80 });
+    const c = findClip(twice, clip.id)!.clip;
+    expect(untreatedSource(c).blob).toBe(src);
+    expect(c.original?.assetId).toBe(clip.assetId);
+  });
+  it("restores the original instantly and can switch back", () => {
+    const { next, clip } = withClip();
+    const treated = new Blob(["t"]);
+    const restored = restoreClipOriginal(replaceClipAudio(next, clip.id, treated, t), clip.id);
+    const r = findClip(restored, clip.id)!.clip;
+    expect(r.assetId).toBe(clip.assetId); expect(r.tratamento).toBeUndefined(); expect(r.original).toBeUndefined();
+    const back = findClip(reapplyTreatment(restored, clip.id), clip.id)!.clip;
+    expect(back.blob).toBe(treated); expect(back.tratamento?.intensidade).toBe(40);
   });
 });

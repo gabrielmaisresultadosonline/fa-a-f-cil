@@ -353,8 +353,9 @@ const server = http.createServer(async (req, res) => {
       const form = await new Request('http://localhost', { method: 'POST', headers: req.headers, body: limited, duplex: 'half' }).formData();
       const audio = form.get('audio');
       if (!audio || typeof audio === 'string') throw new Error('Arquivo de áudio ausente.');
-      const { wav, modelo } = await denoiseAudio(MEDIA_DIR, Buffer.from(await audio.arrayBuffer()));
-      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store', 'X-Modelo': modelo }); res.end(wav); return;
+      const { wav, modelo, intensidade, motor, ganho, ms } = await denoiseAudio(MEDIA_DIR, Buffer.from(await audio.arrayBuffer()), { motor: String(form.get('motor') || 'qualidade'), intensidade: Number(form.get('intensidade') ?? 60) });
+      console.log(`MRO_AUDIO_STUDIO motor=${motor} modelo=${modelo} intensidade=${intensidade} ganho=${ganho}dB ms=${ms}`);
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store', 'X-Modelo': modelo, 'X-Ganho': String(ganho), 'X-Tempo-Ms': String(ms), 'Access-Control-Expose-Headers': 'X-Modelo, X-Ganho, X-Tempo-Ms' }); res.end(wav); return;
     }
     if (req.method === 'POST' && path === '/media/upload') {
       const max = 300 * 1024 * 1024 + 100_000;

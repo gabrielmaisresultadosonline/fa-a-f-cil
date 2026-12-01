@@ -18,7 +18,7 @@ const services = [
   { name: 'postgrest', cmd: join(tools, 'postgrest', bin('postgrest')), args: () => [writePostgrestConfig(readNative())], env: { PATH: [pgBinDir(), PATH].join(delimiter) } },
   { name: 'gateway', cmd: node, args: () => [join(root, 'deploy/windows/native/gateway.mjs')], env: { PATH } },
   { name: 'app', cmd: node, args: () => [join(root, '.output/server/index.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: String(PORTS.app), NITRO_HOST: '127.0.0.1', NITRO_PORT: String(PORTS.app), NODE_ENV: 'production' } },
-  { name: 'render', cmd: node, args: () => [join(root, 'render-server/server.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: String(PORTS.render), DATA_DIR: join(state, 'renders'), RENDER_CONCURRENCY: '1', PUPPETEER_CACHE_DIR: join(state, 'puppeteer'), UVR_MODEL_DIR: join(state, 'uvr-models'), AUDIO_SEPARATOR_COMMAND: join(tools, 'audio', 'bin', bin('audio-separator')), DEEPFILTER_COMMAND: join(tools, 'audio', 'bin', bin('deepFilter')), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } },
+  { name: 'render', cmd: node, args: () => [join(root, 'render-server/server.mjs')], env: { ...base, HOST: '127.0.0.1', PORT: String(PORTS.render), DATA_DIR: join(state, 'renders'), RENDER_CONCURRENCY: '1', PUPPETEER_CACHE_DIR: join(state, 'puppeteer'), UVR_MODEL_DIR: join(state, 'uvr-models'), AUDIO_SEPARATOR_COMMAND: join(tools, 'audio', 'bin', bin('audio-separator')), DEEPFILTER_COMMAND: join(tools, 'audio', 'bin', bin('deepFilter')), RNNOISE_MODEL: join(tools, 'audio', 'rnnoise', 'sh.rnnn'), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } },
   { name: 'bridge', cmd: node, args: () => [join(root, 'deploy/windows/bridge.mjs')], env: base },
 ];
 let stopping = false;
