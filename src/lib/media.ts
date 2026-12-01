@@ -46,6 +46,12 @@ export async function separateVocals(mediaId: string, onProgress: ProgressFn = (
   throw new Error("A remoção de voz demorou demais. Tente novamente.");
 }
 
+/** Sends any audio or video file to the local server, which keeps only its sound as a media item (enables UVR and noise removal). */
+export async function importMedia(source: Blob, nome: string): Promise<RemoteAudio> {
+  const form = new FormData(); form.append("audio", source, nome);
+  return await responseJson(await renderFetch(`${servidorUrl()}/media/upload`, { method: "POST", body: form })) as RemoteAudio;
+}
+
 /** Sends a voice clip to the local DeepFilterNet and returns the noise-free WAV. */
 export async function denoiseVoice(source: Blob): Promise<Blob> {
   const form = new FormData(); form.append("audio", source, "audio");

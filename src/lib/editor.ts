@@ -166,6 +166,14 @@ export function replaceClipAudio(project: EditorProject, id: string, blob: Blob)
   });
 }
 
+/** Points a clip at a server media item (same timing), so vocal separation can run on uploads and recordings. */
+export function attachClipMedia(project: EditorProject, id: string, mediaId: string): EditorProject {
+  return replaceClip(project, id, (c) => {
+    const { blob: _b, ...rest } = c;
+    return { ...rest, mediaId, stem: "original" };
+  });
+}
+
 export function updateTrack(project: EditorProject, id: string, patch: Partial<Pick<EditorTrack, "volume" | "grave" | "agudo" | "mudo" | "nome">>): EditorProject {
   return { ...project, tracks: project.tracks.map((t) => t.id === id ? { ...t, ...patch,
     volume: clamp(patch.volume ?? t.volume, 0, 2), grave: clamp(patch.grave ?? t.grave, -12, 12), agudo: clamp(patch.agudo ?? t.agudo, -12, 12) } : t) };

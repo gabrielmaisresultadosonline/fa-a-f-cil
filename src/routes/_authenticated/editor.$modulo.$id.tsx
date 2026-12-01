@@ -1,7 +1,7 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, ChevronDown, Film, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube } from "lucide-react";
+import { ArrowLeft, AudioLines, ChevronDown, Film, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/motion/AppShell";
 import { RenderStatus } from "@/components/motion/RenderStatus";
@@ -10,9 +10,9 @@ import { VideoPreview } from "@/components/editor/VideoPreview";
 import { MusicTrimmer } from "@/components/editor/MusicTrimmer";
 import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
-import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, clipUrl, type EditorModule, type EditorProject } from "@/lib/editor";
+import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, attachClipMedia, clipUrl, type EditorModule, type EditorProject } from "@/lib/editor";
 import { EditorAudioEngine } from "@/lib/editorAudio";
-import { audioDuration, separateVocals, downloadYoutubeAudio, denoiseVoice } from "@/lib/media";
+import { audioDuration, separateVocals, downloadYoutubeAudio, denoiseVoice, importMedia } from "@/lib/media";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { getProject, type Project } from "@/lib/projects";
 import { getOverlay, type OverlayProject } from "@/lib/overlays";
@@ -223,16 +223,22 @@ function VideoEditor() {
 
   async function changeStem(stem: "original" | "instrumental") {
     if (!editor) return;
-    const selected = findClip(editor, selectedClip); if (!selected?.clip.mediaId) return;
+    const selected = findClip(editor, selectedClip); if (!selected || (!selected.clip.mediaId && !selected.clip.blob)) return;
     pause();
     if (stem === "instrumental" && selected.clip.stem !== "instrumental") {
       setBusy("uvr"); setProgress(0);
-      let info;
-      try { info = await separateVocals(selected.clip.mediaId, setProgress, { inicio: selected.clip.offset, fim: selected.clip.offset + selected.clip.duracao }); }
-      catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover a voz"); setBusy(""); return; }
+      let info, mediaId = selected.clip.mediaId;
+      try {
+        if (!mediaId && selected.clip.blob) {
+          // Uploads and recordings first become a local media item so UVR can separate them.
+          mediaId = (await importMedia(selected.clip.blob, selected.clip.nome)).id;
+          setEditor((cur) => cur ? attachClipMedia(cur, selected.clip.id, mediaId!) : cur);
+        }
+        info = await separateVocals(mediaId!, setProgress, { inicio: selected.clip.offset, fim: selected.clip.offset + selected.clip.duracao });
+      } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover a voz"); setBusy(""); return; }
       setBusy("");
       audioRef.current?.reset();
-      const current = editorRef.current ?? editor;
+      const current = attachClipMedia(editorRef.current ?? editor, selected.clip.id, mediaId!);
       setEditor(updateClip(current, selected.clip.id, { stem, ...(info.faixaSemVoz ? { faixaSemVoz: info.faixaSemVoz } : {}) }));
       return;
     }
@@ -259,6 +265,22 @@ function VideoEditor() {
     finally { setBusy(""); }
   }
 
+  /** Copies the Overlay video's sound into its own audio layer and mutes the video, so it can be cleaned or separated. */
+  async function splitVideoAudio() {
+    if (!editor || !overlay) return;
+    pause(); setBusy("separar");
+    try {
+      const media = await importMedia(overlay.video, `Áudio do vídeo - ${overlay.nome}`);
+      let next = addClip(editorRef.current ?? editor, { nome: "Áudio do vídeo", sourceDuration: media.duracao, inicio: 0, mediaId: media.id, tipo: "audio", novaFaixa: true });
+      const videoTrack = next.tracks.find((t) => t.tipo === "video");
+      if (videoTrack) next = updateTrack(next, videoTrack.id, { mudo: true });
+      audioRef.current?.reset();
+      setEditor(next); setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);
+      toast.success("Áudio separado do vídeo. Agora você pode remover ruído ou a voz dele.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível separar o áudio do vídeo"); }
+    finally { setBusy(""); }
+  }
+
   async function render() {
     if (!editor) return;
     pause(); setSending(true);
@@ -274,6 +296,8 @@ function VideoEditor() {
   if (!editor) return <AppShell title="Abrindo editor…"><div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="animate-spin" />Preparando vídeo e camadas de áudio…</div></AppShell>;
   const selected = findClip(editor, selectedClip);
   const track = selected?.track ?? editor.tracks.find((t) => t.id === selectedTrack) ?? editor.tracks[0];
+  const audioClip = selected && selected.track.tipo !== "video" && (selected.clip.blob || selected.clip.mediaId) ? selected.clip : undefined;
+  const videoSplit = editor.tracks.some((t) => t.clips.some((c) => c.nome === "Áudio do vídeo"));
   const canSplit = !!selected && time > selected.clip.inicio + 0.05 && time < selected.clip.inicio + selected.clip.duracao - 0.05;
   const backTo = modulo === "motion" ? "/projetos/$id" : "/overlay/$id";
   const removeSelected = () => { if (!selected) return; pause(); setEditor(deleteClip(editor, selected.clip.id)); setSelectedClip(undefined); };
@@ -341,18 +365,16 @@ function VideoEditor() {
             {selected?.clip.mediaId || selected?.clip.blob ? <div className="mt-4 border-t border-border pt-4"><p className="mb-2 text-xs font-medium">Recortar música</p><MusicTrimmer clip={selected.clip} peaks={peaks[`${selected.clip.assetId}:${selected.clip.stem ?? "original"}`]} maxLength={editor.duracao - selected.clip.inicio} engine={audioEngine} onBeforePlay={pause} onWindow={changeWindow} /></div> : null}
             <details className="group mt-4 border-t border-border pt-4"><summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium">Volume, graves e agudos<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></summary><div className="mt-4"><AudioControls volume={selected?.clip.volume ?? track.volume} grave={selected?.clip.grave ?? track.grave} agudo={selected?.clip.agudo ?? track.agudo} onChange={(patch) => setEditor(selected ? updateClip(editor, selected.clip.id, patch) : updateTrack(editor, track.id, patch))} /></div>
             {selected && <div className="mt-4 border-t border-border pt-4"><p className="mb-3 text-xs text-muted-foreground">Ajustes da camada inteira: {track.nome}</p><AudioControls volume={track.volume} grave={track.grave} agudo={track.agudo} onChange={(patch) => setEditor(updateTrack(editor, track.id, patch))} /></div>}</details>
-            {selected?.clip.mediaId && <div className="mt-5 space-y-2 border-t border-border pt-4">
-              <p className="text-xs text-muted-foreground">Voz da música (UVR)</p>
-              <div className="grid grid-cols-2 gap-2"><Button variant={selected.clip.stem !== "instrumental" ? "default" : "outline"} size="sm" onClick={() => void changeStem("original")}>Original</Button><Button variant={selected.clip.stem === "instrumental" ? "default" : "outline"} size="sm" disabled={busy === "uvr"} onClick={() => void changeStem("instrumental")}>{busy === "uvr" ? <Loader2 className="animate-spin" /> : <Scissors />}{busy === "uvr" ? `Removendo ${progress ?? 0}%` : "Remover voz"}</Button></div>
-              {busy === "uvr" && <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">Removendo a voz: {progress ?? 0}% concluído. A primeira vez pode levar alguns minutos para começar.</p></div>}
-            </div>}
-            {(selected?.clip.blob || selected?.clip.mediaId) && <div className="mt-5 space-y-2 border-t border-border pt-4">
-              <p className="text-xs text-muted-foreground">Ruído de fundo (DeepFilterNet)</p>
-              <Button variant="outline" size="sm" className="w-full" disabled={busy === "ruido" || selected.clip.ruidoRemovido} onClick={() => void removeNoise()}>{busy === "ruido" ? <Loader2 className="animate-spin" /> : <AudioLines />}{selected.clip.ruidoRemovido ? "Ruído já removido" : busy === "ruido" ? "Limpando o áudio…" : "Remover ruído e manter a voz"}</Button>
-              {busy === "ruido" && <p className="text-xs text-muted-foreground">Processando no seu computador. Pode levar alguns segundos por minuto de áudio.</p>}
-            </div>}
             {selected && <Button variant="outline" className="mt-5 w-full text-destructive" onClick={removeSelected}><Trash2 />Remover este clipe</Button>}
           </section>}
+          <section className="space-y-4 rounded-lg border border-primary/40 bg-card p-4">
+            <div><p className="font-mono text-[10px] uppercase tracking-widest text-primary">Ferramentas de áudio</p><p className="mt-1 text-xs text-muted-foreground">{audioClip ? <>Aplicando em: <b className="text-foreground">{audioClip.nome}</b></> : "Clique em um áudio na linha do tempo para usar as ferramentas."}</p></div>
+            {modulo === "overlay" && <div className="space-y-2"><Button variant="outline" size="sm" className="w-full" disabled={!!busy || videoSplit} onClick={() => void splitVideoAudio()}>{busy === "separar" ? <Loader2 className="animate-spin" /> : <Unlink />}{videoSplit ? "Áudio do vídeo já separado" : busy === "separar" ? "Separando…" : "Separar áudio do vídeo"}</Button><p className="text-xs text-muted-foreground">Coloca o som do vídeo numa camada própria e silencia o original.</p></div>}
+            <div className="space-y-2"><Button size="sm" className="w-full" disabled={!audioClip || !!busy || audioClip.ruidoRemovido} onClick={() => void removeNoise()}>{busy === "ruido" ? <Loader2 className="animate-spin" /> : <AudioLines />}{audioClip?.ruidoRemovido ? "Voz já melhorada" : busy === "ruido" ? "Limpando o áudio…" : "Melhorar voz (remover ruído)"}</Button>
+              {busy === "ruido" && <p className="text-xs text-muted-foreground">Processando no seu computador. Pode levar alguns segundos por minuto de áudio.</p>}</div>
+            <div className="space-y-2"><div className="grid grid-cols-2 gap-2"><Button variant={audioClip?.stem !== "instrumental" ? "secondary" : "outline"} size="sm" disabled={!audioClip?.mediaId || !!busy} onClick={() => void changeStem("original")}>Original</Button><Button variant={audioClip?.stem === "instrumental" ? "default" : "outline"} size="sm" disabled={!audioClip || !!busy} onClick={() => void changeStem("instrumental")}>{busy === "uvr" ? <Loader2 className="animate-spin" /> : <Scissors />}{busy === "uvr" ? `Removendo ${progress ?? 0}%` : "Remover voz"}</Button></div>
+              {busy === "uvr" ? <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">Removendo a voz: {progress ?? 0}%. A primeira vez pode levar alguns minutos para começar.</p></div> : <p className="text-xs text-muted-foreground">Remover voz deixa só o instrumental.</p>}</div>
+          </section>
           <section className="rounded-lg border border-border bg-card p-4 text-xs text-muted-foreground">
             <h3 className="font-semibold text-foreground">Renderização final</h3>
             <p className="mt-2">O MP4 inclui o vídeo, os overlays, os cortes, o som original e todas as camadas ativas. Volume, graves e agudos são aplicados no servidor.</p>
