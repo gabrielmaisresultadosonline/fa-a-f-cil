@@ -56,7 +56,9 @@ export function prepareSceneHtml(html: string, width: number, height: number) {
     const style=getComputedStyle(el);if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
     const r=el.getBoundingClientRect();if(!r.width||!r.height)continue;
     // Large decorative SVG backgrounds may intentionally bleed outside the frame.
-    if(el.tagName.toLowerCase()==='svg'&&r.width>=W*.9&&r.height>=H*.9&&!el.hasAttribute('data-motion-essential'))continue;
+    // Full-frame backgrounds (SVG, photos, canvas) bleed outside on purpose, e.g. zoom/Ken Burns over a cover image.
+    const tag=el.tagName.toLowerCase();
+    if(['svg','img','canvas'].includes(tag)&&!el.hasAttribute('data-motion-essential')&&(el.hasAttribute('data-motion-bg')||(r.width>=W*.9&&r.height>=H*.9)))continue;
     count++;left=Math.min(left,r.left);top=Math.min(top,r.top);right=Math.max(right,r.right);bottom=Math.max(bottom,r.bottom);
    }
   }
