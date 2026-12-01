@@ -306,8 +306,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && path === "/media/youtube") {
       const body = await bodyJson(req);
       const desktop = process.env.MRO_DEPLOYMENT_MODE === 'desktop';
-      if(desktop && (body.consent !== true || !['firefox','chrome','edge'].includes(body.browser)))throw new Error('Autorize o uso da sessão do navegador neste computador.');
-      const options = desktop ? { allowEnvironment: false, browser: body.browser } : await youtubeSettings.downloadOptions();
+      // Localhost downloads straight from the customer's home connection, never reading browser sessions.
+      const options = desktop ? { allowEnvironment: false, local: true } : await youtubeSettings.downloadOptions();
       // Downloads run in the background so the editor can poll and show progress.
       const taskId = randomUUID(); const task = { user: user.id, progresso: 0, fase: "iniciando" };
       tasks.set(taskId, task);

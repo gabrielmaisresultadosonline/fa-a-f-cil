@@ -18,9 +18,9 @@ async function responseJson(response: Response) {
 export type ProgressFn = (percent: number) => void;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function downloadYoutubeAudio(url: string, onProgress: ProgressFn = () => {}, browser?: "firefox" | "chrome" | "edge"): Promise<RemoteAudio> {
+export async function downloadYoutubeAudio(url: string, onProgress: ProgressFn = () => {}): Promise<RemoteAudio> {
   const response = await renderFetch(`${servidorUrl()}/media/youtube`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, ...(browser ? { browser, consent: true } : {}) }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }),
   });
   const start = await responseJson(response) as RemoteAudio & { tarefa?: string };
   if (!start.tarefa) return start; // older servers answer with the media directly

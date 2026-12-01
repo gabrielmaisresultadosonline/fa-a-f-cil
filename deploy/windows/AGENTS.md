@@ -4,7 +4,7 @@
 - Desktop builds redirect home/registration to the protected dashboard and show login without local signup/reset links; the bridge redirects these entry URLs too, so installer shortcuts never open sales pages.
 - Never ship environment files, repository metadata, customer files, provider credentials or browser sessions in installer archives.
 - Local sync projects only bounded HTML descriptors and completed MP4s into owner-scoped central records; publication requires separate client consent and admin moderation.
-- Native Windows browser extraction is opt-in per download and stays local; modern browser protections and YouTube restrictions must never be bypassed or promised away.
+- Native Windows YouTube downloads run plain yt-dlp from the customer's own connection without reading browser sessions, because Chrome/Edge protections broke cookie extraction; YouTube restrictions are never bypassed.
 
 - Use progress.ps1 for installer transfers, extraction and command heartbeats; percentages must represent measured work, and stalled downloads must fail with a named stage.
 - Keep CMD launchers ASCII with CRLF and resolve PowerShell through SystemRoot; normalize every CMD ZIP entry to CRLF so Linux packaging cannot truncate Windows commands.

@@ -44,7 +44,6 @@ function AudioControls({ volume, grave, agudo, onChange }: { volume: number; gra
 function VideoEditor() {
   const {info}=useAccount();
   const [youtubeOpen,setYoutubeOpen]=useState(false),[youtubeLink,setYoutubeLink]=useState(""),[youtubeConsent,setYoutubeConsent]=useState(false);
-  const [youtubeBrowser,setYoutubeBrowser]=useState<"firefox"|"chrome"|"edge">("firefox");
   const { modulo: rawModule, id } = Route.useParams();
   const modulo = (rawModule === "overlay" ? "overlay" : "motion") as EditorModule;
   const [editor, setEditor] = useState<EditorProject | null>(null);
@@ -182,7 +181,7 @@ function VideoEditor() {
     if(!editor||!info?.localInstallation||!youtubeConsent)return;
     setBusy("youtube");setProgress(0);
     try{
-      const media=await downloadYoutubeAudio(youtubeLink,setProgress,youtubeBrowser);
+      const media=await downloadYoutubeAudio(youtubeLink,setProgress);
       const next=addClip(editorRef.current||editor,{nome:media.nome,sourceDuration:media.duracao,inicio:timeRef.current,mediaId:media.id,tipo:"audio",novaFaixa:true});
       setEditor(next);setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);setYoutubeOpen(false);setYoutubeLink("");setYoutubeConsent(false);toast.success("Áudio adicionado.");
     }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível baixar.");}finally{setBusy("");}
@@ -296,7 +295,7 @@ function VideoEditor() {
             </button>
           </section>
 
-          {info?.localInstallation&&<section className="space-y-3 border-t border-border pt-3"><Button variant="outline" size="sm" onClick={()=>setYoutubeOpen(!youtubeOpen)}><Youtube/>YouTube local</Button>{youtubeOpen&&<div className="space-y-3"><input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e=>setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={field}/><label className="block text-xs">Navegador neste computador<select value={youtubeBrowser} onChange={e=>setYoutubeBrowser(e.target.value==="chrome"?"chrome":e.target.value==="edge"?"edge":"firefox")} className={field}><option value="firefox">Firefox</option><option value="chrome">Chrome</option><option value="edge">Edge</option></select></label><label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e=>setYoutubeConsent(e.target.checked)}/>Autorizo usar a sessão deste navegador somente neste computador para baixar conteúdo que posso utilizar.</label><p className="text-xs text-muted-foreground">Chrome e Edge podem bloquear a leitura da sessão. Nesse caso, use Firefox ou adicione o arquivo autorizado.</p><Button disabled={!youtubeLink||!youtubeConsent||busy==="youtube"} onClick={()=>void addYoutube()}>{busy==="youtube"?<Loader2 className="animate-spin"/>:<DownloadYoutubeIcon/>}{busy==="youtube"?`Baixando ${progress||0}%`:"Baixar e adicionar"}</Button></div>}</section>}
+          {info?.localInstallation&&<section className="space-y-3 border-t border-border pt-3"><Button variant="outline" size="sm" onClick={()=>setYoutubeOpen(!youtubeOpen)}><Youtube/>YouTube local</Button>{youtubeOpen&&<div className="space-y-3"><input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e=>setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={field}/><label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e=>setYoutubeConsent(e.target.checked)}/>Confirmo que posso utilizar este conteúdo.</label><p className="text-xs text-muted-foreground">O download usa a internet deste computador.</p><Button disabled={!youtubeLink||!youtubeConsent||busy==="youtube"} onClick={()=>void addYoutube()}>{busy==="youtube"?<Loader2 className="animate-spin"/>:<DownloadYoutubeIcon/>}{busy==="youtube"?`Baixando ${progress||0}%`:"Baixar e adicionar"}</Button></div>}</section>}
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-md border border-border bg-card p-1">
