@@ -48,6 +48,11 @@ else
   echo 'Arquivos alterados nesta atualização:'
   runuser -u $APP_USER -- git -C $APP_DIR diff --name-only "$BEFORE" "$AFTER"
 fi
+# Version shown in Admin and compared with every localhost: UTC commit time + commit.
+APP_VERSION="$(runuser -u $APP_USER -- env TZ=UTC git -C $APP_DIR log -1 --format=%cd --date=format-local:%Y.%m.%d.%H%M HEAD)-$(runuser -u $APP_USER -- git -C $APP_DIR rev-parse --short=7 HEAD)"
+runuser -u $APP_USER -- mkdir -p "$STATE"
+printf '%s\n' "$APP_VERSION" | runuser -u $APP_USER -- tee "$STATE/app-version" >/dev/null
+echo "Versão do servidor: $APP_VERSION"
 
 echo '== 2/4 Dependências e banco =='
 bash "$APP_DIR/deploy/update-youtube.sh" "$APP_USER" "$STATE/audio-env"

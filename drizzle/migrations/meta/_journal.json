@@ -99,6 +99,13 @@
       "when": 1796127195750,
       "tag": "0013_desktop_remote_control",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796131655377,
+      "tag": "0014_desktop_forced_update",
+      "breakpoints": true
     }
   ]
 }

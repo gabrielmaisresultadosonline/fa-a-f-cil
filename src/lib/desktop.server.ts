@@ -3,6 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { desktopRequestInput } from "./desktopPolicy";
 import { desktopControl } from "./desktopControl";
 import { desktopStorageUrl } from "./desktopStorage";
+import { updateRequired } from "./appVersion";
 
 export function publicClient() {
   const url = process.env['SUPABASE_URL'], key = process.env['SUPABASE_PUBLISHABLE_KEY'];
@@ -85,7 +86,11 @@ export async function desktopApi(request:Request) {
     if(d.action==="check") {
       const {error}=await supabaseAdmin.from("desktop_installations").update({last_seen:new Date().toISOString(),...(d.studioActive?{studio_seen_at:new Date().toISOString()}:{}),version:d.version}).eq("id",d.installationId).eq("user_id",userId);
       if(error)throw new Error("Não foi possível confirmar a instalação.");
-      return Response.json({...control,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
+      // Forced updates block the studio (and every bridge request) until ATUALIZAR installs the required version.
+      const policy=await supabaseAdmin.from("desktop_update_policy").select("required_version,message").maybeSingle();
+      const required=policy.data?.required_version||"";
+      if(updateRequired(d.version,required))return Response.json({...control,allowed:false,updateRequired:true,installedVersion:d.version,requiredVersion:required,reason:"Uma nova versão do MotionMRO é obrigatória. Feche o MotionMRO e execute ATUALIZAR na pasta do programa. Depois abra novamente.",message:policy.data?.message||control.message,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({...control,installedVersion:d.version,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
     }
     if(d.action==="consent"){
       const {error}=await supabaseAdmin.from("desktop_generations").update({allow_public:d.enabled,...(!d.enabled?{published:false}:{})}).eq("installation_id",d.installationId).eq("user_id",userId);

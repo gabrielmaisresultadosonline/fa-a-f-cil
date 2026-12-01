@@ -244,6 +244,28 @@ export type Database = {
           },
         ]
       }
+      desktop_update_policy: {
+        Row: {
+          forced_at: string | null
+          id: boolean
+          message: string
+          required_version: string
+        }
+        ComputedFields: never
+        Insert: {
+          forced_at?: string | null
+          id?: boolean
+          message?: string
+          required_version?: string
+        }
+        Update: {
+          forced_at?: string | null
+          id?: boolean
+          message?: string
+          required_version?: string
+        }
+        Relationships: []
+      }
       generations: {
         Row: {
           calls: number

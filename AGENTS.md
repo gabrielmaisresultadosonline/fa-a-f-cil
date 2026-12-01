@@ -59,3 +59,4 @@ use the editor.
 - Regeneration percentages reflect milestones, not elapsed time; report 100 only after saving and finalization.
 - Showcase: render server keeps completed MP4s and serves one only while showcase_videos lists it visible; admins alone hide/delete, so moderated videos are never served.
 - Central desktop control is server-decided: paused/cancelled/expired licenses block every bridge request, and the client gate only displays the reason. Tutorials live on the VPS renderer; public routes serve only published catalog files.
+- Versions are UTC commit time + short commit (update-vps.sh writes the VPS one to the state dir; package.py and ATUALIZAR stamp deploy/windows/VERSION from the pinned commit); forced updates store a minimum version in service-only desktop_update_policy and the central check blocks older installations, so code and reported version can never diverge.

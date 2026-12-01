@@ -13,7 +13,7 @@ async function saveLicense(admin:AdminClient,userId:string,plan:(typeof desktopP
   return admin.from("desktop_licenses").upsert(base);
 }
 export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(z.object({
-  action:z.enum(["read","license","publish","detail","plan","create","control"]),page:z.number().int().min(0).max(100000).default(0),
+  action:z.enum(["read","license","publish","detail","plan","create","control","forceUpdate","clearUpdate"]),page:z.number().int().min(0).max(100000).default(0),
   userId:z.uuid().optional(),id:z.uuid().optional(),enabled:z.boolean().optional(),
   status:z.enum(["active","paused","cancelled"]).optional(),reason:z.string().trim().max(2000).optional(),message:z.string().trim().max(2000).optional(),
   plan:z.enum(desktopPlans).optional(),name:z.string().trim().min(2).max(120).optional(),email:z.email().max(254).optional(),password:z.string().min(8).max(200).optional(),
@@ -26,6 +26,13 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
     if(!data.userId)throw new Error("Cliente inválido.");
     const {error}=await supabaseAdmin.from("desktop_licenses").update({...(data.status?{access_status:data.status,enabled:data.status==="active",block_reason:data.reason||""}:{}),...(data.message!==undefined?{message:data.message,message_id:crypto.randomUUID(),message_at:new Date().toISOString()}: {})}).eq("user_id",data.userId);
     if(error)throw new Error("Não foi possível enviar o controle.");
+  }
+  if(data.action==="forceUpdate"||data.action==="clearUpdate"){
+    const {serverVersion}=await import("./appVersion.server");
+    const version=data.action==="forceUpdate"?await serverVersion():"";
+    if(data.action==="forceUpdate"&&!version)throw new Error("Versão do servidor desconhecida. Rode o update-vps.sh na VPS e tente novamente.");
+    const {error}=await supabaseAdmin.from("desktop_update_policy").upsert({id:true,required_version:version||"",message:data.message||"",forced_at:new Date().toISOString()});
+    if(error)throw new Error("Não foi possível salvar a atualização obrigatória.");
   }
   if(data.action==="license"){
     if(!data.userId||typeof data.enabled!=="boolean")throw new Error("Cliente inválido.");
@@ -69,5 +76,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
     context.supabase.from("desktop_generations").select("id,name,kind,width,height,duration,allow_public,published,video_path,updated_at,profiles(name,email)",{count:"exact"}).order("updated_at",{ascending:false}).range(from,from+19),
   ]);
   if(licenses.error||installations.error||generations.error)throw new Error("Não foi possível carregar as instalações.");
-  return {licenses:licenses.data,installations:installations.data,generations:generations.data,count:Math.max(licenses.count||0,generations.count||0),detail};
+  const {serverVersion}=await import("./appVersion.server");
+  const policy=await supabaseAdmin.from("desktop_update_policy").select("required_version,message,forced_at").maybeSingle();
+  return {serverVersion:await serverVersion(),update:policy.data||null,licenses:licenses.data,installations:installations.data,generations:generations.data,count:Math.max(licenses.count||0,generations.count||0),detail};
 });

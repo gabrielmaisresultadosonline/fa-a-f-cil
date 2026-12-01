@@ -52,12 +52,22 @@ try {
   if ($Update) {
     Set-InstallStage 'Baixando a versão atual do MotionMRO'
     $zip = Join-Path $homeDir 'update.zip'
-    Receive-Download 'https://github.com/gabrielmaisresultadosonline/fa-a-f-cil/archive/refs/heads/main.zip' $zip 'MotionMRO'
+    # Pin the commit first so the downloaded code and its version always match.
+    $commitFile = Join-Path $homeDir 'update-commit.json'
+    Receive-Download 'https://api.github.com/repos/gabrielmaisresultadosonline/fa-a-f-cil/commits/main' $commitFile 'Consulta da versão do MotionMRO'
+    $commit = Get-Content $commitFile -Raw | ConvertFrom-Json
+    Remove-Item $commitFile -Force
+    $sha = [string]$commit.sha
+    if ($sha -notmatch '^[0-9a-f]{40}$') { throw 'Não foi possível identificar a versão nova do MotionMRO.' }
+    $appVersion = ([datetime]$commit.commit.committer.date).ToUniversalTime().ToString('yyyy.MM.dd.HHmm') + '-' + $sha.Substring(0,7)
+    Receive-Download "https://github.com/gabrielmaisresultadosonline/fa-a-f-cil/archive/$sha.zip" $zip 'MotionMRO'
     $next = Join-Path $homeDir 'update-source'
     if (Test-Path $next) { Remove-Item $next -Recurse -Force }
     Expand-WithProgress $zip $next
     Remove-Item $zip -Force
     $source = (Get-ChildItem $next -Directory | Select-Object -First 1).FullName
+    [IO.File]::WriteAllText((Join-Path $source 'deploy\windows\VERSION'), $appVersion + "`n", (New-Object Text.UTF8Encoding $false))
+    Write-Host "Versão instalada: $appVersion"
   }
   Set-InstallStage 'Copiando arquivos do aplicativo (dados existentes preservados)'
   $app = Join-Path $homeDir 'source'
