@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Promoção em /ferramentamropromo
+- [ ] Localizar página original — caminho ausente neste projeto; aguarda link completo do usuário para preservar os valores normais
+- [ ] Em dezembro de 2026: anual 12 × R$33 e vitalício 12 × R$100 sem juros, com tarjas grandes e pequenas de “Promoção de fim de ano”, válidas até 31/12/2026
+- [ ] De 01/01/2027 a 31/01/2027: mesmas parcelas sem juros e avisos “Promoção início de ano — feliz 2027”; em 01/02/2027 restaurar valores normais e retirar avisos automaticamente
+- [ ] Testar limites das datas e condições de preço na página localizada
 ## Login nativo com conta do domínio
 - [x] Studio local em portas privadas (não 8080/4400) e cadastro local recusado; instalador recusa servidor de desenvolvimento no lugar do estúdio; 2 testes do gateway e 22 do instalador passaram (Windows real pendente)
 - [x] Configuração local explícita na compilação e login exclusivo de e-mail/senha; validação central existente preservada
