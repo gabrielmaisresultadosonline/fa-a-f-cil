@@ -53,10 +53,12 @@ echo '== 2/4 Dependências e banco =='
 bash "$APP_DIR/deploy/update-youtube.sh" "$APP_USER" "$STATE/audio-env"
 runuser -u $APP_USER -- "${BUILD_ENV[@]}" bash -c "cd $APP_DIR && bun install --frozen-lockfile"
 NEW_MIGRATIONS=$(runuser -u $APP_USER -- git -C $APP_DIR diff --name-only "$BEFORE" "$AFTER" -- deploy/local/migrations || true)
-if [[ -n $NEW_MIGRATIONS ]]; then
-  echo 'Aplicando novas migrações do banco...'
+# Always apply pending migrations: an interrupted earlier update must never leave the code ahead of the database.
+[[ -n $NEW_MIGRATIONS ]] && echo 'Novas migrações recebidas.'
+echo 'Conferindo e aplicando migrações pendentes do banco...'
+{
   runuser -u $APP_USER -- "${BUILD_ENV[@]}" MRO_AUTH_EMAIL_CONFIRMATIONS=false node $APP_DIR/deploy/local.mjs install
-fi
+}
 
 echo '== 3/4 Build de produção =='
 runuser -u $APP_USER -- "${BUILD_ENV[@]}" node $APP_DIR/deploy/local.mjs build

@@ -4,6 +4,14 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { canPublishDesktop, desktopExpiry, desktopPlans } from "./desktopPolicy";
 import { desktopStorageUrl } from "./desktopStorage";
 
+type AdminClient=(typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
+async function saveLicense(admin:AdminClient,userId:string,plan:(typeof desktopPlans)[number]){
+  const base={user_id:userId,enabled:true,plan_type:plan,expires_at:desktopExpiry(plan)};
+  const full=await admin.from("desktop_licenses").upsert({...base,access_status:"active",block_reason:""});
+  if(!full.error)return full;
+  console.error("desktop license save",full.error.message);
+  return admin.from("desktop_licenses").upsert(base);
+}
 export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(z.object({
   action:z.enum(["read","license","publish","detail","plan","create","control"]),page:z.number().int().min(0).max(100000).default(0),
   userId:z.uuid().optional(),id:z.uuid().optional(),enabled:z.boolean().optional(),
@@ -26,7 +34,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
   }
   if(data.action==="plan"){
     if(!data.userId||!data.plan)throw new Error("Plano inválido.");
-    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,enabled:true,access_status:"active",block_reason:"",plan_type:data.plan,expires_at:desktopExpiry(data.plan)});
+    const {error}=await saveLicense(supabaseAdmin,data.userId,data.plan);
     if(error)throw new Error("Não foi possível salvar o plano.");
   }
   if(data.action==="create"){
@@ -35,7 +43,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
     if(error||!created.user)throw new Error(error?.message?.includes("already")?"Este e-mail já tem cadastro. Use o plano na lista abaixo.":"Não foi possível criar o usuário.");
     let profile=false;for(let i=0;i<10&&!profile;i++){const r=await supabaseAdmin.from("profiles").select("id").eq("id",created.user.id).maybeSingle();profile=!!r.data;if(!profile)await new Promise(r=>setTimeout(r,300));}
     if(!profile)throw new Error("Usuário criado, mas o perfil não ficou pronto. Atualize a lista.");
-    const {error:lic}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:created.user.id,enabled:true,access_status:"active",block_reason:"",plan_type:data.plan,expires_at:desktopExpiry(data.plan)});
+    const {error:lic}=await saveLicense(supabaseAdmin,created.user.id,data.plan);
     if(lic)throw new Error("Usuário criado, mas não foi possível salvar o plano.");
   }
   let detail:null|{items:{label:string;html:string;rejected:string}[];url:string|null}=null;

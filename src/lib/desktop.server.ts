@@ -22,13 +22,21 @@ export async function publicDesktopShowcase() {
     return signed?{id:row.id,kind:row.kind,width:row.width,height:row.height,duration:row.duration,url:desktopStorageUrl(signed.signedUrl)}:null;
   }))).filter(row=>row!==null);
 }
+// Servers updated before their database migration keep validating with the legacy license columns.
+async function licenseRow(scoped:ReturnType<typeof createClient<Database>>,userId:string){
+  const full=await scoped.from("desktop_licenses").select("enabled,plan_type,expires_at,access_status,block_reason,message,message_id").eq("user_id",userId).maybeSingle();
+  if(!full.error)return full;
+  const legacy=await scoped.from("desktop_licenses").select("enabled,plan_type,expires_at").eq("user_id",userId).maybeSingle();
+  if(legacy.error)return legacy;
+  return {...legacy,data:legacy.data?{...legacy.data,access_status:"active",block_reason:"",message:"",message_id:null}:null};
+}
 async function licensed(token: string, allowBlocked = false) {
   const client=publicClient(); const {data,error}=await client.auth.getUser(token);
   if(error||!data.user)throw new Error("Entre novamente com sua conta MotionMRO.");
   const userId=data.user.id;
   // All role/access decisions use the customer's authenticated client, not privileged reads.
   const scoped=createClient<Database>(process.env['SUPABASE_URL'] || "", process.env['SUPABASE_PUBLISHABLE_KEY'] || "", {auth:{persistSession:false}, global:{headers:{Authorization:`Bearer ${token}`}}});
-  const [account,license,role]=await Promise.all([scoped.from("saas_accounts").select("plan").eq("user_id",userId).single(),scoped.from("desktop_licenses").select("enabled,plan_type,expires_at,access_status,block_reason,message,message_id").eq("user_id",userId).maybeSingle(),scoped.rpc("has_role",{_user_id:userId,_role:"admin"})]);
+  const [account,license,role]=await Promise.all([scoped.from("saas_accounts").select("plan").eq("user_id",userId).single(),licenseRow(scoped,userId),scoped.rpc("has_role",{_user_id:userId,_role:"admin"})]);
   if(account.error||license.error||role.error)throw new Error("Não foi possível verificar sua licença.");
   const control=desktopControl(license.data,role.data===true);
   if(!control.allowed&&!allowBlocked)throw new Error(control.reason);

@@ -42,9 +42,9 @@ test('updater rebuilds the production app and restarts both services', () => {
   assert.match(script, /curl -fsS http:\/\/127\.0\.0\.1:4401\//);
 });
 
-test('updater applies migrations only when new migration files arrived', () => {
+test('updater always applies pending migrations so an interrupted update cannot leave the database behind', () => {
   assert.match(script, /diff --name-only "\$BEFORE" "\$AFTER" -- deploy\/local\/migrations/);
-  assert.match(script, /if \[\[ -n \$NEW_MIGRATIONS \]\]/);
+  assert.doesNotMatch(script, /if \[\[ -n \$NEW_MIGRATIONS \]\]/);
   assert.match(script, /MRO_AUTH_EMAIL_CONFIRMATIONS=false node \$APP_DIR\/deploy\/local\.mjs install/);
 });
 
