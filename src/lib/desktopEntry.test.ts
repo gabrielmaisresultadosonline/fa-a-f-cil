@@ -8,6 +8,10 @@ describe("local customer entry", () => {
   it("does not offer local account creation", () => {
     expect(desktopEntryRedirect("/cadastro", true)).toBe("/dashboard");
   });
+  it("não abre planos no localhost, preservando a página do domínio", () => {
+    expect(desktopEntryRedirect("/planos",true)).toBe("/dashboard");
+    expect(desktopEntryRedirect("/planos",false)).toBeNull();
+  });
   it("preserves sales and registration on the main domain", () => {
     expect(desktopEntryRedirect("/", false)).toBeNull();
     expect(desktopEntryRedirect("/cadastro", false)).toBeNull();

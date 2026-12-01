@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { youtubeArguments, youtubeError } from './youtube.mjs';
+import { youtubeArguments, youtubeError, nativeYoutubeCommand, youtubeFailureKind } from './youtube.mjs';
+test('Windows local resolves PowerShell through SystemRoot instead of a stale PATH',()=>{
+  assert.equal(nativeYoutubeCommand('D:\\Windows'),'D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+});
+test('Windows browser protections return a local message without session data',()=>{
+  assert.equal(youtubeFailureKind(new Error('could not decrypt cookie DPAPI session=synthetic')),'browser');
+  const m=youtubeError(new Error('could not decrypt cookie DPAPI session=synthetic'),true).message;
+  assert.match(m,/Firefox/);assert.ok(!m.includes('synthetic'));
+});
 
 test('YouTube explicitly uses the current Node executable with local EJS', () => {
   const args = youtubeArguments('/tmp/download.%(ext)s', 'https://youtu.be/im45iuYwIZg');

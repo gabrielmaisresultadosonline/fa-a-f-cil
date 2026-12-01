@@ -9,6 +9,7 @@ import { localCredentials } from '../local-env.mjs';
 import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
 import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, waitUntilReady, LoginStageError } from './desktop-account.mjs';
+import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog } from './native/diagnostics.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -30,6 +31,7 @@ async function local(path,method='GET',data){const r=await fetch(db.url+path,{me
 async function central(data,token=session.accessToken){let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});}catch{throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo});return j;}
 // Serialize refresh-token rotation, login and durable session updates.
 let chain=Promise.resolve();
+const events = new Map();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
 async function access(userId){return locked(async()=>{
   if(!session.localUserId||session.localUserId!==userId||!session.refreshToken)throw new Error('Entre com sua conta MotionMRO.');
@@ -120,7 +122,7 @@ http.createServer(async(req,res)=>{
     if(!['localhost:8085','127.0.0.1:8085'].includes(req.headers.host))return json(res,403,{erro:'Origem inválida.'});
     if(req.headers.origin&&!['http://localhost:8085','http://127.0.0.1:8085'].includes(req.headers.origin))return json(res,403,{erro:'Origem inválida.'});
     const u=new URL(req.url,'http://localhost:8085');
-    if(req.method==='GET'&&['/','/cadastro'].includes(u.pathname)){
+    if(req.method==='GET'&&['/','/cadastro','/planos'].includes(u.pathname)){
       res.writeHead(302,{Location:'/dashboard','Cache-Control':'no-store'});return res.end();
     }
     // Public diagnostics without secrets: is the domain reachable and is the local data service up?
@@ -141,6 +143,24 @@ http.createServer(async(req,res)=>{
     if(u.pathname==='/desktop/status'){
       if(!userId)throw new Error('Entre na conta.');return json(res,200,{local:true,version,allowPublic:session.allowPublic,lastSync:session.lastSync||null,syncError:session.syncError||''});
     }
+    if(['/desktop/license','/desktop/profile','/desktop/cleanup','/desktop/logs'].includes(u.pathname)){
+      if(!userId)throw new Error('Entre na conta.');
+      if(u.pathname==='/desktop/cleanup'&&req.method==='POST'){
+        if(syncing)throw new Error('Aguarde o envio dos vídeos antes de limpar.');
+        return json(res,200,{freedBytes:await cleanCompleted(state,userId,session.outbox)});
+      }
+      if(req.method!=='GET')return json(res,405,{erro:'Operação indisponível.'});
+      if(u.pathname==='/desktop/license'){const l=await access(userId);return json(res,200,{licenseExpiresAt:l.licenseExpiresAt||null,name:l.name||'',plan:l.plan});}
+      if(u.pathname==='/desktop/logs')return json(res,200,{entries:events.get(userId)||[],services:await localParts(),youtube:await safeYoutubeLog(state,userId)});
+      const license=await access(userId),projects=[];
+      for(let offset=0;;offset+=100){
+        const page=await local(`/rest/v1/customer_projects?user_id=eq.${userId}&kind=in.(motion,overlay)&select=data&order=id&limit=100&offset=${offset}`);
+        projects.push(...page);if(page.length<100)break;
+      }
+      const renders=await ownedRenders(state,userId,session.outbox);
+      const assets=await folderBytes(join(state,'storage','customer-assets',userId));
+      return json(res,200,{expiresAt:license.licenseExpiresAt||null,plan:license.plan,name:license.name||'',...productionMetrics(projects,renders),storageBytes:assets+renders.reduce((s,r)=>s+r.total,0),reclaimableBytes:renders.filter(r=>r.cleanable).reduce((s,r)=>s+r.bytes,0),freeBytes:await diskFree(state)});
+    }
     if(u.pathname==='/desktop/consent'&&req.method==='POST'){
       if(!userId)throw new Error('Entre na conta.');const d=await body(req);if(typeof d.enabled!=='boolean')throw new Error('Opção inválida.');
       await locked(async()=>{await central({action:'consent',installationId:session.installationId,enabled:d.enabled});session.allowPublic=d.enabled;await persist();});return json(res,200,{ok:true});
@@ -151,6 +171,13 @@ http.createServer(async(req,res)=>{
     const target=isBackend?db.url:isRender?`http://127.0.0.1:${PORTS.render}`:`http://127.0.0.1:${PORTS.app}`;
     const path=isRender?u.pathname.slice(7)||'/':u.pathname;
     const headers={};for(const[k,v]of Object.entries(req.headers))if(v!==undefined&&!['content-length','connection','transfer-encoding','keep-alive','upgrade','expect','proxy-connection','te','trailer'].includes(k))headers[k]=Array.isArray(v)?v.join(', '):v;
+    const started=Date.now();
+    res.once('finish',()=>{
+      if(!userId)return;
+      const record={time:new Date().toISOString(),operation:operationName(u.pathname),status:res.statusCode,elapsedMs:Date.now()-started};
+      events.set(userId,[...(events.get(userId)||[]),record].slice(-200));
+      console.log(`[LOCAL] ${record.time} ${record.operation} status=${record.status} tempo=${record.elapsedMs}ms`);
+    });
     const upstream=await fetch(target+path+u.search,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),redirect:'manual'});
     const h=Object.fromEntries(upstream.headers);delete h['content-encoding'];delete h['content-length'];delete h['transfer-encoding'];
     const cookies=upstream.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies;

@@ -22,7 +22,9 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authenticated/_admin/route'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedFilaRouteImport } from './routes/_authenticated/fila'
+import { Route as AuthenticatedLogsRouteImport } from './routes/_authenticated/logs'
 import { Route as AuthenticatedNovoRouteImport } from './routes/_authenticated/novo'
+import { Route as AuthenticatedPerfilRouteImport } from './routes/_authenticated/perfil'
 import { Route as AuthenticatedOverlayIndexRouteImport } from './routes/_authenticated/overlay.index'
 import { Route as AuthenticatedOverlayIdRouteImport } from './routes/_authenticated/overlay.$id'
 import { Route as AuthenticatedProjetosIndexRouteImport } from './routes/_authenticated/projetos.index'
@@ -98,9 +100,19 @@ const AuthenticatedFilaRoute = AuthenticatedFilaRouteImport.update({
   path: '/fila',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLogsRoute = AuthenticatedLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedNovoRoute = AuthenticatedNovoRouteImport.update({
   id: '/novo',
   path: '/novo',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPerfilRoute = AuthenticatedPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedOverlayIndexRoute =
@@ -177,7 +189,9 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/fila': typeof AuthenticatedFilaRoute
+  '/logs': typeof AuthenticatedLogsRoute
   '/novo': typeof AuthenticatedNovoRoute
+  '/perfil': typeof AuthenticatedPerfilRoute
   '/overlay/$id': typeof AuthenticatedOverlayIdRoute
   '/projetos/$id': typeof AuthenticatedProjetosIdRoute
   '/api/public/desktop': typeof ApiPublicDesktopRoute
@@ -202,7 +216,9 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/fila': typeof AuthenticatedFilaRoute
+  '/logs': typeof AuthenticatedLogsRoute
   '/novo': typeof AuthenticatedNovoRoute
+  '/perfil': typeof AuthenticatedPerfilRoute
   '/overlay/$id': typeof AuthenticatedOverlayIdRoute
   '/projetos/$id': typeof AuthenticatedProjetosIdRoute
   '/api/public/desktop': typeof ApiPublicDesktopRoute
@@ -230,7 +246,9 @@ export interface FileRoutesById {
   '/_authenticated/_admin': typeof AuthenticatedAdminRouteRouteWithChildren
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/fila': typeof AuthenticatedFilaRoute
+  '/_authenticated/logs': typeof AuthenticatedLogsRoute
   '/_authenticated/novo': typeof AuthenticatedNovoRoute
+  '/_authenticated/perfil': typeof AuthenticatedPerfilRoute
   '/_authenticated/overlay/$id': typeof AuthenticatedOverlayIdRoute
   '/_authenticated/projetos/$id': typeof AuthenticatedProjetosIdRoute
   '/api/public/desktop': typeof ApiPublicDesktopRoute
@@ -257,7 +275,9 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/dashboard'
     | '/fila'
+    | '/logs'
     | '/novo'
+    | '/perfil'
     | '/overlay/$id'
     | '/projetos/$id'
     | '/api/public/desktop'
@@ -282,7 +302,9 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/dashboard'
     | '/fila'
+    | '/logs'
     | '/novo'
+    | '/perfil'
     | '/overlay/$id'
     | '/projetos/$id'
     | '/api/public/desktop'
@@ -309,7 +331,9 @@ export interface FileRouteTypes {
     | '/_authenticated/_admin'
     | '/_authenticated/dashboard'
     | '/_authenticated/fila'
+    | '/_authenticated/logs'
     | '/_authenticated/novo'
+    | '/_authenticated/perfil'
     | '/_authenticated/overlay/$id'
     | '/_authenticated/projetos/$id'
     | '/api/public/desktop'
@@ -433,11 +457,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFilaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/logs': {
+      id: '/_authenticated/logs'
+      path: '/logs'
+      fullPath: '/logs'
+      preLoaderRoute: typeof AuthenticatedLogsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/novo': {
       id: '/_authenticated/novo'
       path: '/novo'
       fullPath: '/novo'
       preLoaderRoute: typeof AuthenticatedNovoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/perfil': {
+      id: '/_authenticated/perfil'
+      path: '/perfil'
+      fullPath: '/perfil'
+      preLoaderRoute: typeof AuthenticatedPerfilRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/overlay/': {
@@ -540,7 +578,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRouteRoute: typeof AuthenticatedAdminRouteRouteWithChildren
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedFilaRoute: typeof AuthenticatedFilaRoute
+  AuthenticatedLogsRoute: typeof AuthenticatedLogsRoute
   AuthenticatedNovoRoute: typeof AuthenticatedNovoRoute
+  AuthenticatedPerfilRoute: typeof AuthenticatedPerfilRoute
   AuthenticatedOverlayIdRoute: typeof AuthenticatedOverlayIdRoute
   AuthenticatedProjetosIdRoute: typeof AuthenticatedProjetosIdRoute
   AuthenticatedOverlayIndexRoute: typeof AuthenticatedOverlayIndexRoute
@@ -552,7 +592,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRouteRoute: AuthenticatedAdminRouteRouteWithChildren,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedFilaRoute: AuthenticatedFilaRoute,
+  AuthenticatedLogsRoute: AuthenticatedLogsRoute,
   AuthenticatedNovoRoute: AuthenticatedNovoRoute,
+  AuthenticatedPerfilRoute: AuthenticatedPerfilRoute,
   AuthenticatedOverlayIdRoute: AuthenticatedOverlayIdRoute,
   AuthenticatedProjetosIdRoute: AuthenticatedProjetosIdRoute,
   AuthenticatedOverlayIndexRoute: AuthenticatedOverlayIndexRoute,

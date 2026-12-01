@@ -29,7 +29,8 @@ async function licensed(token: string) {
   const scoped=createClient<Database>(process.env['SUPABASE_URL'] || "", process.env['SUPABASE_PUBLISHABLE_KEY'] || "", {auth:{persistSession:false}, global:{headers:{Authorization:`Bearer ${token}`}}});
   const [account,license,role]=await Promise.all([scoped.from("saas_accounts").select("plan").eq("user_id",userId).single(),scoped.from("desktop_licenses").select("enabled,plan_type,expires_at").eq("user_id",userId).maybeSingle(),scoped.rpc("has_role",{_user_id:userId,_role:"admin"})]);
   if(account.error||license.error||role.error||!desktopAllowed(license.data?.plan_type,license.data?.expires_at,license.data?.enabled!==false,role.data===true))throw new Error("Seu acesso ao MotionMRO local exige plano mensal, anual ou vitalício ativo. Fale com a administração.");
-  return {userId,plan:license.data?.plan_type||account.data?.plan||"none",client};
+  const {data:profile}=await scoped.from("profiles").select("name").eq("id",userId).single();
+  return {userId,plan:license.data?.plan_type||account.data?.plan||"none",licenseExpiresAt:license.data?.expires_at||null,name:profile?.name||data.user.email?.split("@")[0]||"",client};
 }
 async function installation(id:string,userId:string) {
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
@@ -55,7 +56,7 @@ export async function desktopApi(request:Request) {
       if(error||!data.session)throw new Error("E-mail ou senha inválidos.");
       token=data.session.access_token;session={accessToken:token,refreshToken:data.session.refresh_token,...(data.session.expires_at?{expiresAt:data.session.expires_at}:{})};
     }
-    const {userId,plan}=await licensed(token);
+    const {userId,plan,licenseExpiresAt,name}=await licensed(token);
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     if(d.action==="login") {
       const old=await supabaseAdmin.from("desktop_installations").select("user_id").eq("id",d.installationId).maybeSingle();
@@ -67,13 +68,13 @@ export async function desktopApi(request:Request) {
       await installation(d.installationId,userId);
       const seen=await supabaseAdmin.from("desktop_installations").update({version:d.version,last_seen:new Date().toISOString()}).eq("id",d.installationId).eq("user_id",userId);
       if(seen.error)throw new Error("Não foi possível atualizar a instalação.");
-      return Response.json({...session,userId,plan},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({...session,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
     }
     await installation(d.installationId,userId);
     if(d.action==="check") {
       const {error}=await supabaseAdmin.from("desktop_installations").update({last_seen:new Date().toISOString(),version:d.version}).eq("id",d.installationId).eq("user_id",userId);
       if(error)throw new Error("Não foi possível confirmar a instalação.");
-      return Response.json({allowed:true,userId,plan},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({allowed:true,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
     }
     if(d.action==="consent"){
       const {error}=await supabaseAdmin.from("desktop_generations").update({allow_public:d.enabled,...(!d.enabled?{published:false}:{})}).eq("installation_id",d.installationId).eq("user_id",userId);

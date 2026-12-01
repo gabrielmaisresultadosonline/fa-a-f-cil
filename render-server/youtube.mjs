@@ -1,3 +1,14 @@
+import { win32 } from 'node:path';
+export function nativeYoutubeCommand(systemRoot = process.env.SystemRoot || 'C:\\Windows') {
+  return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+export function youtubeFailureKind(error) {
+  const m=String(error?.message||error);
+  if(/decrypt|DPAPI|cookie database|could not copy|browser|sessão local|firefox|chrome|edge/i.test(m))return 'browser';
+  if(/javascript runtime|js runtimes|challenge solving|ejs|ENOENT|não está instalado/i.test(m))return 'runtime';
+  if(/confirm you.?re not a bot|sign in|cookies.*(expired|invalid)|login required|private video|unavailable/i.test(m))return 'restricao';
+  return 'download';
+}
 /** Shared options: download and metadata must use the same runtime and session. */
 export function youtubeArguments(output, url, cookieFile) {
   const args = ["--ignore-config", "--no-playlist", "--js-runtimes", `node:${process.execPath}`,
@@ -10,8 +21,14 @@ export function youtubeArguments(output, url, cookieFile) {
 }
 
 /** Never send extractor diagnostics (which can include session data) to customers. */
-export function youtubeError(error) {
+export function youtubeError(error, local = false) {
   const message = String(error?.message || error);
+  if(local){
+    const kind=youtubeFailureKind(error);
+    if(kind==='browser')return new Error('Não foi possível ler a sessão deste navegador no Windows. Feche-o e tente com Firefox instalado e conectado ao YouTube; Chrome e Edge podem bloquear a leitura. Você também pode enviar um arquivo de áudio autorizado.');
+    if(kind==='runtime')return new Error('A ferramenta do YouTube não iniciou corretamente neste PC. Execute ATUALIZAR e consulte Logs para verificar o download.');
+    if(kind==='restricao')return new Error('O YouTube recusou este link ou exigiu confirmação de acesso. Confira o vídeo no navegador escolhido; se persistir, use outro link autorizado ou envie o áudio por arquivo.');
+  }
   if (/cookies are no longer valid|rotated in the browser/i.test(message)) {
     return new Error("Os cookies do YouTube configurados no servidor expiraram. O administrador precisa exportar um cookies.txt novo (em janela anônima, fechando-a logo depois) e importar novamente.");
   }

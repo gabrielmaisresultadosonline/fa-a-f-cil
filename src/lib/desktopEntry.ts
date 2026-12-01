@@ -4,5 +4,5 @@ export function isDesktopInstallation(mode = import.meta.env['VITE_MRO_DEPLOYMEN
 }
 
 export function desktopEntryRedirect(path: string, desktop: boolean) {
-  return desktop && ["/", "/cadastro"].includes(path) ? "/dashboard" : null;
+  return desktop && ["/", "/cadastro", "/planos"].includes(path) ? "/dashboard" : null;
 }

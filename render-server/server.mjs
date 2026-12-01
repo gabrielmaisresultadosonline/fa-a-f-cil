@@ -16,6 +16,7 @@ import { YoutubeSettings, secureCookieUpload } from './youtube-settings.mjs';
 import { Showcase } from './showcase.mjs';
 import { streamDesktopInstaller } from './desktop-installer.mjs';
 import { fitNarration } from './narration.mjs';
+import { youtubeFailureKind } from './youtube.mjs';
 const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 
 const PORT = Number(process.env.PORT || 4400);
@@ -295,9 +296,11 @@ const server = http.createServer(async (req, res) => {
       // Downloads run in the background so the editor can poll and show progress.
       const taskId = randomUUID(); const task = { user: user.id, progresso: 0, fase: "iniciando" };
       tasks.set(taskId, task);
-      downloadYoutube(MEDIA_DIR, String(body.url || ""), options, (p, fase) => { task.progresso = Math.round(p); task.fase = fase; })
-        .then(async (media) => { await writeFile(join(MEDIA_DIR, media.id, "owner.json"), JSON.stringify({ user_id: user.id })); task.resultado = media; task.progresso = 100; })
-        .catch((e) => { task.erro = String(e?.message || e); })
+      const log = stage => console.log(`MRO_YOUTUBE ${user.id} ${new Date().toISOString()} ${stage}`);
+      log('iniciando');let lastProgress=-1;
+      downloadYoutube(MEDIA_DIR, String(body.url || ""), options, (p, fase) => { task.progresso = Math.round(p); task.fase = fase;const n=Math.floor(p/10)*10;if(n!==lastProgress){lastProgress=n;log(fase==='convertendo'?'convertendo':`baixando ${n}%`);} })
+        .then(async (media) => { await writeFile(join(MEDIA_DIR, media.id, "owner.json"), JSON.stringify({ user_id: user.id })); task.resultado = media; task.progresso = 100; log('concluido'); })
+        .catch((e) => { task.erro = String(e?.message || e); log('falha '+youtubeFailureKind(e)); })
         .finally(() => setTimeout(() => tasks.delete(taskId), 600000).unref());
       return json(res, 202, { tarefa: taskId, progresso: 0, fase: "iniciando" });
     }

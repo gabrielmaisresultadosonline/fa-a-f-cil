@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { youtubeArguments, youtubeError } from "./youtube.mjs";
+import { youtubeArguments, youtubeError, nativeYoutubeCommand } from "./youtube.mjs";
 
 export const validMediaId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
@@ -82,14 +82,14 @@ export async function downloadYoutube(root, value, options = {}, onProgress = ()
     const localBrowser = process.env.MRO_DEPLOYMENT_MODE === "desktop" && ["firefox", "chrome", "edge"].includes(options.browser);
     // Native Windows: the opt-in local-browser download runs through deploy/windows/youtube.ps1.
     const nativeScript = fileURLToPath(new URL("../deploy/windows/youtube.ps1", import.meta.url));
-    const localCommand = process.platform === "win32" ? "powershell.exe" : "mro-ytdlp";
+    const localCommand = process.platform === "win32" ? nativeYoutubeCommand() : "mro-ytdlp";
     const localArgs = (process.platform === "win32" ? ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", nativeScript, "-Output"] : []).concat(process.platform === "win32" ? [join(dir, "download.%(ext)s"), "-Url", value, "-Browser", options.browser] : [join(dir, "download.%(ext)s"), value, options.browser]);
     const output = await run(localBrowser ? localCommand : "yt-dlp", localBrowser ? localArgs : youtubeArguments(join(dir, "download.%(ext)s"), value, cookieFile), dir, (chunk) => {
       buffered += chunk; const lines = buffered.split(/\r?\n/); buffered = lines.pop() || "";
       for (const line of lines) { const m = /MROPCT\s*([\d.]+)%/.exec(line); if (m) onProgress(Math.min(90, Number(m[1]) * 0.9), "baixando"); }
     });
     title = output.split(/\r?\n/).filter((line) => !line.includes("MROPCT")).join("\n");
-  } catch (error) { throw youtubeError(error); }
+  } catch (error) { throw youtubeError(error, process.env.MRO_DEPLOYMENT_MODE === "desktop"); }
   const downloaded = (await readdir(dir)).find((name) => /^download\.(webm|m4a|mp4|mp3|ogg|opus|wav|flac|aac)$/i.test(name));
   if (!downloaded) throw new Error("O yt-dlp terminou sem gerar um arquivo de áudio");
   const original = join(dir, "original.wav");

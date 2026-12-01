@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanCompleted, productionMetrics, safeYoutubeLog } from './diagnostics.mjs';
+test('limpeza remove somente MP4 concluído do proprietário já sincronizado', async () => {
+  const state = await mkdtemp(join(tmpdir(), 'mro-diag-'));
+  try {
+    const ids = [1,2,3,4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
+    for (const [i,id] of ids.entries()) {
+      const dir = join(state,'renders',id); await mkdir(dir,{recursive:true});
+      await writeFile(join(dir,'job.json'),JSON.stringify({userId:i===1?'other':'owner',status:i===2?'renderizando':'concluido'}));
+      await writeFile(join(dir,'final.mp4'),'video');
+    }
+    assert.equal(await cleanCompleted(state,'owner',Object.fromEntries(ids.slice(0,3).map(id=>['mp4:'+id,true]))),5);
+    for(const id of ids.slice(1))assert.equal(await readFile(join(state,'renders',id,'final.mp4'),'utf8'),'video');
+    assert.ok(await readFile(join(state,'renders',ids[0],'job.json'),'utf8'));
+  } finally { await rm(state,{recursive:true,force:true}); }
+});
+test('métricas usam conclusão e intervalos registrados, sem estimativas inventadas', () => {
+  assert.deepEqual(productionMetrics([{data:{status:'pronto',log:[{t:100},{t:3100}]}},{data:{status:'erro'}}],[{job:{status:'concluido',inicio:1000,fim:6000}},{job:{status:'renderizando'}}]),{generated:1,rendered:1,generationMs:3000,renderMs:5000});
+});
+test('logs não mostram sessões nem registros de outra conta', async () => {
+  const state=await mkdtemp(join(tmpdir(),'mro-logs-'));
+  try { await mkdir(join(state,'logs'));await writeFile(join(state,'logs','render.log'),'cookie=synthetic\nMRO_YOUTUBE other 2026-11-30T21:45:00.000Z concluido\nMRO_YOUTUBE owner 2026-11-30T21:45:00.000Z falha browser\nMRO_YOUTUBE owner token=synthetic\n');assert.deepEqual(await safeYoutubeLog(state,'owner'),['2026-11-30T21:45:00.000Z falha browser']); }
+  finally {await rm(state,{recursive:true,force:true});}
+});

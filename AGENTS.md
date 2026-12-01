@@ -52,6 +52,7 @@ use the editor.
 - Browser-generated entity IDs use createId from uuid with cryptographic getRandomValues fallback, because initial HTTP/IP hosting does not expose crypto.randomUUID; security capabilities remain server-generated.
 - YouTube downloads use explicit Node/EJS, a loopback-only bgutil PO-token provider (datacenter IPs get bot checks even with cookies) and same-call title extraction; upgrade yt-dlp[default] through VPS tooling, isolate cookie jars per download and sanitize extractor failures so sessions are never exposed or concurrently rewritten.
 - Windows: see deploy/windows/AGENTS.md (native, central licensing, private sync, opt-in local YouTube).
+- Desktop profile and diagnostics use the authenticated loopback bridge and owner-scoped measurements; cleanup deletes only synchronized completed MP4s, preserving projects, credentials and running jobs.
 - Admin-supplied YouTube sessions stay AES-GCM encrypted in the render server's private state; authenticated role checks protect status/upload/toggle/delete, status never returns secrets, and new uploads require HTTPS or local transport. Disabling overrides legacy environment cookies for future downloads.
 - Overlay uploads report real byte progress and AI starts only after storage and project confirmation.
 - Persist optional Overlay observations separately from generated style and forward them to planning, animation and repair, so creative preferences survive regeneration.
