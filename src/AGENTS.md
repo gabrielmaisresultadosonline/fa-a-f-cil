@@ -9,3 +9,4 @@
 - Timeline clicks only select; moves/trims start after a 4px drag, so selecting a layer never edits it.
 - Opening a project streams its private media with real byte progress (getCloud onProgress + ProjectLoading), and editor lookup uses JSON metadata before downloading one project's media, so multi-GB videos never sit behind a silent 'Carregando…'.
 - Desktop transcription extracts audio with FFmpeg on the local render server (/media/extract-audio, streamed to disk) and browser pipeline milestones post to /media/client-log (MRO_OVERLAY/MRO_AUDIO/MRO_CUT in render.log), because multi-GB videos cannot be decoded in browser memory and silent stalls need visible logs.
+- Server OpenAI calls use src/lib/netRetry.server fetchWithRetry (backoff + clear message), because big-video runs surfaced raw "fetch failed".

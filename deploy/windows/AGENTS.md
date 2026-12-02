@@ -23,3 +23,4 @@
 - Run prepare.ps1 before install/update downloads: preserve the initiating user's SID across UAC, grant Modify only on MotionMRO folders, keep an admin-only SHA256 tool catalog, unblock only verified official files, and scope Node firewall access to loopback; machine security policies must never be disabled. Reject unsupported OS/architecture before downloads because current tooling requires Windows 10/11 x64, not a security-bypassed legacy runtime.
 
 - Uploads: raw blobs streamed to disk, 20 GB cap (gateway, bucket, renderer); phone videos exceed 1 GB and multipart buffers in memory.
+- bridge streams /render via http.request and local servers set requestTimeout=0, because Node/undici 5-minute limits broke multi-GB videos.
