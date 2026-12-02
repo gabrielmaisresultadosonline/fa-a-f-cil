@@ -60,11 +60,22 @@ function countAssets(value: Json): number {
   if (value && typeof value === "object") return typeof value['__asset'] === "string" ? 1 : Object.values(value).reduce<number>((n, v) => n + (v === undefined ? 0 : countAssets(v)), 0);
   return 0;
 }
+// Asset paths are unique per upload and never rewritten, so opening the editor after the preview reuses the downloaded video.
+const assetCache = new Map<string, Promise<Blob>>();
+const ASSET_CACHE_LIMIT = 4;
+function cachedAsset(path: string, mime: string | undefined, tracker?: Tracker): Promise<Blob> {
+  const hit = assetCache.get(path);
+  if (hit) { assetCache.delete(path); assetCache.set(path, hit); return hit.then(b => { if (tracker) { tracker.state.done++; tracker.emit(); } return b; }); }
+  const task = downloadAsset(path, mime, tracker);
+  assetCache.set(path, task); task.catch(() => assetCache.delete(path));
+  while (assetCache.size > ASSET_CACHE_LIMIT) assetCache.delete(assetCache.keys().next().value as string);
+  return task;
+}
 async function unpack(value: Json, tracker?: Tracker): Promise<unknown> {
   if (Array.isArray(value)) return Promise.all(value.map(v => unpack(v, tracker)));
   if (value && typeof value === "object") {
     if (typeof value['__asset'] === "string") {
-      const data = await downloadAsset(value['__asset'], typeof value['mime'] === 'string' ? value['mime'] : undefined, tracker);
+      const data = await cachedAsset(value['__asset'], typeof value['mime'] === 'string' ? value['mime'] : undefined, tracker);
       blobPaths.set(data,value['__asset']);
       return data;
     }

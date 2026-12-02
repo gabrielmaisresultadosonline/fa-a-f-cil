@@ -17,6 +17,7 @@ import { enfileirar } from "@/lib/queue";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { getOrCreateEditor } from '@/lib/editor';
+import { createOverlaysFromEditor } from '@/lib/createOverlaysFromEditor';
 import { useAutoContinue } from '@/hooks/use-auto-continue';
 import { activeOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
 
@@ -102,7 +103,7 @@ function OverlayEditor() {
     return () => { mounted.current=false;off?.(); };
   }, [id]);
 
-  async function start(proj: OverlayProject) { const active=await activeOverlay(proj.id); if(active?.busy)setP({...active.value}); if(running.current){toast.info('A criação já está em andamento. Os overlays aparecem aqui conforme ficam prontos.');return;} if(active?.busy){setBusy(true);toast.info('A criação deste vídeo já está em andamento (pode ter começado no editor). Acompanhe o progresso ou interrompa no editor.');return;}running.current=true;setBusy(true); proj.log.push({ t: Date.now(), msg: 'Iniciando a criação dos overlays…' }); setP({ ...proj }); try { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current){await getOrCreateEditor('overlay',proj.id,true);if(mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
+  async function start(proj: OverlayProject) { const active=await activeOverlay(proj.id); if(active?.busy)setP({...active.value}); if(running.current){toast.info('A criação já está em andamento. Os overlays aparecem aqui conforme ficam prontos.');return;} if(active?.busy){setBusy(true);toast.info('A criação deste vídeo já está em andamento (pode ter começado no editor). Acompanhe o progresso ou interrompa no editor.');return;}running.current=true;setBusy(true); proj.log.push({ t: Date.now(), msg: 'Iniciando a criação dos overlays…' }); setP({ ...proj }); try { if(proj.awaitingReview){ /* Cuts were already reviewed or are being created from here: apply the saved editor edits and generate, exactly like the editor button. */ const editor=await getOrCreateEditor('overlay',proj.id); await startOverlayProduction(proj,(input,update,signal)=>createOverlaysFromEditor(editor,input,update,signal).then(()=>{})); } else { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}}); } } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
   const retry = useAutoContinue({ id, status: p?.status, busy, awaitingReview: p?.awaitingReview, run: attempt => {
     if (!p) return;
     p.log.push({ t: Date.now(), msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
@@ -191,7 +192,7 @@ function OverlayEditor() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SfxToggle on={p.sons} onChange={async (v) => { p.sons = v; await saveOverlay(p); setP({ ...p }); }} />
-            {p.overlays.length === 0 && !busy && <Button size="sm" disabled={srv} onClick={() => void start(p)} title={p.awaitingReview ? 'Revise os cortes no editor antes de criar os overlays.' : 'Criar os overlays deste vídeo'}><Wand2 />Criar overlays</Button>}
+            {p.overlays.length === 0 && !busy && <Button size="sm" disabled={srv} onClick={() => void start(p)} title='Criar os overlays deste vídeo'><Wand2 />Criar overlays</Button>}
             <span className="ml-auto font-mono text-xs text-muted-foreground">{p.overlays.filter((x) => x.html).length}/{p.overlays.length} overlays · {p.duracao.toFixed(1)}s</span>
           </div>
           {busy && !p.cutProgress && <LiveLog log={p.log} />}
