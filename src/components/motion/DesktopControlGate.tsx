@@ -9,8 +9,8 @@ import { isDesktopInstallation } from '@/lib/desktopEntry';
 import { DESKTOP_SUPPORT_URL } from '@/lib/desktopExperience';
 type Control={allowed:boolean;reason:string;message:string;messageId:string|null;updateRequired?:boolean;installedVersion?:string;requiredVersion?:string};
 export function DesktopControlGate(){
- const [control,setControl]=useState<Control|null>(null),[dismissed,setDismissed]=useState<string|null>(()=>typeof window==='undefined'?null:localStorage.getItem('mro-dismissed-notice'));const panel=useRef<HTMLDivElement>(null);
- async function check(){const {data}=await supabase.auth.getSession();if(!data.session){setControl(null);return;}try{setControl(await desktopRequest<Control>('/desktop/control'));}catch{setControl({allowed:false,reason:'Não foi possível confirmar seu acesso. Verifique sua conexão com a internet.',message:'',messageId:null});}}
+ const [control,setControl]=useState<Control|null>(null),[dismissed,setDismissed]=useState<string|null>(()=>typeof window==='undefined'?null:localStorage.getItem('mro-dismissed-notice'));const panel=useRef<HTMLDivElement>(null);const failures=useRef(0);
+ async function check(){const {data}=await supabase.auth.getSession();if(!data.session){setControl(null);return;}try{setControl(await desktopRequest<Control>('/desktop/control'));failures.current=0;}catch{failures.current+=1;if(failures.current<3)return;setControl({allowed:false,reason:'Não foi possível confirmar seu acesso. Verifique sua conexão com a internet.',message:'',messageId:null});}}
  useEffect(()=>{if(!isDesktopInstallation())return;void check();const stopTimer=everyWhileVisible(()=>void check(),5000);const off=supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')setControl(null);});return()=>{stopTimer();off.data.subscription.unsubscribe();};},[]);
  const blocked=control?.allowed===false,show=blocked||!!(control?.message&&control.messageId!==dismissed);
  useEffect(()=>{const content=document.getElementById('studio-content');if(content)content.inert=show; if(show)panel.current?.focus();return()=>{if(content)content.inert=false;};},[show,blocked]);

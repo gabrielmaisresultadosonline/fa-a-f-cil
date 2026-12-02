@@ -33,6 +33,7 @@ async function local(path,method='GET',data){const r=await fetch(db.url+path,{me
 async function central(data,token=session.accessToken){let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});}catch(e){console.error(`[CENTRAL] ação=${data.action} causa=${failureCode(e)}`);throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo,status:r.status>=500?503:403});return j;}
 // Serialize refresh-token rotation, login and durable session updates.
 let chain=Promise.resolve();
+const CONTROL_GRACE_MS=10*60*1000;let lastControl=null;
 const events = new Map();
 const coalesceAccess = singleFlight();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
@@ -155,8 +156,11 @@ const bridgeServer=http.createServer(async(req,res)=>{
     }
     if(u.pathname==='/desktop/control'&&req.method==='GET'){
       if(!userId)throw new Error('Entre na conta.');
-      try{return json(res,200,await access(userId,{controlOnly:true,studioActive:true}));}
-      catch(e){return json(res,200,{allowed:false,reason:e.message||'Não foi possível confirmar o acesso. Verifique a internet.',message:'',messageId:null});}
+      try{const r=await access(userId,{controlOnly:true,studioActive:true});lastControl={userId,at:Date.now(),result:r};return json(res,200,r);}
+      catch(e){const transient=e.codigo==='central_unreachable'||e.status===503||e.name==='TimeoutError';
+        // Brief network drops must not flash the blocking screen; real refusals (403/allowed:false) still block at once.
+        if(transient&&lastControl?.userId===userId&&lastControl.result?.allowed!==false&&Date.now()-lastControl.at<CONTROL_GRACE_MS){console.warn(`[CONTROLE] falha temporária com o domínio (${e.message}); mantendo último acesso confirmado.`);return json(res,200,{...lastControl.result,offline:true});}
+        console.warn(`[CONTROLE] acesso não confirmado: ${e.message}`);return json(res,200,{allowed:false,reason:e.message||'Não foi possível confirmar o acesso. Verifique a internet.',message:'',messageId:null});}
     }
     if(u.pathname==='/desktop/status'){
       if(!userId)throw new Error('Entre na conta.');return json(res,200,{local:true,version,allowPublic:session.allowPublic,lastSync:session.lastSync||null,syncError:session.syncError||''});
