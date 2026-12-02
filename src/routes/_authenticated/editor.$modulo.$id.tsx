@@ -1,7 +1,7 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, ChevronDown, Film, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube, Wand2, Combine } from "lucide-react";
+import { ArrowLeft, AudioLines, Film, Layers3, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, SunMedium, Trash2, Upload, Volume2, Youtube, Wand2, Combine } from "lucide-react";
 import { toast } from "sonner";
 import { ProjectLoading } from "@/components/motion/ProjectLoading";
 import type { LoadProgress } from "@/lib/cloudRepository";
@@ -26,6 +26,7 @@ import { compactVideo, deleteVideo, speedVideo, splitVideo, videoClips, videoPar
 import { finalizeVideo } from '@/lib/finalizeVideo';
 import { pipelineLog } from '@/lib/pipelineLog';
 import { VideoEffectsPanel } from '@/components/editor/VideoEffectsPanel';
+import { EditorToolPanel } from '@/components/editor/EditorToolPanel';
 import { sameEffects } from '@/lib/videoEffects';
 import { enfileirar } from "@/lib/queue";
 import { servidorUrl } from "@/lib/serverRender";
@@ -55,7 +56,7 @@ function AudioControls({ volume, grave, agudo, onChange }: { volume: number; gra
 
 function VideoEditor() {
   const {info}=useAccount();
-  const [youtubeOpen,setYoutubeOpen]=useState(false),[youtubeLink,setYoutubeLink]=useState(""),[youtubeConsent,setYoutubeConsent]=useState(false);
+  const [openTool,setOpenTool]=useState("camadas"),[youtubeLink,setYoutubeLink]=useState(""),[youtubeConsent,setYoutubeConsent]=useState(false);
   const { modulo: rawModule, id } = Route.useParams();
   const modulo = (rawModule === "overlay" ? "overlay" : "motion") as EditorModule;
   const [editor, setEditor] = useState<EditorProject | null>(null);
@@ -209,7 +210,7 @@ function VideoEditor() {
     try{
       const media=await downloadYoutubeAudio(youtubeLink,setProgress);
       const next=addClip(editorRef.current||editor,{nome:media.nome,sourceDuration:media.duracao,inicio:timeRef.current,mediaId:media.id,tipo:"audio",novaFaixa:true});
-      setEditor(next);setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);setYoutubeOpen(false);setYoutubeLink("");setYoutubeConsent(false);toast.success("Áudio adicionado.");
+      setEditor(next);setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);setOpenTool("camadas");setYoutubeLink("");setYoutubeConsent(false);toast.success("Áudio adicionado.");
     }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível baixar.");}finally{setBusy("");}
   }
 
@@ -407,50 +408,19 @@ function VideoEditor() {
   return (
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
-      {modulo==='overlay'&&<Button onClick={()=>void createOverlays()} disabled={!!busy||recording||sending||originalActive}><Wand2/>{busy==='overlays'?'Criando…':'Criar overlays'}</Button>}
+      {modulo==='overlay'&&overlay?.status!=='pronto'&&<Button onClick={()=>void createOverlays()} disabled={!!busy||recording||sending||originalActive}><Wand2/>{busy==='overlays'?'Criando…':'Criar overlays'}</Button>}
       <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !sameEffects(editor.efeitosVideo, editor.efeitosAplicados) || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
-      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
-            <div className="min-w-0 space-y-2">
-              <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
-              <section aria-label="Adicionar áudio à prévia" className="rounded-lg border border-border bg-card p-1.5">
-                <div className={`grid gap-1.5 ${info?.localInstallation ? "grid-cols-3" : "grid-cols-2"}`}>
-                  <label className="flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-1.5 py-1.5 text-center text-xs leading-tight hover:border-primary">
-                    {busy === "files" ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <AudioLines className="h-3.5 w-3.5 shrink-0 text-primary" />}<span>Adicionar áudio</span>
-                    <input type="file" accept="audio/*" multiple className="hidden" disabled={busy === "files"} onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
-                  </label>
-                  <button type="button" onClick={toggleRecording} title="Gravar áudio agora" className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-1.5 py-1.5 text-center text-xs leading-tight ${recording ? "border-destructive text-destructive" : "border-border hover:border-primary"}`}>
-                    {recording ? <Square className="h-3.5 w-3.5 shrink-0 fill-current" /> : <Mic2 className="h-3.5 w-3.5 shrink-0 text-primary" />}<span>{recording ? `Parar · ${recordSeconds.toFixed(1)}s` : "Gravar áudio"}</span>
-                  </button>
-                  {info?.localInstallation && <button type="button" aria-expanded={youtubeOpen} onClick={() => setYoutubeOpen(!youtubeOpen)} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md border border-border px-1.5 py-1.5 text-center text-xs leading-tight hover:border-primary"><Youtube className="h-3.5 w-3.5 shrink-0 text-primary" /><span>YouTube local</span></button>}
-                </div>
-                {info?.localInstallation && youtubeOpen && <div className="mt-2 space-y-2 border-t border-border pt-2">
-                  <input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e => setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={`${field} py-1.5 text-xs`} />
-                  <label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e => setYoutubeConsent(e.target.checked)} />Confirmo que posso utilizar este conteúdo.</label>
-                  <div className="flex flex-wrap items-center gap-2"><Button size="sm" disabled={!youtubeLink || !youtubeConsent || busy === "youtube"} onClick={() => void addYoutube()}>{busy === "youtube" ? <Loader2 className="animate-spin" /> : <DownloadYoutubeIcon />}{busy === "youtube" ? `Baixando ${progress || 0}%` : "Baixar e adicionar"}</Button><span className="text-[11px] text-muted-foreground">Usa a internet deste computador.</span></div>
-                </div>}
-              </section>
-            </div>
-            {modulo === 'overlay' && info?.localInstallation && <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} onApply={() => void applyLook()} />}
-          </div>
-          {modulo === 'overlay' && info?.localInstallation && <details className="group border-y border-border py-3">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium"><span className="flex items-center gap-2">{busy === 'cortes' ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Scissors className="h-4 w-4 text-primary" />}Cortes inteligentes{busy === 'cortes' && overlay?.cutProgress ? ` · ${overlay.cutProgress.progresso}%` : ''}</span><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" /></summary>
-            <div className="mt-3 space-y-3">
-              <Button variant="outline" size="sm" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Iniciar cortes inteligentes</Button>
-              {overlay?.cutProgress && <AutoCutStatus embedded progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}
-            </div>
-          </details>}
+          <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
           {busy==='overlays'&&<div role="status" className="space-y-2"><p className="text-sm">{editor.videoDirty?`Aplicando edição local · ${progress??0}%`:'Criando overlays…'}</p>{editor.videoDirty&&<progress aria-label="Montagem do vídeo" max={100} value={progress??0} className="w-full"/>}<Button variant="outline" onClick={()=>cutController.current?.abort()}>Interromper</Button></div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
             <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {playbackDuration.toFixed(2)}s</span>
             <span className="ml-auto text-xs text-muted-foreground">As alterações são salvas automaticamente</span>
           </div>
-
-
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-md border border-border bg-card p-1">
               <button aria-label="Cursor de seleção" title="Selecionar e mover" onClick={() => setTool("select")} data-on={tool === "select"} className="flex items-center gap-2 rounded px-3 py-1.5 text-xs data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"><MousePointer2 className="h-4 w-4" />Seleção</button>
@@ -466,30 +436,75 @@ function VideoEditor() {
           <p className="text-xs text-muted-foreground">Com Seleção, arraste o clipe para mover e suas bordas para aparar. Com Corte, clique no ponto desejado para dividir. Para excluir, selecione e clique em Remover ou pressione Delete/Backspace. Espaço reproduz e pausa.</p>
         </div>
 
-        <aside className="min-w-0 space-y-4 xl:sticky xl:top-24 xl:self-start">
-          <details className="group rounded-lg border border-border bg-card p-4">
-            <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Camadas do vídeo ({editor.tracks.length})<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></summary>
-            <div className="mt-3 space-y-1">{editor.tracks.map((item) => <button key={item.id} data-on={track?.id === item.id} onClick={() => { setSelectedTrack(item.id); setSelectedClip(undefined); }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-secondary data-[on=true]:bg-primary/10 data-[on=true]:text-primary"><AudioLines className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.nome}</span><span className="font-mono text-[10px] text-muted-foreground">{item.tipo === "video" ? "vídeo" : item.clips.length}</span></button>)}</div>
-          </details>
-          {track && <section className="rounded-lg border border-border bg-card p-4">
-            <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Camada selecionada</p>
-            <h2 className="mt-1 break-words font-semibold text-primary">{selected?.clip.nome ?? track.nome}</h2>
-            {selected?.track.tipo==='video'&&!originalActive&&<label className="mt-4 block text-xs">Velocidade<select aria-label="Velocidade da camada" className={`${field} mt-2`} disabled={!!busy} value={videoParts(selected.clip)[0]?.speed??1} onChange={e=>changeFromTimeline(speedVideo(editor,selectedClips.length?selectedClips:[selected.clip.id],Number(e.target.value)))}>{[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.5,3,4].map(s=><option key={s} value={s}>{s.toLocaleString('pt-BR')}×</option>)}</select></label>}
-            {selected?.clip.mediaId || selected?.clip.blob ? <div className="mt-4 border-t border-border pt-4"><p className="mb-2 text-xs font-medium">Recortar música</p><MusicTrimmer clip={selected.clip} peaks={peaks[`${selected.clip.assetId}:${selected.clip.stem ?? "original"}`]} maxLength={editor.duracao - selected.clip.inicio} engine={audioEngine} onBeforePlay={pause} onWindow={changeWindow} /></div> : null}
-            <details className="group mt-4 border-t border-border pt-4"><summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium">Volume, graves e agudos<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></summary><div className="mt-4"><AudioControls volume={selected?.clip.volume ?? track.volume} grave={selected?.clip.grave ?? track.grave} agudo={selected?.clip.agudo ?? track.agudo} onChange={(patch) => setEditor(selected ? updateClip(editor, selected.clip.id, patch) : updateTrack(editor, track.id, patch))} /></div>
-            {selected && <div className="mt-4 border-t border-border pt-4"><p className="mb-3 text-xs text-muted-foreground">Ajustes da camada inteira: {track.nome}</p><AudioControls volume={track.volume} grave={track.grave} agudo={track.agudo} onChange={(patch) => setEditor(updateTrack(editor, track.id, patch))} /></div>}</details>
-            {selected && <Button variant="outline" className="mt-5 w-full text-destructive" onClick={removeSelected}><Trash2 />Remover este clipe</Button>}
-          </section>}
-          <section className="space-y-4 rounded-lg border border-primary/40 bg-card p-4">
-            <div><p className="font-mono text-[10px] uppercase tracking-widest text-primary">Ferramentas de áudio</p><p className="mt-1 text-xs text-muted-foreground">{audioClip ? <>Aplicando em: <b className="text-foreground">{audioClip.nome}</b></> : "Clique em um áudio na linha do tempo para usar as ferramentas."}</p></div>
-            {modulo === "overlay" && <div className="space-y-2"><Button variant="outline" size="sm" className="w-full" disabled={!!busy || videoSplit} onClick={() => void splitVideoAudio()}>{busy === "separar" ? <Loader2 className="animate-spin" /> : <Unlink />}{videoSplit ? "Áudio do vídeo já separado" : busy === "separar" ? "Separando…" : "Separar áudio do vídeo"}</Button><p className="text-xs text-muted-foreground">Coloca o som do vídeo numa camada própria e silencia o original.</p></div>}
-            <AudioStudioPanel key={audioClip?.id ?? "none"} clip={audioClip} busy={busy === "ruido"} loadBlob={loadClipBlob} onBeforePlay={pause} onProcess={removeNoise}
-              onRestore={() => { if (audioClip) { audioRef.current?.reset(); setEditor(restoreClipOriginal(editorRef.current ?? editor, audioClip.id)); } }}
-              onReapply={() => { if (audioClip) { audioRef.current?.reset(); setEditor(reapplyTreatment(editorRef.current ?? editor, audioClip.id)); } }} />
-            <div className="space-y-2"><div className="grid grid-cols-2 gap-2"><Button variant={audioClip?.stem !== "instrumental" ? "secondary" : "outline"} size="sm" disabled={!audioClip?.mediaId || !!busy} onClick={() => void changeStem("original")}>Original</Button><Button variant={audioClip?.stem === "instrumental" ? "default" : "outline"} size="sm" disabled={!audioClip || !!busy} onClick={() => void changeStem("instrumental")}>{busy === "uvr" ? <Loader2 className="animate-spin" /> : <Scissors />}{busy === "uvr" ? `Removendo ${progress ?? 0}%` : "Remover voz"}</Button></div>
-              {busy === "uvr" ? <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">Removendo a voz: {progress ?? 0}%. A primeira vez pode levar alguns minutos para começar.</p></div> : <p className="text-xs text-muted-foreground">Remover voz deixa só o instrumental.</p>}</div>
-          </section>
-          <section className="rounded-lg border border-border bg-card p-4 text-xs text-muted-foreground">
+        <aside aria-label="Ferramentas do editor" className="min-w-0 space-y-2 lg:sticky lg:top-24 lg:self-start">
+          <EditorToolPanel id="camadas" title="Camadas do vídeo" icon={Layers3} open={openTool==='camadas'} onOpen={setOpenTool} status={<span className="font-mono text-[10px] text-muted-foreground">{editor.tracks.length}</span>}>
+            <div className="space-y-1">{editor.tracks.map((item) => <button key={item.id} data-on={track?.id === item.id} onClick={() => { setSelectedTrack(item.id); setSelectedClip(undefined); }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-secondary data-[on=true]:bg-primary/10 data-[on=true]:text-primary"><AudioLines className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.nome}</span><span className="font-mono text-[10px] text-muted-foreground">{item.tipo === "video" ? "vídeo" : item.clips.length}</span></button>)}</div>
+            {track && <div className="mt-3 border-t border-border pt-3">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Camada selecionada</p>
+              <h3 className="mt-1 break-words font-semibold text-primary">{selected?.clip.nome ?? track.nome}</h3>
+              {selected?.track.tipo==='video'&&!originalActive&&<label className="mt-4 block text-xs">Velocidade<select aria-label="Velocidade da camada" className={`${field} mt-2`} disabled={!!busy} value={videoParts(selected.clip)[0]?.speed??1} onChange={e=>changeFromTimeline(speedVideo(editor,selectedClips.length?selectedClips:[selected.clip.id],Number(e.target.value)))}>{[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.5,3,4].map(s=><option key={s} value={s}>{s.toLocaleString('pt-BR')}×</option>)}</select></label>}
+              {(selected?.clip.mediaId || selected?.clip.blob) ? <div className="mt-4 border-t border-border pt-4"><p className="mb-2 text-xs font-medium">Recortar música</p><MusicTrimmer clip={selected.clip} peaks={peaks[`${selected.clip.assetId}:${selected.clip.stem ?? "original"}`]} maxLength={editor.duracao - selected.clip.inicio} engine={audioEngine} onBeforePlay={pause} onWindow={changeWindow} /></div> : null}
+              {selected && <Button variant="outline" size="sm" className="mt-4 w-full text-destructive" onClick={removeSelected}><Trash2 />Remover este clipe</Button>}
+            </div>}
+          </EditorToolPanel>
+
+          {modulo === 'overlay' && info?.localInstallation && <EditorToolPanel id="efeitos" title="Efeitos de vídeo" icon={SunMedium} open={openTool==='efeitos'} onOpen={setOpenTool} status={busy==='efeitos'?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
+            <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} onApply={() => void applyLook()} />
+          </EditorToolPanel>}
+
+          <EditorToolPanel id="volume" title="Volume da camada" icon={Volume2} open={openTool==='volume'} onOpen={setOpenTool}>
+            {track ? <div className="space-y-4">
+              <div><p className="mb-3 text-xs text-muted-foreground">Selecionado: <b className="text-foreground">{selected?.clip.nome ?? track.nome}</b></p><AudioControls volume={selected?.clip.volume ?? track.volume} grave={selected?.clip.grave ?? track.grave} agudo={selected?.clip.agudo ?? track.agudo} onChange={(patch) => setEditor(selected ? updateClip(editor, selected.clip.id, patch) : updateTrack(editor, track.id, patch))} /></div>
+              {selected && <div className="border-t border-border pt-4"><p className="mb-3 text-xs text-muted-foreground">Ajustes da camada inteira: {track.nome}</p><AudioControls volume={track.volume} grave={track.grave} agudo={track.agudo} onChange={(patch) => setEditor(updateTrack(editor, track.id, patch))} /></div>}
+            </div> : <p className="text-xs text-muted-foreground">Selecione uma camada na linha do tempo.</p>}
+          </EditorToolPanel>
+
+          <EditorToolPanel id="ferramentas" title="Ferramentas de áudio" icon={AudioLines} open={openTool==='ferramentas'} onOpen={setOpenTool}>
+            <div className="space-y-4">
+              <p className="text-xs text-muted-foreground">{audioClip ? <>Aplicando em: <b className="text-foreground">{audioClip.nome}</b></> : "Clique em um áudio na linha do tempo para usar as ferramentas."}</p>
+              {modulo === "overlay" && <div className="space-y-2"><Button variant="outline" size="sm" className="w-full" disabled={!!busy || videoSplit} onClick={() => void splitVideoAudio()}>{busy === "separar" ? <Loader2 className="animate-spin" /> : <Unlink />}{videoSplit ? "Áudio do vídeo já separado" : busy === "separar" ? "Separando…" : "Separar áudio do vídeo"}</Button><p className="text-xs text-muted-foreground">Coloca o som do vídeo numa camada própria e silencia o original.</p></div>}
+              <AudioStudioPanel key={audioClip?.id ?? "none"} clip={audioClip} busy={busy === "ruido"} loadBlob={loadClipBlob} onBeforePlay={pause} onProcess={removeNoise}
+                onRestore={() => { if (audioClip) { audioRef.current?.reset(); setEditor(restoreClipOriginal(editorRef.current ?? editor, audioClip.id)); } }}
+                onReapply={() => { if (audioClip) { audioRef.current?.reset(); setEditor(reapplyTreatment(editorRef.current ?? editor, audioClip.id)); } }} />
+              <div className="space-y-2"><div className="grid grid-cols-2 gap-2"><Button variant={audioClip?.stem !== "instrumental" ? "secondary" : "outline"} size="sm" disabled={!audioClip?.mediaId || !!busy} onClick={() => void changeStem("original")}>Original</Button><Button variant={audioClip?.stem === "instrumental" ? "default" : "outline"} size="sm" disabled={!audioClip || !!busy} onClick={() => void changeStem("instrumental")}>{busy === "uvr" ? <Loader2 className="animate-spin" /> : <Scissors />}{busy === "uvr" ? `Removendo ${progress ?? 0}%` : "Remover voz"}</Button></div>
+                {busy === "uvr" ? <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">Removendo a voz: {progress ?? 0}%. A primeira vez pode levar alguns minutos para começar.</p></div> : <p className="text-xs text-muted-foreground">Remover voz deixa só o instrumental.</p>}</div>
+            </div>
+          </EditorToolPanel>
+
+          <EditorToolPanel id="adicionar" title="Adicionar áudio" icon={Upload} open={openTool==='adicionar'} onOpen={setOpenTool} status={busy==='files'?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
+            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border px-3 py-4 text-center text-xs hover:border-primary">
+              {busy === "files" ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : <Upload className="h-5 w-5 text-primary" />}
+              <span>{busy === "files" ? "Adicionando…" : "Escolher um ou mais arquivos de áudio"}</span>
+              <input aria-label="Arquivos de áudio" type="file" accept="audio/*" multiple className="hidden" disabled={busy === "files"} onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            </label>
+          </EditorToolPanel>
+
+          <EditorToolPanel id="gravar" title="Gravar áudio" icon={Mic2} open={openTool==='gravar'} onOpen={setOpenTool} status={recording?<span className="font-mono text-[10px] text-destructive">{recordSeconds.toFixed(1)}s</span>:undefined}>
+            <div className="space-y-3">
+              <Button type="button" variant={recording?"destructive":"outline"} className="w-full" onClick={toggleRecording} title="Gravar áudio agora">
+                {recording ? <Square className="fill-current" /> : <Mic2 />}{recording ? `Parar gravação · ${recordSeconds.toFixed(1)}s` : "Iniciar gravação pelo microfone"}
+              </Button>
+              <p className="text-xs text-muted-foreground">A gravação entra na linha do tempo a partir do cursor.</p>
+            </div>
+          </EditorToolPanel>
+
+          {info?.localInstallation && <EditorToolPanel id="youtube" title="Música do YouTube" icon={Youtube} open={openTool==='youtube'} onOpen={setOpenTool} status={busy==='youtube'?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
+            <div className="space-y-3">
+              <input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e => setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={`${field} py-1.5 text-xs`} />
+              <label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e => setYoutubeConsent(e.target.checked)} />Confirmo que posso utilizar este conteúdo.</label>
+              <Button size="sm" className="w-full" disabled={!youtubeLink || !youtubeConsent || busy === "youtube"} onClick={() => void addYoutube()}>{busy === "youtube" ? <Loader2 className="animate-spin" /> : <DownloadYoutubeIcon />}{busy === "youtube" ? `Baixando ${progress || 0}%` : "Baixar e adicionar"}</Button>
+              <p className="text-[11px] text-muted-foreground">Usa somente a internet deste computador.</p>
+            </div>
+          </EditorToolPanel>}
+
+          {modulo === 'overlay' && info?.localInstallation && <EditorToolPanel id="cortes" title="Cortes inteligentes" icon={Scissors} open={openTool==='cortes'} onOpen={setOpenTool} status={busy==='cortes'&&overlay?.cutProgress?<span className="font-mono text-[10px] text-primary">{overlay.cutProgress.progresso}%</span>:undefined}>
+            <div className="space-y-3">
+              <Button variant="outline" size="sm" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Iniciar cortes inteligentes</Button>
+              {overlay?.cutProgress && <AutoCutStatus embedded progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}
+            </div>
+          </EditorToolPanel>}
+
+          <section className="rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
             <h3 className="font-semibold text-foreground">Renderização final</h3>
             <p className="mt-2">O MP4 inclui o vídeo, os overlays, os cortes, o som original e todas as camadas ativas. Volume, graves e agudos são aplicados no servidor.</p>
           </section>

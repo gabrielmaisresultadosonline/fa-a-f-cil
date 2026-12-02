@@ -1,4 +1,10 @@
 # Roadmap MotionMRO
+## Editor em cascata e menu compacto
+- [x] Reunir camadas, efeitos, volumes, áudio, gravação, YouTube e cortes numa única cascata à direita, com somente uma seção aberta
+- [x] Ocultar Criar overlays depois da conclusão; manter todas as funções e a responsividade
+- [x] Menu lateral em ícones, expansão temporária por oito segundos e tema acima da logo
+- [x] 12 testes passaram; navegador confirmou as oito ferramentas no modo local simulado, abertura exclusiva, menu 80/240px com recolhimento, temas e layouts 390/1280px sem erros ou rolagem lateral; nenhuma chamada de IA
+- [ ] Validar na instalação Windows real — depende de ATUALIZAR no PC
 ## Efeitos sem perder overlays
 - [x] Aplicar aparência sem alterar a revisão da linha do tempo nem reconstruir o editor; preservar overlays e camadas salvos
 - [x] Testes de efeitos, criação e fila passaram; overlays e camadas permanecem idênticos ao aplicar/remover aparência, inclusive alinhando projetos antigos, e somente cortes/velocidade geram nova revisão

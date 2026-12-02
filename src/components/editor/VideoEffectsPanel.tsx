@@ -17,8 +17,7 @@ export function VideoEffectsPanel({ value, applied, disabled, applying, progress
     </label>
   );
   return (
-    <section aria-label="Efeitos do vídeo" className="space-y-3 rounded-lg border border-border bg-card p-3">
-      <h2 className="flex items-center gap-2 text-sm font-semibold"><SunMedium className="h-4 w-4 text-primary" />Efeitos do vídeo</h2>
+    <div aria-label="Efeitos do vídeo" className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
         {slider("brilho", "Brilho", (n) => `${n > 0 ? "+" : ""}${Math.round(n * 100)}`)}
         {slider("contraste", "Contraste", (n) => `${Math.round(n * 100)}%`)}
@@ -42,6 +41,6 @@ export function VideoEffectsPanel({ value, applied, disabled, applying, progress
         <Button type="button" size="sm" variant="ghost" disabled={disabled || isNeutral(v)} onClick={() => onChange(NEUTRAL_EFFECTS)}><RotateCcw />Sem efeitos</Button>
         <span className="text-xs text-muted-foreground">{pending ? "Prévia ao vivo. Aplique para usar na renderização." : isNeutral(v) ? "Vídeo sem efeitos." : "Efeitos aplicados ao vídeo."}</span>
       </div>
-    </section>
+    </div>
   );
 }
