@@ -1,9 +1,10 @@
 # Roadmap MotionMRO
 ## Revisão dos cortes, velocidade e compactação no localhost
-- [ ] Parar após os cortes e abrir editor; criar overlays somente com confirmação
-- [ ] Cortar/aparar/remover trechos, ajustar velocidade e compactar seleção sem perder a origem
-- [ ] Aplicar montagem local completa antes dos overlays, com áudio sincronizado, progresso e original preservado
-- [ ] Testar regras, MP4 e fluxo do editor; Windows real depende de ATUALIZAR no PC
+- [x] Parar após os cortes e abrir editor; criar overlays somente com confirmação
+- [x] Cortar/aparar/remover trechos, ajustar velocidade de 0,25× a 4× e compactar seleção consecutiva sem perder a origem
+- [x] Aplicar montagem local completa antes dos overlays, com áudio sincronizado, progresso, revisão de versão salva e original preservado
+- [x] 63 testes do app e 4 testes de MP4 passaram; conta conectada reproduziu 2×, compactou, dividiu, removeu, salvou 1,5× e leu a montagem FFmpeg real (1,35s), transcrição retimada e original; 390/1280px sem erros ou rolagem lateral. Transporte local foi controlado no teste; não havia token OpenAI para gerar overlays reais
+- [ ] Validar geração completa e aplicação no Windows — depende de ATUALIZAR no PC e token OpenAI do cliente
 ## Revisão profissional dos cortes de fala
 - [x] Análise por tamanho real da transcrição e conferência global obrigatória antes de cortar; comparar tomadas, corrigir seleção e restaurar informação útil, usando transcrição completa ou mapas de todas as partes
 - [x] Preservar frases completas e margem inicial de 3 ms; impedir união através de falas descartadas e reinserção na transcrição retimada; guarda conservadora para retomadas idênticas e falsas partidas próximas
