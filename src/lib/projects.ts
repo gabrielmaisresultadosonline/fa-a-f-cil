@@ -1,4 +1,4 @@
-import { saveCloud, getCloud, deleteCloud, listCloudMetadata } from "./cloudRepository";
+import { saveCloud, getCloud, deleteCloud, listCloudMetadata, type LoadProgress } from "./cloudRepository";
 import type { Som } from "./sfx";
 import { prepareSceneHtml } from "./sceneLayout";
 import { activeMotion } from './motionProduction';
@@ -66,9 +66,9 @@ export async function saveProject(p: Project) {
   p.atualizadoEm = Date.now();
   await saveCloud("motion",p.id,p.config.nome,p);
 }
-export async function getProject(id: string) {
+export async function getProject(id: string, onProgress?: (p: LoadProgress) => void) {
   const active=await activeMotion(id);if(active)return {...active.value};
-  return getCloud<Project>("motion",id);
+  return getCloud<Project>("motion",id,onProgress);
 }
 export async function deleteProject(id: string) {
   await deleteCloud("motion",id);

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Pause, Film, ListPlus, RefreshCw, Loader2, Check, X, Circle, Wand2, SlidersHorizontal, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ProjectLoading } from "@/components/motion/ProjectLoading";
+import type { LoadProgress } from "@/lib/cloudRepository";
 import { AppShell } from "@/components/motion/AppShell";
 import { RenderStatus } from "@/components/motion/RenderStatus";
 import { ProjectRequest } from "@/components/motion/ProjectRequest";
@@ -42,6 +44,8 @@ function Editor() {
   const { id } = Route.useParams();
   const { iniciar } = Route.useSearch();
   const [p, setP] = useState<Project | null | undefined>(undefined);
+  const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null);
+  const [loadStart, setLoadStart] = useState(() => Date.now());
   const [sel, setSel] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [single, setSingle] = useState(false);
@@ -77,14 +81,15 @@ function Editor() {
   } });
 
   useEffect(() => {
-    getProject(id).then((proj) => {
+    setLoadStart(Date.now()); setLoadProgress(null);
+    getProject(id, setLoadProgress).then((proj) => {
       setP(proj);
       void activeMotion(id).then(entry=>setBusy(entry?.busy??false));
       if (proj && iniciar && !started.current && proj.status === "rascunho") { started.current = true; start(proj); }
     });
   }, [id, iniciar, start]);
 
-  if (p === undefined) return <AppShell title="Carregando…"><div /></AppShell>;
+  if (p === undefined) return <AppShell title="Carregando…"><ProjectLoading progress={loadProgress} startedAt={loadStart} /></AppShell>;
   if (p === null) return <AppShell title="Projeto não encontrado"><Link to="/projetos" className="text-primary">Voltar</Link></AppShell>;
 
   const ready = p.cenas.filter((c) => c.html);

@@ -7,3 +7,4 @@
 - Background polling uses everyWhileVisible so a hidden or minimized localhost costs no CPU; Windows services run with capped Node heaps and a small PostgreSQL footprint.
 - Theme: dark is default; html.light overrides tokens in styles.css and a pre-paint script in __root applies the saved choice, so no component hard-codes colors per theme.
 - Timeline clicks only select; moves/trims start after a 4px drag, so selecting a layer never edits it.
+- Opening a project streams its private media with real byte progress (getCloud onProgress + ProjectLoading), and editor lookup uses JSON metadata before downloading one project's media, so multi-GB videos never sit behind a silent 'Carregando…'.

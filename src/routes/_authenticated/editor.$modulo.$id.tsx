@@ -3,6 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, AudioLines, ChevronDown, Film, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube, Wand2, Combine } from "lucide-react";
 import { toast } from "sonner";
+import { ProjectLoading } from "@/components/motion/ProjectLoading";
+import type { LoadProgress } from "@/lib/cloudRepository";
 import { AppShell } from "@/components/motion/AppShell";
 import { RenderStatus } from "@/components/motion/RenderStatus";
 import { Timeline } from "@/components/editor/Timeline";
@@ -87,15 +89,17 @@ function VideoEditor() {
   editorRef.current = editor; timeRef.current = time;
   const originalActive = !!editor?.tracks.some(t => t.originalVideo && !t.oculto);
   const playbackDuration = originalActive ? overlay?.originalDuration ?? editor?.duracao ?? 0 : editor?.duracao ?? 0;
+  const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null);
+  const [loadStart, setLoadStart] = useState(() => Date.now());
   const audioEngine = () => { if (!audioRef.current) audioRef.current = new EditorAudioEngine(); return audioRef.current; };
 
   useEffect(() => {
     let active = true;
     if (!["motion", "overlay"].includes(rawModule)) { setError("Tipo de projeto inválido"); return; }
-    Promise.all([
-      getOrCreateEditor(modulo, id),
-      modulo === "motion" ? getProject(id) : getOverlay(id),
-    ]).then(([project, source]) => {
+    setLoadStart(Date.now()); setLoadProgress(null);
+    const report = (prog: LoadProgress) => { if (active) setLoadProgress(prog); };
+    // Sequential so one large video is downloaded once at a time with visible progress.
+    (async () => [await getOrCreateEditor(modulo, id, false, report), modulo === "motion" ? await getProject(id, report) : await getOverlay(id, report)] as const)().then(([project, source]) => {
       if (!active) return;
       setEditor(project); setSelectedTrack(project.tracks[0]?.id);
       if (modulo === "motion") setMotion(source as Project); else setOverlay(source as OverlayProject);
@@ -377,7 +381,7 @@ function VideoEditor() {
   }
 
   if (error) return <AppShell title="Editor de vídeo"><p className="text-destructive">{error}</p><Link to={modulo === "motion" ? "/projetos" : "/overlay"} className="mt-4 inline-block text-primary">Voltar</Link></AppShell>;
-  if (!editor) return <AppShell title="Abrindo editor…"><div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="animate-spin" />Preparando vídeo e camadas de áudio…</div></AppShell>;
+  if (!editor) return <AppShell title="Abrindo editor…"><ProjectLoading progress={loadProgress} startedAt={loadStart} /></AppShell>;
   const selected = findClip(editor, selectedClip);
   const track = selected?.track ?? editor.tracks.find((t) => t.id === selectedTrack) ?? editor.tracks[0];
   const audioClip = selected && selected.track.tipo !== "video" && (selected.clip.blob || selected.clip.mediaId) ? selected.clip : undefined;

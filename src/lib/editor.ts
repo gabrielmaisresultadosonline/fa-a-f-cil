@@ -1,6 +1,6 @@
 import { createId } from "./uuid";
-import { saveCloud, listCloud } from "./cloudRepository";
-import { getOverlay } from "./overlays";
+import { saveCloud, getCloud, listCloudMetadata, type LoadProgress } from "./cloudRepository";
+import { getOverlay, type OverlayProject } from "./overlays";
 import { getProject } from "./projects";
 import { renderSfxWav } from "./sfx";
 import { getStudioSettings, resolveRenderBase } from "./settings";
@@ -102,8 +102,10 @@ export function clipUrl(clip: EditorClip) {
   return `${resolveRenderBase(getStudioSettings().servidor || clip.servidor)}/media/${clip.mediaId}/audio?stem=${clip.stem === "instrumental" ? "instrumental" : "original"}`;
 }
 
-export async function getEditor(modulo: EditorModule, alvoId: string) {
-  return (await listCloud<EditorProject>("editor")).find((p)=>p.modulo===modulo && p.alvoId===alvoId) ?? null;
+// Find the editor from JSON only, then download media for that single editor.
+export async function getEditor(modulo: EditorModule, alvoId: string, onProgress?: (p: LoadProgress) => void) {
+  const meta = (await listCloudMetadata<Pick<EditorProject,'id'|'modulo'|'alvoId'>>("editor")).find((p)=>p.modulo===modulo && p.alvoId===alvoId);
+  return meta ? getCloud<EditorProject>("editor", meta.id, onProgress) : null;
 }
 
 export async function saveEditor(project: EditorProject) {
@@ -111,10 +113,11 @@ export async function saveEditor(project: EditorProject) {
   await saveCloud("editor",project.id,project.nome,project);
 }
 
-export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, rebuild = false): Promise<EditorProject> {
-  const saved = await getEditor(modulo, alvoId);
-  const overlay=modulo==='overlay'?await getOverlay(alvoId):null;
-  if (saved && !rebuild && (modulo!=='overlay'||saved.videoRevision===overlay?.videoRevision)) return saved;
+export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, rebuild = false, onProgress?: (p: LoadProgress) => void): Promise<EditorProject> {
+  const overlayMeta=modulo==='overlay'?(await listCloudMetadata<Pick<OverlayProject,'id'|'videoRevision'>>('overlay')).find(o=>o.id===alvoId):undefined;
+  const saved = await getEditor(modulo, alvoId, onProgress);
+  if (saved && !rebuild && (modulo!=='overlay'||saved.videoRevision===overlayMeta?.videoRevision)) return saved;
+  const overlay=modulo==='overlay'?await getOverlay(alvoId,onProgress):null;
   let nome: string, largura: number, altura: number, duracao: number;
   let eventos: { t: number; tipo: string }[] = [];
   let narration: Blob | undefined;
