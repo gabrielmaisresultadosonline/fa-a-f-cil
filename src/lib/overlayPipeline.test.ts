@@ -28,6 +28,15 @@ beforeEach(() => {
 });
 
 describe("Overlay generation integration", () => {
+  it('retoma somente o overlay pendente após falha de validação sem repetir cortes ou plano', async () => {
+    const p=project();const first=p.overlays[0];if(!first)throw new Error('Overlay ausente');
+    p.overlays.push({...first,id:'pending',inicio:4,fim:6,html:''});
+    mocks.validateSceneLayout.mockResolvedValueOnce(['Nenhum conteúdo visível no quadro.']).mockResolvedValueOnce(['Nenhum conteúdo visível no quadro.']);
+    await runOverlayPipeline(p,vi.fn());expect(p.status).toBe('erro');expect(first.html).toBe('original');
+    await runOverlayPipeline(p,vi.fn());expect(p.status).toBe('pronto');expect(first.html).toBe('original');
+    expect(p.overlays[1]?.html).toBe('generated');expect(mocks.callAgent).toHaveBeenCalledTimes(3);
+    expect(mocks.autoCut).not.toHaveBeenCalled();expect(mocks.transcribe).not.toHaveBeenCalled();
+  });
   it('reports the original cut error even when saving its warning also loses the session', async () => {
     const p=project();p.cortesAutomaticos=true;const original=p.video,update=vi.fn();
     mocks.autoCut.mockRejectedValueOnce(new Error('Serviço local de sessão indisponível.'));

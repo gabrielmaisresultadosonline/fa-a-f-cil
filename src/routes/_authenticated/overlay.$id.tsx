@@ -15,6 +15,8 @@ import { enfileirar } from "@/lib/queue";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { getOrCreateEditor } from '@/lib/editor';
+import { useAutoContinue } from '@/hooks/use-auto-continue';
+import { AutoContinueControl } from '@/components/motion/AutoContinueControl';
 
 export const Route = createFileRoute("/_authenticated/overlay/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -55,6 +57,7 @@ function OverlayEditor() {
   const [srv, setSrv] = useState(false);
   const [scale, setScale] = useState(0.4);
   const started = useRef(false);
+  const running = useRef(false);
   const cutController = useRef<AbortController | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -68,7 +71,12 @@ function OverlayEditor() {
   }, [p?.video]);
   useEffect(() => () => cutController.current?.abort(), []);
 
-  async function start(proj: OverlayProject) { setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); if(proj.awaitingReview&&!controller.signal.aborted){await getOrCreateEditor('overlay',proj.id,true);await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { cutController.current = null; setBusy(false); } }
+  async function start(proj: OverlayProject) { if(running.current)return;running.current=true;setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); if(proj.awaitingReview&&!controller.signal.aborted){await getOrCreateEditor('overlay',proj.id,true);await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!controller.signal.aborted&&!proj.awaitingReview){proj.status='erro';setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;cutController.current = null; setBusy(false); } }
+  const retry = useAutoContinue({ id, status: p?.status, busy, awaitingReview: p?.awaitingReview, run: attempt => {
+    if (!p) return;
+    p.log.push({ t: Date.now(), msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
+    void start(p);
+  } });
   useEffect(() => {
     getOverlay(id).then((proj) => {
       setP(proj);
@@ -124,12 +132,13 @@ function OverlayEditor() {
   return (
     <AppShell title={p.nome} actions={<>
       {!busy && <Link to="/editor/$modulo/$id" params={{ modulo: "overlay", id: p.id }} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"><SlidersHorizontal className="h-4 w-4" />Abrir vídeo editor</Link>}
-      {!p.awaitingReview && (p.status === "erro" || (p.status === "rascunho" && !busy)) && <Button variant="outline" onClick={() => start(p)}><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar" : "Iniciar"}</Button>}
+      {!p.awaitingReview && (p.status === "erro" || (p.status === "rascunho" && !busy)) && <Button variant="outline" disabled={busy} onClick={() => start(p)}><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar" : "Iniciar"}</Button>}
       <Button onClick={renderizar} disabled={busy || srv || !p.overlays.some((x) => x.html)}>
         {srv ? <Loader2 className="animate-spin" /> : <Circle className="fill-current" />}{srv ? "Enviando…" : "Renderizar agora"}</Button>
       <Button variant="outline" disabled={busy || srv || !p.overlays.some((x) => x.html)} onClick={renderizar}>Adicionar à fila</Button>
     </>}>
       <RenderStatus alvoId={id} />
+      {retry.local && <div className="mb-4 max-w-lg"><AutoContinueControl {...retry}/></div>}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <section className="flex min-w-0 flex-col gap-3">
           {p.cutProgress && <AutoCutStatus progress={p.cutProgress} {...(busy && p.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}

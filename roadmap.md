@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Retomada automática opcional no localhost
+- [x] Opção em Perfil e nas telas Motion/Overlay; continuar etapas pendentes após erro, com espera progressiva, logs, cancelamento e bloqueio de tentativas simultâneas, sem ultrapassar revisão manual dos cortes
+- [x] 23 testes passaram; conta temporária conferiu falhas controladas, retomadas repetidas, desligamento, término e leitura do resultado salvo em Motion/Overlay; 887/390px sem erros ou rolagem lateral. Geração e modo desktop simulados, dados privados salvos/lidos realmente
+- [ ] Validar na instalação Windows real — depende de ATUALIZAR no PC e token OpenAI do cliente
 ## Revisão dos cortes, velocidade e compactação no localhost
 - [x] Parar após os cortes e abrir editor; criar overlays somente com confirmação
 - [x] Cortar/aparar/remover trechos, ajustar velocidade de 0,25× a 4× e compactar seleção consecutiva sem perder a origem

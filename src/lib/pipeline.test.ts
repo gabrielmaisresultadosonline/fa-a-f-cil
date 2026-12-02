@@ -14,6 +14,16 @@ import { generateScene, runPipeline } from "./pipeline";
 const makeProject=():Project=>({id:"motion",criadoEm:1,atualizadoEm:1,status:"produzindo",config:{nome:"Interno",ideia:"Oferta",duracao:4,largura:1080,altura:1920,estilo:"",paleta:"",publico:"",objetivo:"",idioma:"Português",velocidade:"Média",intensidade:"Alta"},agentes:{},log:[],cenas:[{id:"scene",titulo:"Oferta",duracao:4,textoPrincipal:"Oferta",descricaoVisual:"SVG",animacao:"Entrada",transicaoEntrada:"Fade",transicaoSaida:"Fade"}]});
 beforeEach(()=>{vi.clearAllMocks();mocks.callAgent.mockResolvedValue({text:"<html><body>Oferta</body></html>"});mocks.validateSceneLayout.mockResolvedValue([]);});
 describe("Validated motion generation",()=>{
+  it('retoma a cena pendente após falha sem refazer cenas aprovadas', async () => {
+    const p=makeProject();p.direcao='Pronta';
+    const first=p.cenas[0];if(!first)throw new Error('Cena ausente');first.html='aprovada';
+    p.cenas.push({...first,id:'pending',duracao:2,html:''});first.duracao=2;
+    mocks.callAgent.mockRejectedValueOnce(new Error('Conexão interrompida'));
+    await runPipeline(p,vi.fn());expect(p.status).toBe('erro');expect(first.html).toBe('aprovada');
+    await runPipeline(p,vi.fn());expect(p.status).toBe('pronto');
+    expect(first.html).toBe('aprovada');expect(p.cenas[1]?.html).toContain('Oferta');
+    expect(mocks.callAgent).toHaveBeenCalledTimes(2);
+  });
   it("registra o tempo da geração atual sem contar espera desde a criação",async()=>{
     const p=makeProject();p.direcao="Pronta";const scene=p.cenas[0];if(!scene)throw new Error("Cena ausente");scene.html="pronto";
     const clock=vi.spyOn(Date,"now").mockReturnValueOnce(1000).mockReturnValue(4000);

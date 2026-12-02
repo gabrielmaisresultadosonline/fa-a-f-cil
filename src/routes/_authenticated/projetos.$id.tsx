@@ -15,6 +15,8 @@ import { generateScene, runPipeline } from "@/lib/pipeline";
 import { enfileirar } from "@/lib/queue";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { canRegenerateScene, REGEN_BLOCKED_MESSAGE } from "@/lib/access";
+import { useAutoContinue } from '@/hooks/use-auto-continue';
+import { AutoContinueControl } from '@/components/motion/AutoContinueControl';
 
 export const Route = createFileRoute("/_authenticated/projetos/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -50,12 +52,24 @@ function Editor() {
   const podeRegenerar = canRegenerateScene(info?.account.plan) || !!info?.admin || p?.status !== "pronto";
   const started = useRef(false);
   const [enviando, setEnviando] = useState(false);
+  const running = useRef(false);
 
   const start = useCallback(async (proj: Project) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
-    await runPipeline(proj, setP);
-    setBusy(false);
+    try { await runPipeline(proj, setP); }
+    catch (error) {
+      proj.status = 'erro';
+      setP({ ...proj });
+      toast.error(error instanceof Error ? error.message : 'Não foi possível continuar.');
+    } finally { running.current = false; setBusy(false); }
   }, []);
+  const retry = useAutoContinue({ id, status: p?.status, busy, run: attempt => {
+    if (!p) return;
+    p.log.push({ t: Date.now(), agente: 'Orquestrador', msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
+    void start(p);
+  } });
 
   useEffect(() => {
     getProject(id).then((proj) => {
@@ -92,11 +106,12 @@ function Editor() {
     <AppShell title={p.config.nome} actions={<>
       <ProjectRequest project={p} />
       <Link to="/editor/$modulo/$id" params={{ modulo: "motion", id: p.id }} disabled={!ready.length} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-40"><SlidersHorizontal className="h-4 w-4" />Abrir vídeo editor</Link>
-      {(p.status === "erro" || (p.status === "rascunho" && !busy)) && <button onClick={() => start(p)} disabled={busy} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:border-primary"><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar produção" : "Iniciar produção"}</button>}
+      {(p.status === "erro" || (p.status === "rascunho" && !busy)) && <Button variant="outline" onClick={() => start(p)} disabled={busy}><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar produção" : "Iniciar produção"}</Button>}
       <Button disabled={!ready.length || busy || enviando} onClick={renderizar}>{enviando ? <Loader2 className="animate-spin" /> : <Film />}{enviando ? "Enviando…" : "Renderizar vídeo"}</Button>
       <Button variant="outline" disabled={!ready.length || busy || enviando} onClick={renderizar}><ListPlus />Adicionar à fila</Button>
     </>}>
       <RenderStatus alvoId={id} />
+      {retry.local && <div className="mb-4 max-w-lg"><AutoContinueControl {...retry}/></div>}
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_300px]">
         <aside className="min-w-0 space-y-4">
           <div className="rounded-lg border border-border bg-card p-4">
