@@ -19,7 +19,7 @@ export function VideoEffectsPanel({ value, applied, disabled, applying, progress
   return (
     <section aria-label="Efeitos do vídeo" className="space-y-3 rounded-lg border border-border bg-card p-3">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><SunMedium className="h-4 w-4 text-primary" />Efeitos do vídeo</h2>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
         {slider("brilho", "Brilho", (n) => `${n > 0 ? "+" : ""}${Math.round(n * 100)}`)}
         {slider("contraste", "Contraste", (n) => `${Math.round(n * 100)}%`)}
         {slider("saturacao", "Saturação", (n) => `${Math.round(n * 100)}%`)}
