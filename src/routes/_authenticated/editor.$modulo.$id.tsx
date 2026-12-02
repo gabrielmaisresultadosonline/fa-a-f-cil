@@ -9,6 +9,8 @@ import { Timeline } from "@/components/editor/Timeline";
 import { VideoPreview } from "@/components/editor/VideoPreview";
 import { MusicTrimmer } from "@/components/editor/MusicTrimmer";
 import { AudioStudioPanel } from "@/components/editor/AudioStudioPanel";
+import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
+import { runOverlayPipeline } from '@/lib/overlayPipeline';
 import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
 import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, restoreClipOriginal, reapplyTreatment, untreatedSource, attachClipMedia, clipUrl, type EditorClip, type EditorModule, type EditorProject } from "@/lib/editor";
@@ -73,8 +75,11 @@ function VideoEditor() {
   const recordStartedRef = useRef(0);
   const recordTimelineRef = useRef(0);
   const editorRef = useRef<EditorProject | null>(null);
+  const cutController = useRef<AbortController | null>(null);
   const timeRef = useRef(0);
   editorRef.current = editor; timeRef.current = time;
+  const originalActive = !!editor?.tracks.some(t => t.originalVideo && !t.oculto);
+  const playbackDuration = originalActive ? overlay?.originalDuration ?? editor?.duracao ?? 0 : editor?.duracao ?? 0;
   const audioEngine = () => { if (!audioRef.current) audioRef.current = new EditorAudioEngine(); return audioRef.current; };
 
   useEffect(() => {
@@ -104,16 +109,16 @@ function VideoEditor() {
     let raf = 0;
     const startedAt = performance.now(), initial = timeRef.current;
     const tick = () => {
-      const current = modulo === "overlay" ? videoRef.current?.currentTime ?? timeRef.current : Math.min(editor.duracao, initial + (performance.now() - startedAt) / 1000);
-      setTime(Math.min(editor.duracao, current));
-      if (current >= editor.duracao - 0.025) {
-        videoRef.current?.pause(); audioRef.current?.stop(); setPlaying(false); setTime(editor.duracao); return;
+      const current = modulo === "overlay" ? videoRef.current?.currentTime ?? timeRef.current : Math.min(playbackDuration, initial + (performance.now() - startedAt) / 1000);
+      setTime(Math.min(playbackDuration, current));
+      if (current >= playbackDuration - 0.025) {
+        videoRef.current?.pause(); audioRef.current?.stop(); setPlaying(false); setTime(playbackDuration); return;
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, run, editor?.id, editor?.duracao, modulo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing, run, editor?.id, playbackDuration, modulo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Waveforms: decode each audio once (shared with playback) and keep its peaks.
   useEffect(() => {
@@ -140,7 +145,7 @@ function VideoEditor() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => () => { audioRef.current?.stop(); recorderRef.current?.stream.getTracks().forEach((t) => t.stop()); }, []);
+  useEffect(() => () => { cutController.current?.abort(); audioRef.current?.stop(); recorderRef.current?.stream.getTracks().forEach((t) => t.stop()); }, []);
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => setRecordSeconds((Date.now() - recordStartedRef.current) / 1000), 250);
@@ -151,19 +156,19 @@ function VideoEditor() {
   async function togglePlay() {
     const project = editorRef.current; if (!project) return;
     if (playing) { pause(); return; }
-    const start = timeRef.current >= project.duracao ? 0 : timeRef.current;
+    const start = timeRef.current >= playbackDuration ? 0 : timeRef.current;
     try {
       if (start !== timeRef.current) { setTime(start); setRun((r) => r + 1); }
-      await audioEngine().play(project, start);
+      if (!originalActive) await audioEngine().play(project, start);
       if (modulo === "overlay" && videoRef.current) { videoRef.current.currentTime = start; await videoRef.current.play(); }
       setTime(start); setPlaying(true);
     } catch (e) { pause(); toast.error(e instanceof Error ? e.message : "Não foi possível tocar a prévia"); }
   }
   function seek(next: number) {
-    pause(); const value = Math.max(0, Math.min(editor?.duracao ?? 0, next));
+    pause(); const value = Math.max(0, Math.min(playbackDuration, next));
     setTime(value); if (videoRef.current) videoRef.current.currentTime = value; setRun((r) => r + 1);
   }
-  function changeFromTimeline(next: EditorProject) { if (playing) pause(); setEditor(next); }
+  function changeFromTimeline(next: EditorProject) { pause(); setEditor(next); }
 
   async function addFiles(files: FileList | null) {
     if (!files?.length || !editor) return;
@@ -233,13 +238,16 @@ function VideoEditor() {
         if (!mediaId && selected.clip.blob) {
           // Uploads and recordings first become a local media item so UVR can separate them.
           mediaId = (await importMedia(selected.clip.blob, selected.clip.nome)).id;
-          setEditor((cur) => cur ? attachClipMedia(cur, selected.clip.id, mediaId!) : cur);
+          const importedId = mediaId;
+          setEditor((cur) => cur ? attachClipMedia(cur, selected.clip.id, importedId) : cur);
         }
-        info = await separateVocals(mediaId!, setProgress, { inicio: selected.clip.offset, fim: selected.clip.offset + selected.clip.duracao });
+        if (!mediaId) throw new Error('Áudio não encontrado.');
+        info = await separateVocals(mediaId, setProgress, { inicio: selected.clip.offset, fim: selected.clip.offset + selected.clip.duracao });
       } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover a voz"); setBusy(""); return; }
       setBusy("");
       audioRef.current?.reset();
-      const current = attachClipMedia(editorRef.current ?? editor, selected.clip.id, mediaId!);
+      if (!mediaId) return;
+      const current = attachClipMedia(editorRef.current ?? editor, selected.clip.id, mediaId);
       setEditor(updateClip(current, selected.clip.id, { stem, ...(info.faixaSemVoz ? { faixaSemVoz: info.faixaSemVoz } : {}) }));
       return;
     }
@@ -264,7 +272,8 @@ function VideoEditor() {
       const clean = await denoiseVoice(source, motor, intensidade);
       audioRef.current?.reset();
       setEditor(replaceClipAudio(editorRef.current ?? editor, selected.clip.id, clean.blob, { motor, intensidade, modelo: clean.modelo, ganho: clean.ganho }));
-      toast.success(clean.modelo === "ffmpeg-ruido" ? "Ruído reduzido com a limpeza simples (o motor de IA não está instalado; rode o ATUALIZAR)." : "Ruído reduzido. Compare A/B e restaure o original se preferir.");
+      if (clean.modelo === 'ffmpeg-ruido') toast.warning('A IA de áudio não conseguiu iniciar; foi usada limpeza simples. Confira os registros do áudio na instalação.');
+      else toast.success(`Ruído reduzido com ${clean.modelo}. Compare A/B e restaure o original se preferir.`);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover o ruído"); }
     finally { setBusy(""); }
   }
@@ -276,13 +285,32 @@ function VideoEditor() {
     try {
       const media = await importMedia(overlay.video, `Áudio do vídeo - ${overlay.nome}`);
       let next = addClip(editorRef.current ?? editor, { nome: "Áudio do vídeo", sourceDuration: media.duracao, inicio: 0, mediaId: media.id, tipo: "audio", novaFaixa: true });
-      const videoTrack = next.tracks.find((t) => t.tipo === "video");
+      const videoTrack = next.tracks.find((t) => t.tipo === "video" && !t.originalVideo);
       if (videoTrack) next = updateTrack(next, videoTrack.id, { mudo: true });
       audioRef.current?.reset();
       setEditor(next); setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);
       toast.success("Áudio separado do vídeo. Agora você pode remover ruído ou a voz dele.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível separar o áudio do vídeo"); }
     finally { setBusy(""); }
+  }
+
+  async function intelligentCuts() {
+    if (!overlay || !editor || busy || !info?.localInstallation) return;
+    pause(); setBusy('cortes');
+    const controller = new AbortController(); cutController.current = controller;
+    try {
+      const next: OverlayProject = { ...overlay, cortesAutomaticos: true };
+      await saveEditor(editorRef.current ?? editor);
+      await runOverlayPipeline(next, setOverlay, controller.signal);
+      // Rebuild only once a complete edited video exists; interruption never applies partial cuts.
+      if (next.video !== overlay.video) {
+        const rebuilt = await getOrCreateEditor('overlay', id, true);
+        setEditor(rebuilt); setTime(0); setRun(r => r + 1); audioRef.current?.reset();
+      }
+      if (next.status === 'erro') toast.error(next.log.at(-1)?.msg ?? 'Não foi possível editar.');
+      else if (!controller.signal.aborted) toast.success('Cortes unidos e overlays criados. Original preservado.');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível editar o vídeo.'); }
+    finally { cutController.current = null; setBusy(''); }
   }
 
   async function render() {
@@ -302,9 +330,9 @@ function VideoEditor() {
   const track = selected?.track ?? editor.tracks.find((t) => t.id === selectedTrack) ?? editor.tracks[0];
   const audioClip = selected && selected.track.tipo !== "video" && (selected.clip.blob || selected.clip.mediaId) ? selected.clip : undefined;
   const videoSplit = editor.tracks.some((t) => t.clips.some((c) => c.nome === "Áudio do vídeo"));
-  const canSplit = !!selected && time > selected.clip.inicio + 0.05 && time < selected.clip.inicio + selected.clip.duracao - 0.05;
+  const canSplit = !!selected && selected.track.tipo !== 'video' && time > selected.clip.inicio + 0.05 && time < selected.clip.inicio + selected.clip.duracao - 0.05;
   const backTo = modulo === "motion" ? "/projetos/$id" : "/overlay/$id";
-  const removeSelected = () => { if (!selected) return; pause(); setEditor(deleteClip(editor, selected.clip.id)); setSelectedClip(undefined); };
+  const removeSelected = () => { if (!selected || selected.track.tipo === 'video' || busy === 'cortes') return; pause(); setEditor(deleteClip(editor, selected.clip.id)); setSelectedClip(undefined); };
   keysRef.current = { toggle: () => void togglePlay(), remove: removeSelected };
   const changeWindow = (offset: number, duracao: number) => {
     if (!selected) return;
@@ -321,15 +349,16 @@ function VideoEditor() {
   return (
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
-      <Button onClick={render} disabled={sending || recording}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
+      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
         <div className="min-w-0 space-y-4">
-          <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video")} />
+          <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
+          {modulo === 'overlay' && info?.localInstallation && <section className="space-y-3 border-y border-border py-4"><Button variant="outline" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Cortes inteligentes + overlays</Button>{overlay?.cutProgress && <AutoCutStatus progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}</section>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
-            <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {editor.duracao.toFixed(2)}s</span>
+            <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {playbackDuration.toFixed(2)}s</span>
             <span className="ml-auto text-xs text-muted-foreground">As alterações são salvas automaticamente</span>
           </div>
 

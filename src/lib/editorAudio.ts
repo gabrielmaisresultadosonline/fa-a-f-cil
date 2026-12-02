@@ -59,7 +59,7 @@ export class EditorAudioEngine {
   async play(project: EditorProject, time: number) {
     this.stop();
     const generation = this.generation;
-    const clips = project.tracks.flatMap((track) => track.mudo ? [] : track.clips
+    const clips = project.tracks.flatMap((track) => track.mudo || track.tipo === 'video' ? [] : track.clips
       .filter((clip) => clip.inicio + clip.duracao > time && clip.inicio < project.duracao)
       .map((clip) => ({ clip, track })));
     const loaded = await Promise.all(clips.map(async (x) => ({ ...x, buffer: await this.load(x.clip) })));

@@ -162,6 +162,12 @@ try {
   Invoke-InstallCommand (Join-Path $nodeDir 'npx.cmd') '--yes hyperframes@0.9.100 --help' 'HyperFrames'
   Pop-Location
 
+  # Bootstrap Python tooling independently of UVR, including upgrades with an existing separator.
+  if (-not (Test-Path (Join-Path $tools 'uv\uv.exe'))) {
+    $f = Join-Path $tools 'uv.zip'; Get-Verified 'https://github.com/astral-sh/uv/releases/download/0.8.13/uv-x86_64-pc-windows-msvc.zip' $f '60870fa18d438737088e533ed06617549e42531c522cc9a8fe4455d8e745dc29' 'uv'
+    Expand-WithProgress $f (Join-Path $tools 'uv'); Remove-Item $f -Force
+  }
+  $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
   # Optional voice removal; the studio keeps working if it is not available.
   Set-InstallStage 'Preparando remoção de voz (opcional)'
   $sep = Join-Path $tools 'audio\bin\audio-separator.exe'
@@ -192,21 +198,33 @@ try {
     try { & $df --help *> $null; $dfOk = ($LASTEXITCODE -eq 0) } catch { $dfOk = $false }
     $ErrorActionPreference = $savedPref
   }
-  if (-not $dfOk -and (Test-Path (Join-Path $tools 'uv\uv.exe'))) {
+  if (($Update -or -not $dfOk) -and (Test-Path (Join-Path $tools 'uv\uv.exe'))) {
     try {
       Write-Host 'Instalando DeepFilterNet (opcional, pode demorar)...'
       $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
       # deepfilternet 0.5.x breaks with torchaudio >= 2.1, so pin the last compatible torch pair (Python 3.11 wheels).
-      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.11 deepfilternet==0.5.6 --with torch==2.0.1 --with torchaudio==2.0.2 --with "numpy<2"' 'DeepFilterNet'
+      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.11 deepfilternet==0.5.6 --with torch==2.0.1 --with torchaudio==2.0.2 --with "numpy<2" --with "setuptools<81" --with soundfile==0.12.1' 'DeepFilterNet'
     } catch { Write-Host 'DeepFilterNet não instalado; a remoção de ruído usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
   # RNNoise model (Economy mode of MRO Audio Studio IA); FFmpeg's arnndn filter runs it on the CPU.
   Set-InstallStage 'Preparando remoção de ruído RNNoise (modo econômico)'
+  New-Item -ItemType Directory -Force -Path (Join-Path $tools 'audio\rnnoise') | Out-Null
+  Get-Verified 'https://raw.githubusercontent.com/GregorR/rnnoise-models/master/somnolent-hogwash-2018-09-01/sh.rnnn' (Join-Path $tools 'audio\rnnoise\sh.rnnn') '70bb6685eb0c2a1d18e2918dca3fbfbd39317010b1802eb1b6ea73a92f3fdec0' 'Modelo RNNoise'
+  # Verify real inference, not just --help. A successful installer must leave at least RNNoise working.
+  Push-Location (Join-Path $tools 'audio\rnnoise')
   try {
-    New-Item -ItemType Directory -Force -Path (Join-Path $tools 'audio\rnnoise') | Out-Null
-    Get-Verified 'https://raw.githubusercontent.com/GregorR/rnnoise-models/master/somnolent-hogwash-2018-09-01/sh.rnnn' (Join-Path $tools 'audio\rnnoise\sh.rnnn') '70bb6685eb0c2a1d18e2918dca3fbfbd39317010b1802eb1b6ea73a92f3fdec0' 'Modelo RNNoise'
-  } catch { Write-Host 'RNNoise não instalado; o modo econômico usará a limpeza simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
+    Invoke-InstallCommand (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe') '-y -f lavfi -i "sine=frequency=440:duration=1:sample_rate=48000" -ac 1 teste.wav' 'Áudio de teste'
+    Invoke-InstallCommand (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe') '-y -i teste.wav -af arnndn=m=sh.rnnn:mix=0.4 teste-limpo.wav' 'Verificação RNNoise'
+    if (Test-Path $df) {
+      try { Invoke-InstallCommand $df 'teste.wav -o teste-df -m DeepFilterNet3 --atten-lim 10' 'Verificação DeepFilterNet3 e download do modelo' }
+      catch { Write-Host 'DeepFilterNet3 não passou no teste de áudio. RNNoise verificado será usado; confira a etapa acima para o motivo.' -ForegroundColor Yellow }
+    }
+  } finally {
+    Remove-Item teste.wav, teste-limpo.wav -Force -ErrorAction SilentlyContinue
+    Remove-Item teste-df -Recurse -Force -ErrorAction SilentlyContinue
+    Pop-Location
+  }
 
   Set-InstallStage 'Configurando início automático no Windows'
   $node = Join-Path $tools 'node.exe'

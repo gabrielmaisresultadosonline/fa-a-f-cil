@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverlayProject } from "./overlays";
 
-const mocks = vi.hoisted(() => ({ callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn() }));
+const mocks = vi.hoisted(() => ({ callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn(), autoCut: vi.fn() }));
+vi.mock('./autoCutPipeline', () => ({ autoCutOverlay: mocks.autoCut }));
 vi.mock("./ai", () => ({ callAgent: mocks.callAgent }));
 vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay }));
 vi.mock("./images.functions", () => ({ findImages: vi.fn() }));
@@ -27,6 +28,27 @@ beforeEach(() => {
 });
 
 describe("Overlay generation integration", () => {
+  it('cuts before planning overlays and passes the edited timing to the planner', async () => {
+    const p = project(); p.cortesAutomaticos = true;
+    const original = p.video;
+    mocks.autoCut.mockImplementationOnce(async (input: OverlayProject) => {
+      input.originalVideo = input.video; input.video = new Blob(['edited']); input.duracao = 2;
+      input.transcricao = [{ inicio: 0.12, fim: 1.8, texto: 'Conclusão.' }]; input.overlays = []; input.cortesAutomaticos = false;
+    });
+    mocks.callAgent.mockResolvedValueOnce({ text: JSON.stringify({ estilo: 'Contraste', overlays: [] }) });
+    await runOverlayPipeline(p, vi.fn());
+    expect(mocks.autoCut).toHaveBeenCalledOnce();
+    expect(mocks.autoCut.mock.invocationCallOrder[0]).toBeLessThan(mocks.callAgent.mock.invocationCallOrder[0] ?? 0);
+    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain('[0.12-1.8] Conclusão.');
+    expect(p.originalVideo).toBe(original); expect(p.duracao).toBe(2); expect(p.status).toBe('pronto');
+  });
+  it('interruption preserves original and prevents overlay generation', async () => {
+    const p = project(); p.cortesAutomaticos = true;
+    const original = p.video, controller = new AbortController();
+    mocks.autoCut.mockImplementationOnce(async () => { controller.abort(); controller.signal.throwIfAborted(); });
+    await runOverlayPipeline(p, vi.fn(), controller.signal);
+    expect(p.video).toBe(original); expect(p.status).toBe('rascunho'); expect(mocks.callAgent).not.toHaveBeenCalled();
+  });
   it("regenerates legacy highlights with the new direction and saves only after approval", async () => {
     const p = project();
     await generateOverlay(p, 0);

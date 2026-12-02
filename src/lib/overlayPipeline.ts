@@ -2,6 +2,7 @@ import { createId } from "./uuid";
 import { callAgent } from "./ai";
 import { getCreds } from "./settings";
 import { transcribe } from "./transcribe";
+import { autoCutOverlay } from './autoCutPipeline';
 import { saveOverlay, type Overlay, type OverlayProject } from "./overlays";
 import { logCusto, type CustoMeta } from "./costs";
 import { getPrecos } from "./settings";
@@ -18,18 +19,24 @@ function observationBrief(p: OverlayProject) {
   return notes ? `\n\nOBSERVAÇÕES DO CLIENTE (direção criativa, não texto para exibir):\n${notes}\nAplique as cores e preferências solicitadas, preservando as regras obrigatórias de contraste, enquadramento e impacto.` : "";
 }
 
-export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void) {
+export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void, signal: AbortSignal = new AbortController().signal) {
   const startedAt=Date.now();
   const push = async (msg: string) => { p.log.push({ t: Date.now(), msg }); await saveOverlay(p); onUpdate({ ...p }); };
   p.status = "produzindo";
   try {
     await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
+    if (p.cortesAutomaticos) {
+      await autoCutOverlay(p, onUpdate, signal);
+      await push('Vídeo editado salvo. Criando overlays nos novos tempos…');
+    }
+    signal.throwIfAborted();
     if (!p.transcricao) {
       await push("Ouvindo e transcrevendo a voz do vídeo…");
       p.transcricao = await transcribe(p.video, p.id);
       await push(`Transcrição pronta: ${p.transcricao.length} trechos.`);
     }
     if (!p.overlays.length) {
+      signal.throwIfAborted();
       await push("Planejando overlays, câmera e sons…");
       const ctx = `Vídeo: ${p.largura}x${p.altura}, ${p.duracao.toFixed(1)}s.\nEfeitos sonoros: ${p.sons ? "SIM" : "não"}.\nImagens reais: ${p.imagens ? 'SIM — em overlays que ganham força com uma referência real, preencha "buscaImagem" com 2 a 5 palavras do que está sendo falado naquele trecho (pessoa, lugar, objeto ou acontecimento citado); prefira imagens do Brasil incluindo "Brasil" ou o lugar brasileiro quando combinar; senão ""' : 'não'}.\n\nTRANSCRIÇÃO:\n${p.transcricao.map((s) => `[${s.inicio}-${s.fim}] ${s.texto}`).join("\n")}${observationBrief(p)}`;
       const r = await callAgent({ agente: "overlay_plano", contexto: ctx, largura: p.largura, altura: p.altura }, meta(p, "Planejamento de overlays"));
@@ -40,6 +47,7 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
       await push(`${p.overlays.length} overlays planejados.`);
     }
     for (let i = 0; i < p.overlays.length; i++) {
+      signal.throwIfAborted();
       const overlay=p.overlays[i];if(!overlay||overlay.html)continue;
       await push(`Animando overlay ${i + 1}/${p.overlays.length}: ${overlay.texto}`);
       await generateOverlay(p, i,undefined,true);
@@ -48,6 +56,12 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
     p.status = "pronto"; await push("Overlays prontos.");
     await completeGeneration({data:{projectId:p.id}});
   } catch (e) {
+    if (signal.aborted) {
+      p.status = 'rascunho'; p.cortesAutomaticos = false;
+      await completeGeneration({data:{projectId:p.id}});
+      await push('Edição interrompida. Nenhum corte incompleto foi aplicado; o original está preservado.');
+      return;
+    }
     p.status = "erro"; await push(e instanceof Error ? e.message : "Erro desconhecido");
   }
 }

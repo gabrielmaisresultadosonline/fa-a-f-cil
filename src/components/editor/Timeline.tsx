@@ -2,6 +2,7 @@ import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Waveform } from "./Waveform";
 import { Music2, Video, Volume2, VolumeX, Waves, Mic2, AudioLines } from "lucide-react";
 import { moveClipTo, splitClip, trimClipTo, updateTrack, type EditorClip, type EditorProject, type EditorTrack } from "@/lib/editor";
+import { Button } from '@/components/ui/button';
 
 interface DragState { id: string; mode: "move" | "inicio" | "fim"; x: number; clip: EditorClip }
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
@@ -20,6 +21,7 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedTrack,
 
   function down(e: ReactPointerEvent<HTMLElement>, clip: EditorClip, mode: DragState["mode"]) {
     e.stopPropagation(); onSelectClip(clip.id);
+    if (project.tracks.some(t => t.tipo === 'video' && t.clips.some(c => c.id === clip.id))) return;
     if (tool === "cut" && mode === "move") {
       const rect = e.currentTarget.getBoundingClientRect();
       onChange(splitClip(project, clip.id, clip.inicio + (e.clientX - rect.left) / px));
@@ -80,7 +82,8 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedTrack,
                 <button type="button" aria-label={track.mudo ? `Ativar ${track.nome}` : `Silenciar ${track.nome}`} onClick={() => onChange(updateTrack(project, track.id, { mudo: !track.mudo }))} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-primary">{track.mudo ? <VolumeX className="h-4 w-4 text-destructive" /> : <Volume2 className="h-4 w-4" />}</button>
               </div>
               <div className="relative bg-background/40" style={{ width: laneWidth }} onClick={() => { onSelectTrack(track.id); onSelectClip(undefined); }}>
-                {track.tipo === "video" && <button onClick={() => onSelectTrack(track.id)} className="absolute inset-y-2 left-0 flex items-center overflow-hidden rounded-md border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary" style={{ width: Math.max(12, project.duracao * px) }}><Video className="mr-2 h-4 w-4 shrink-0" /><span className="truncate">Vídeo criado · {project.duracao.toFixed(1)}s</span></button>}
+                {track.originalVideo && <Button variant="secondary" className="absolute inset-y-2 left-0 h-auto justify-start text-muted-foreground" style={{ width: Math.max(12, project.duracao * px) }} onClick={() => onChange({ ...project, tracks: project.tracks.map(t => t.id === track.id ? { ...t, oculto: !t.oculto, mudo: !t.oculto } : t) })}><Video />{track.oculto ? 'Original oculto e mudo · ouvir original' : 'Original ativo · voltar ao editado'}</Button>}
+                {track.tipo === "video" && !track.originalVideo && !track.clips.length && <button onClick={() => onSelectTrack(track.id)} className="absolute inset-y-2 left-0 flex items-center overflow-hidden rounded-md border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary" style={{ width: Math.max(12, project.duracao * px) }}><Video className="mr-2 h-4 w-4 shrink-0" /><span className="truncate">Vídeo criado · {project.duracao.toFixed(1)}s</span></button>}
                 {track.clips.map((clip) => clipButton(track, clip))}
                 {!track.clips.length && track.tipo !== "video" && <span className="pointer-events-none absolute left-3 top-7 text-xs text-muted-foreground">Arraste ou adicione um áudio</span>}
                 <span className="pointer-events-none absolute inset-y-0 z-30 w-px bg-primary/80" style={{ left: time * px }} />

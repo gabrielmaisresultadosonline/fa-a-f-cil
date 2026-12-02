@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
+import { cutVideo, readCutVideo } from './autocut.mjs';
 import { RenderQueue, validJobId, validateManifest } from "./jobs.mjs";
 import { copyMediaIntoJob, denoiseAudio, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
 import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense,assertActivePlan } from "./security.mjs";
@@ -249,7 +250,7 @@ async function bodyJson(req) {
   return JSON.parse(body || "{}");
 }
 
-const separations = new Map(), tasks = new Map();
+const separations = new Map(), tasks = new Map(), cutTasks = new Map();
 const server = http.createServer(async (req, res) => {
   cors(req,res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
@@ -343,6 +344,43 @@ const server = http.createServer(async (req, res) => {
       if (!audio || typeof audio === 'string') throw new Error('Narração ausente.');
       const wav = await fitNarration(Buffer.from(await audio.arrayBuffer()), project.data.config.duracao);
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' }); res.end(wav); return;
+    }
+    if (req.method === 'POST' && path === '/media/autocut') {
+      if (process.env.MRO_DEPLOYMENT_MODE !== 'desktop') return json(res, 403, { erro: 'Cortes automáticos disponíveis no localhost.' });
+      await assertDesktopLicense(user.id);
+      if ([...cutTasks.values()].some(t => t.user === user.id && !t.done)) return json(res, 409, { erro: 'Já há uma edição em andamento.' });
+      let received = 0;
+      const limited = Readable.from((async function* () { for await (const chunk of req) { received += chunk.length; if (received > MAX_UPLOAD) throw new Error('Vídeo acima do limite de envio.'); yield chunk; } })());
+      const form = await new Request('http://localhost', { method: 'POST', headers: req.headers, body: limited, duplex: 'half' }).formData();
+      const video = form.get('video');
+      if (!video || typeof video === 'string') throw new Error('Vídeo ausente.');
+      const cuts = JSON.parse(String(form.get('cuts')));
+      if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) throw new Error('Plano de cortes inválido.');
+      if (res.destroyed) return;
+      if ([...cutTasks.values()].some(t => t.user === user.id && !t.done)) return json(res, 409, { erro: 'Já há uma edição em andamento.' });
+      const id = randomUUID(), dir = join(MEDIA_DIR, `cut-${id}`), controller = new AbortController();
+      const task = { user: user.id, dir, controller, progresso: 0, concluidos: 0, fase: 'preparando', done: false };
+      cutTasks.set(id, task);
+      const deadline = setTimeout(() => controller.abort(), 30 * 60 * 1000); deadline.unref();
+      cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => Object.assign(task, progress))
+        .then(result => Object.assign(task, result, { done: true, fase: 'concluido', progresso: 100 }))
+        .catch(error => { task.erro = controller.signal.aborted ? 'Edição interrompida.' : String(error?.message || error); task.done = true; })
+        .finally(() => { clearTimeout(deadline); setTimeout(() => { cutTasks.delete(id); void rm(dir, { recursive: true, force: true }); }, 600000).unref(); });
+      return json(res, 202, { tarefa: id });
+    }
+    const cutMatch = /^\/media\/autocut\/([0-9a-f-]{36})(\/video)?$/.exec(path);
+    if (cutMatch) {
+      const task = cutTasks.get(cutMatch[1]);
+      if (!task || task.user !== user.id) return json(res, 404, { erro: 'Edição não encontrada.' });
+      if (req.method === 'DELETE') { task.controller.abort(); return json(res, 200, { interrompido: true }); }
+      if (req.method !== 'GET') return json(res, 405, { erro: 'Operação inválida.' });
+      if (task.erro) return json(res, 400, { erro: task.erro });
+      if (cutMatch[2]) {
+        if (!task.done) return json(res, 409, { erro: 'A edição ainda está em andamento.' });
+        const video = await readCutVideo(task.dir);
+        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': video.length, 'Cache-Control': 'no-store' }); res.end(video); return;
+      }
+      return json(res, 200, { progresso: task.progresso, concluidos: task.concluidos, fase: task.fase, duracao: task.duracao, durations: task.durations });
     }
     if (req.method === 'POST' && path === '/media/denoise') {
       const max = 300 * 1024 * 1024 + 100_000;

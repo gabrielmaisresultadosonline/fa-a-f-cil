@@ -8,6 +8,10 @@ export interface OverlayProject {
   generationDurationMs?: number;
   video: Blob; largura: number; altura: number; duracao: number; sons: boolean; imagens?: boolean;
   transcricao?: Segmento[]; estilo?: string; observacoes?: string; overlays: Overlay[];
+  cortesAutomaticos?: boolean;
+  originalVideo?: Blob; originalDuration?: number; originalTranscricao?: Segmento[];
+  cutRanges?: import('./autoCuts').CutRange[];
+  cutProgress?: import('./autoCuts').CutProgress;
   status: "rascunho" | "produzindo" | "pronto" | "erro"; log: { t: number; msg: string }[];
 }
 export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number) => void) { p.atualizadoEm = Date.now(); await saveCloud("overlay",p.id,p.nome,p,onUpload); }

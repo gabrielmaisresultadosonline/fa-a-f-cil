@@ -7,7 +7,7 @@ function encodeWav(data: Float32Array, rate: number) {
   w(0, "RIFF"); v.setUint32(4, 36 + data.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
   v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
   v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, data.length * 2, true);
-  for (let i = 0; i < data.length; i++) { const s = Math.max(-1, Math.min(1, data[i]!)); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  for (let i = 0; i < data.length; i++) { const s = Math.max(-1, Math.min(1, data[i] ?? 0)); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
   return new Blob([buf], { type: "audio/wav" });
 }
 
@@ -21,10 +21,23 @@ export async function extractWav(video: Blob) {
   return encodeWav((await off.startRendering()).getChannelData(0), rate);
 }
 
-export async function transcribe(video: Blob, projectId: string): Promise<Segmento[]> {
+export async function transcribe(video: Blob, projectId: string, onSegments?: (segments: Segmento[]) => void, signal?: AbortSignal): Promise<Segmento[]> {
   const wav = await extractWav(video);
-  if (wav.size > 25 * 1024 * 1024) throw new Error("Áudio longo demais para transcrever (máx. ~13 min).");
-  const fd = new FormData();
-  fd.append("file", wav, "audio.wav");fd.append("projectId",projectId);
-  return transcribeAudio({data:fd});
+  const bytes = new Uint8Array(await wav.arrayBuffer());
+  const pcm = bytes.subarray(44), chunkBytes = 16000 * 2 * 60; // one-minute chunks: bounded requests and visible listening progress
+  const result: Segmento[] = [];
+  for (let start = 0; start < pcm.length; start += chunkBytes) {
+    signal?.throwIfAborted();
+    const data = pcm.slice(start, start + chunkBytes);
+    const header = bytes.slice(0, 44), view = new DataView(header.buffer);
+    view.setUint32(4, 36 + data.length, true); view.setUint32(40, data.length, true);
+    const fd = new FormData(); fd.append('file', new Blob([header, data], { type: 'audio/wav' }), 'audio.wav'); fd.append('projectId', projectId);
+    if (onSegments) fd.append('words', 'true');
+    const offset = start / 32000;
+    const segments = await transcribeAudio({ data: fd });
+    signal?.throwIfAborted();
+    result.push(...segments.map(s => ({ ...s, inicio: s.inicio + offset, fim: s.fim + offset })));
+    onSegments?.([...result]);
+  }
+  return result;
 }

@@ -67,6 +67,8 @@ export interface EditorTrack {
   grave: number;
   agudo: number;
   mudo: boolean;
+  oculto?: boolean;
+  originalVideo?: boolean;
   clips: EditorClip[];
 }
 
@@ -103,9 +105,9 @@ export async function saveEditor(project: EditorProject) {
   await saveCloud("editor",project.id,project.nome,project);
 }
 
-export async function getOrCreateEditor(modulo: EditorModule, alvoId: string): Promise<EditorProject> {
+export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, rebuild = false): Promise<EditorProject> {
   const saved = await getEditor(modulo, alvoId);
-  if (saved) return saved;
+  if (saved && !rebuild) return saved;
   let nome: string, largura: number, altura: number, duracao: number;
   let eventos: { t: number; tipo: string }[] = [];
   let narration: Blob | undefined;
@@ -127,11 +129,22 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string): P
   } else {
     const p = await getOverlay(alvoId);
     if (!p) throw new Error("Projeto Overlay não encontrado");
-    if (!p.overlays.some((o) => o.html)) throw new Error("Gere a prévia antes de abrir o editor");
+    // Uploaded overlays may enter the editor before generation to run intelligent cuts.
     nome = p.nome; largura = p.largura; altura = p.altura; duracao = p.duracao;
     if (p.sons) eventos = p.overlays.flatMap((o) => (o.sons ?? []).map((s) => ({ t: o.inicio + s.t, tipo: s.tipo })));
   }
   const tracks = [track("video", "Vídeo principal")];
+  if (modulo === 'overlay') {
+    const p = await getOverlay(alvoId);
+    if (p?.originalVideo) {
+      tracks.unshift({ ...track('video', 'Original preservado'), mudo: true, oculto: true, originalVideo: true });
+      const edited = tracks.find(t => !t.originalVideo);
+      if (edited) {
+        edited.nome = 'Vídeo editado · cortes unidos';
+        edited.clips = [{ id: createId(), assetId: createId(), nome: 'Cortes inteligentes', inicio: 0, offset: 0, duracao, sourceDuration: duracao, volume: 1, grave: 0, agudo: 0 }];
+      }
+    }
+  }
   if (eventos.length) {
     const blob = await renderSfxWav(eventos, duracao);
     tracks.push(track("efeitos", "Efeitos sonoros", [{
@@ -145,7 +158,7 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string): P
     sourceDuration: duracao, volume: 1, grave: 0, agudo: 0, blob: narration,
   }]));
   const editor: EditorProject = {
-    id: createId(), modulo, alvoId, nome, largura, altura, duracao,
+    id: saved?.id ?? createId(), modulo, alvoId, nome, largura, altura, duracao,
     criadoEm: Date.now(), atualizadoEm: Date.now(), tracks,
   };
   await saveEditor(editor);

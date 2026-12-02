@@ -1,0 +1,53 @@
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { probeDuration, hasAudio } from './audio.mjs';
+
+export function validateCuts(cuts, duration) {
+  if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) throw new Error('Plano de cortes inválido.');
+  let last = 0;
+  return cuts.map(c => {
+    const inicio = Number(c.inicio), fim = Number(c.fim);
+    if (!Number.isFinite(inicio) || !Number.isFinite(fim) || inicio < last || fim <= inicio || fim > duration + 0.05) throw new Error('Tempos de corte inválidos.');
+    last = fim;
+    return { inicio, fim: Math.min(fim, duration) };
+  });
+}
+function ffmpeg(args, cwd, signal) {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd, windowsHide: true, signal });
+    let error = ''; p.stderr.on('data', d => { error = (error + d).slice(-2000); });
+    p.on('error', reject); p.on('close', code => code === 0 ? resolve() : reject(new Error(`Não foi possível montar o corte: ${error}`)));
+  });
+}
+/** All edits run locally; the uploaded source is untouched, and only complete output is published. */
+export async function cutVideo(dir, bytes, cuts, signal, onProgress = () => {}) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const input = join(dir, 'original'); await writeFile(input, bytes, { mode: 0o600 });
+  try {
+    const duration = await probeDuration(input), ranges = validateCuts(cuts, duration);
+    const audio = await hasAudio(input);
+    const parts = [], durations = [];
+    for (const [i, range] of ranges.entries()) {
+      signal.throwIfAborted();
+      const part = `parte-${i}.mp4`;
+      await ffmpeg(['-ss', String(range.inicio), '-i', input, '-t', String(range.fim - range.inicio), '-map', '0:v:0', ...(audio ? ['-map', '0:a:0'] : []), '-vf', 'setpts=PTS-STARTPTS,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2', ...(audio ? ['-af', 'asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,apad', '-c:a', 'aac', '-ar', '48000', '-ac', '2'] : []), part], dir, signal);
+      parts.push(`file '${part}'`);
+      durations.push(await probeDuration(join(dir, part)));
+      onProgress({ progresso: Math.floor((i + 1) / ranges.length * 90), concluidos: i + 1, total: ranges.length, fase: 'cortando' });
+    }
+    await writeFile(join(dir, 'partes.txt'), parts.join('\n'));
+    await ffmpeg(['-f', 'concat', '-safe', '0', '-i', 'partes.txt', '-c', 'copy', '-movflags', '+faststart', 'editado.mp4'], dir, signal);
+    signal.throwIfAborted();
+    const editedDuration = await probeDuration(join(dir, 'editado.mp4'));
+    onProgress({ progresso: 100, concluidos: ranges.length, total: ranges.length, fase: 'concluido' });
+    return { duracao: editedDuration, durations };
+  } finally {
+    await rm(input, { force: true });
+    // Preserve only the result for its short-lived owner-scoped download.
+    await Promise.all(cuts.map((_, i) => rm(join(dir, `parte-${i}.mp4`), { force: true })));
+    await rm(join(dir, 'partes.txt'), { force: true });
+  }
+}
+export const readCutVideo = dir => readFile(join(dir, 'editado.mp4'));

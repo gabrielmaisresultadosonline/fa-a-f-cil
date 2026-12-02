@@ -96,8 +96,8 @@ export async function prepararEditor(editor: EditorProject, engine: Engine) {
     })();
   fd.delete("sfx");
   const manifest = JSON.parse(String(fd.get("manifest"))) as Record<string, unknown>;
-  const videoTrack = editor.tracks.find((t) => t.tipo === "video");
-  const clips = editor.tracks.flatMap((track) => track.mudo ? [] : track.clips.map((clip) => ({ clip, track })));
+  const videoTrack = editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo);
+  const clips = editor.tracks.flatMap((track) => track.mudo || track.tipo === 'video' ? [] : track.clips.map((clip) => ({ clip, track })));
   const audioClips = clips.map(({ clip, track }, i) => {
     if (clip.blob) fd.append(`audio_${i}`, clip.blob, `audio_${i}`);
     else if (!clip.mediaId) throw new Error(`O áudio ${clip.nome} não está disponível`);

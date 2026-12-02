@@ -1,6 +1,6 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Circle, Loader2, RefreshCw, Wand2, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import { generateOverlay, runOverlayPipeline, type OverlayProgress } from "@/lib
 import { scheduleSons } from "@/lib/sfx";
 import { enfileirar } from "@/lib/queue";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
+import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 
 export const Route = createFileRoute("/_authenticated/overlay/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -52,12 +53,19 @@ function OverlayEditor() {
   const [srv, setSrv] = useState(false);
   const [scale, setScale] = useState(0.4);
   const started = useRef(false);
+  const cutController = useRef<AbortController | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const url = useMemo(() => (p ? URL.createObjectURL(p.video) : ""), [p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!p?.video) { setUrl(''); return; }
+    const next = URL.createObjectURL(p.video); setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [p?.video]);
+  useEffect(() => () => cutController.current?.abort(), []);
 
-  async function start(proj: OverlayProject) { setBusy(true); await runOverlayPipeline(proj, setP); setBusy(false); }
+  async function start(proj: OverlayProject) { setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); } finally { cutController.current = null; setBusy(false); } }
   useEffect(() => {
     getOverlay(id).then((proj) => {
       setP(proj);
@@ -112,7 +120,7 @@ function OverlayEditor() {
 
   return (
     <AppShell title={p.nome} actions={<>
-      <Link to="/editor/$modulo/$id" params={{ modulo: "overlay", id: p.id }} disabled={!p.overlays.some((x) => x.html)} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-40"><SlidersHorizontal className="h-4 w-4" />Abrir vídeo editor</Link>
+      {!busy && <Link to="/editor/$modulo/$id" params={{ modulo: "overlay", id: p.id }} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"><SlidersHorizontal className="h-4 w-4" />Abrir vídeo editor</Link>}
       {(p.status === "erro" || (p.status === "rascunho" && !busy)) && <button onClick={() => start(p)} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar" : "Iniciar"}</button>}
       <Button onClick={renderizar} disabled={busy || srv || !p.overlays.some((x) => x.html)}>
         {srv ? <Loader2 className="animate-spin" /> : <Circle className="fill-current" />}{srv ? "Enviando…" : "Renderizar agora"}</Button>
@@ -121,6 +129,7 @@ function OverlayEditor() {
       <RenderStatus alvoId={id} />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <section className="flex min-w-0 flex-col gap-3">
+          {p.cutProgress && <AutoCutStatus progress={p.cutProgress} {...(busy && p.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}
           <div ref={box} className="grid h-[60vh] min-h-[320px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines">
             <div ref={stage} style={{ width: p.largura * scale, height: p.altura * scale }} className="relative overflow-hidden bg-background">
               <video ref={video} src={url} controls playsInline className="absolute inset-0 h-full w-full object-cover"

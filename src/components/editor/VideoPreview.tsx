@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { ScenePlayer } from "@/components/motion/ScenePlayer";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
 import type { EditorProject, EditorTrack } from "@/lib/editor";
@@ -23,8 +23,14 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
   const audio = useRef<{ context: AudioContext; gain: GainNode; grave: BiquadFilterNode; agudo: BiquadFilterNode } | null>(null);
-  const url = useMemo(() => overlay ? URL.createObjectURL(overlay.video) : "", [overlay]);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const original = editor.tracks.find(t => t.originalVideo && !t.oculto);
+  const source = original && overlay?.originalVideo ? overlay.originalVideo : overlay?.video;
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!source) { setUrl(''); return; }
+    const next = URL.createObjectURL(source); setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [source]);
   useEffect(() => {
     const el = box.current; if (!el || editor.modulo !== "overlay") return;
     const resize = () => setScale(Math.min(el.clientWidth / editor.largura, el.clientHeight / editor.altura));
@@ -42,10 +48,10 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
       audio.current = { context, gain, grave, agudo };
     }
     if (playing) void audio.current.context.resume();
-    audio.current.gain.gain.value = videoTrack?.mudo ? 0 : videoTrack?.volume ?? 1;
+    audio.current.gain.gain.value = original ? (original.mudo ? 0 : original.volume) : videoTrack?.mudo ? 0 : videoTrack?.volume ?? 1;
     audio.current.grave.gain.value = videoTrack?.grave ?? 0;
     audio.current.agudo.gain.value = videoTrack?.agudo ?? 0;
-  }, [overlay, videoTrack, videoRef, playing]);
+  }, [overlay, videoTrack, videoRef, playing, original]);
 
   if (editor.modulo === "motion" && motion) {
     const scenes = motion.cenas.filter((c) => c.html);
@@ -58,11 +64,11 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
     return <div className="h-[42vh] min-h-[260px] sm:h-[50vh]"><ScenePlayer key={run} scenes={scenes} width={editor.largura} height={editor.altura} start={index} startOffset={Math.max(0, time - elapsed)} playing={playing} noLoop /></div>;
   }
   if (!overlay) return <div className="grid h-[42vh] place-items-center rounded-lg border border-border bg-stage text-sm text-muted-foreground">Prévia indisponível</div>;
-  const current = overlay.overlays.find((o) => time >= o.inicio && time < o.fim && o.html);
+  const current = original ? undefined : overlay.overlays.find((o) => time >= o.inicio && time < o.fim && o.html);
   return (
     <div ref={box} className="grid h-[42vh] min-h-[260px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines sm:h-[50vh]">
       <div className="relative overflow-hidden bg-background shadow-glow" style={{ width: editor.largura * scale, height: editor.altura * scale }}>
-        <video ref={videoRef} src={url} playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={camera(current?.camera, current ? current.fim - current.inicio : 0)} />
+        <video ref={videoRef} src={url} controls={!!original} playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={camera(current?.camera, current ? current.fim - current.inicio : 0)} />
         {current?.html && <iframe key={`${current.id}-${run}`} title="Overlay da prévia" srcDoc={prepareSceneHtml(current.html, editor.largura, editor.altura)} sandbox="allow-scripts" className="pointer-events-none absolute left-0 top-0" style={{ width: editor.largura, height: editor.altura, transform: `scale(${scale})`, transformOrigin: "0 0", border: 0, background: "transparent", colorScheme: "normal" }} />}
       </div>
     </div>

@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Cortes automáticos e motores de áudio no localhost
+- [x] Transcrever por blocos com tempos de palavras, selecionar trechos coerentes e cortar localmente com progresso real e interrupção antes dos overlays; regras e ordem testadas
+- [x] Preservar original cinza, oculto e mudo acima do vídeo editado; reprodução e alternância conferidas com conta temporária e MP4 realmente cortado, sem erros no navegador ou rolagem lateral em 390px
+- [x] Corrigir caminho do RNNoise e dependências do DeepFilterNet no Windows; exigir teste real RNNoise no instalador e usá-lo antes da limpeza simples; RNNoise e interrupção testados com mídia real (39 testes passaram; PowerShell/DeepFilterNet Windows não executados aqui)
+- [ ] Validar geração completa no Windows — depende do PC e dos tokens do cliente
 ## Controle central e tutoriais
 - [x] Mostrar clientes conectados e enviar mensagens pelo Admin central
 - [x] Bloquear acesso local por pausa, cancelamento ou vencimento, com motivo e suporte em aviso obrigatório; 7 regras testadas

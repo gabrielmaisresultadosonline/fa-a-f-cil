@@ -37,6 +37,7 @@ function OverlayHome() {
   const [observacoes, setObservacoes] = useState("");
   const [sons, setSons] = useState(true);
   const [imagens, setImagens] = useState(false);
+  const [cortes, setCortes] = useState(false);
   const [lista, setLista] = useState<OverlayProject[]>([]);
   const [upload, setUpload] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState("");
@@ -50,7 +51,7 @@ function OverlayHome() {
     const max=info?.admin?600:Math.max(info?.account.trial_seconds??0,sales?(planFor(info?.account.plan??"")?.maxSeconds??0):0);
     if(Math.ceil(m.d)>max){toast.error("Vídeo acima do limite do seu plano ou teste.");return;}
     const p: OverlayProject = { id: createId(), nome: nome || file.name, criadoEm: Date.now(), atualizadoEm: Date.now(), video: file,
-      largura: m.w, altura: m.h, duracao: m.d, sons, imagens, observacoes: observacoes.trim(), overlays: [], status: "rascunho", log: [] };
+      largura: m.w, altura: m.h, duracao: m.d, sons, imagens, cortesAutomaticos: !!info?.localInstallation && cortes, observacoes: observacoes.trim(), overlays: [], status: "rascunho", log: [] };
     await saveOverlay(p, setUpload);
     await nav({ to: "/overlay/$id", params: { id: p.id }, search: { iniciar: true } });
     } catch (error) {
@@ -74,6 +75,7 @@ function OverlayHome() {
           <textarea id="overlay-observacoes" value={observacoes} disabled={upload !== null} onChange={(e) => setObservacoes(e.target.value)} rows={4} placeholder="Ex.: usar verde e branco, títulos fortes e destacar as palavras mais importantes." className="mt-2 w-full min-w-0 resize-y rounded-md border border-input bg-background px-3 py-2 text-sm" />
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={sons} onChange={(e) => setSons(e.target.checked)} className="h-4 w-4 accent-primary" />Criar efeitos sonoros</label>
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={imagens} onChange={(e) => setImagens(e.target.checked)} className="h-4 w-4 accent-primary" />Pesquisar e inserir imagens reais</label>
+          {info?.localInstallation && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={cortes} onChange={e => setCortes(e.target.checked)} className="h-4 w-4 accent-primary" />Cortes inteligentes antes dos overlays</label>}
           <p className="mt-2 text-xs text-muted-foreground">A IA ouve toda a fala, cria overlays animados nos momentos certos, aplica movimentos de câmera no vídeo e sons (se marcado). </p>
           {duration>0&&duration<=600&&<p className="mt-4 text-sm text-accent">{info?.admin?"Produção administrativa":(info?.account.trial_seconds??0)>=duration?`Consumo: ${duration}s de teste`:`Consumo: ${creditCost(duration)} créditos`}</p>}
           <Button disabled={!file || upload !== null} onClick={()=>void criar()} className="mt-6 rounded-md bg-gradient-primary px-6 py-3 font-semibold text-primary-foreground shadow-glow disabled:opacity-40">
