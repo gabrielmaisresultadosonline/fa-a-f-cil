@@ -24,7 +24,7 @@ describe("private video upload", () => {
     const xhr = UploadRequest.latest;
     if (!xhr) throw new Error("Missing upload request");
     expect(xhr.open).toHaveBeenCalledWith("PUT", "https://storage.example/signed");
-    expect(xhr.send.mock.calls[0]?.[0]).toBeInstanceOf(FormData);
+    expect(xhr.send.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
     xhr.upload.onprogress?.({ lengthComputable: true, loaded: 37, total: 100 });
     expect(progress).toHaveBeenLastCalledWith(37);
     xhr.upload.onprogress?.({ lengthComputable: false, loaded: 50, total: 0 });

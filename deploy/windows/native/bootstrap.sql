@@ -42,7 +42,8 @@ ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS
 $$ SELECT (string_to_array(name, '/'))[1:greatest(array_length(string_to_array(name, '/'), 1) - 1, 0)] $$;
 GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
-INSERT INTO storage.buckets(id, name, public, file_size_limit) VALUES ('customer-assets', 'customer-assets', false, 536870912) ON CONFLICT DO NOTHING;
+INSERT INTO storage.buckets(id, name, public, file_size_limit) VALUES ('customer-assets', 'customer-assets', false, 21474836480) ON CONFLICT DO NOTHING;
+UPDATE storage.buckets SET file_size_limit = 21474836480 WHERE id = 'customer-assets' AND coalesce(file_size_limit, 0) < 21474836480;
 -- Same defaults as the hosted backend: access is decided by RLS and explicit REVOKEs in migrations.
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;

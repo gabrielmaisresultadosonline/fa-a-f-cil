@@ -132,6 +132,8 @@ function objectPath(bucket, name) {
   if (!parts.length || parts.some((p) => !p || p === '.' || p === '..' || !/^[\w.\-]+$/.test(p))) return null;
   return { name: parts.join('/'), file: join(files, bucket, ...parts), meta: join(files, '.meta', bucket, ...parts) + '.json' };
 }
+// Local uploads stream to disk, so large phone videos (iPhone 4K/HEVC often exceeds 1 GB) are fine.
+const MAX_LOCAL_UPLOAD = 20 * 1024 * 1024 * 1024;
 const allowed = (who, name) => who && (who.role === 'service_role' || (who.role === 'authenticated' && name.split('/')[0] === who.sub));
 async function store(req, target, contentType) {
   await mkdir(dirname(target.file), { recursive: true }); await mkdir(dirname(target.meta), { recursive: true });
@@ -142,12 +144,12 @@ async function store(req, target, contentType) {
       const form = await new Request('http://local/', { method: 'POST', headers: { 'content-type': req.headers['content-type'] }, body: Readable.toWeb(req), duplex: 'half' }).formData();
       const blob = [...form.values()].find((v) => typeof v === 'object');
       if (!blob) throw Object.assign(new Error('Arquivo ausente.'), { status: 400 });
-      if (blob.size > 536870912) throw Object.assign(new Error('Arquivo grande demais.'), { status: 413 });
+      if (blob.size > MAX_LOCAL_UPLOAD) throw Object.assign(new Error('Arquivo grande demais.'), { status: 413 });
       type = blob.type || type;
       await pipeline(Readable.fromWeb(blob.stream()), createWriteStream(tmp));
     } else {
       let size = 0;
-      await pipeline(req, async function* (src) { for await (const c of src) { size += c.length; if (size > 536870912) throw Object.assign(new Error('Arquivo grande demais.'), { status: 413 }); yield c; } }, createWriteStream(tmp));
+      await pipeline(req, async function* (src) { for await (const c of src) { size += c.length; if (size > MAX_LOCAL_UPLOAD) throw Object.assign(new Error('Arquivo grande demais.'), { status: 413 }); yield c; } }, createWriteStream(tmp));
     }
     await rename(tmp, target.file);
     await writeFile(target.meta, JSON.stringify({ type }));
@@ -192,7 +194,7 @@ async function storage(req, res, path, url) {
   if (path === '/bucket' || path.startsWith('/bucket/')) {
     if (who?.role !== 'service_role') return fail(res, 403, 'Acesso recusado.', 'unauthorized');
     if (req.method === 'POST') { await readBody(req); return send(res, 200, { name: 'customer-assets' }); }
-    return send(res, 200, [{ id: 'customer-assets', name: 'customer-assets', public: false, file_size_limit: 536870912 }]);
+    return send(res, 200, [{ id: 'customer-assets', name: 'customer-assets', public: false, file_size_limit: MAX_LOCAL_UPLOAD }]);
   }
   if ((m = /^\/object\/([^/]+)$/.exec(path)) && req.method === 'DELETE') {
     const d = await readBody(req), removed = [];
