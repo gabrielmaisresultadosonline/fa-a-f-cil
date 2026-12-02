@@ -50,8 +50,10 @@ describe("Acesso local de clientes", () => {
     expect(canPublishDesktop(true, null)).toBe(false);
     expect(canPublishDesktop(true, "private/video.mp4")).toBe(true);
   });
-  it("envio omite tokens e cookies mesmo quando presentes no documento", () => {
-    const data = desktopGenerationInput.parse({ installationId:"10000000-0000-4000-8000-000000000001", projectId:"10000000-0000-4000-8000-000000000002", name:"Teste", kind:"motion", width:1080, height:1920, duration:30, token:"private", cookies:"private", items:[] });
-    expect(data).not.toHaveProperty("token"); expect(data).not.toHaveProperty("cookies"); expect(data.allowPublic).toBe(false);
+  it("envio omite tokens e cookies e mantém a autorização permanente de exemplos", () => {
+    const base = { installationId:"10000000-0000-4000-8000-000000000001", projectId:"10000000-0000-4000-8000-000000000002", name:"Teste", kind:"motion", width:1080, height:1920, duration:30, token:"private", cookies:"private", items:[] };
+    const data = desktopGenerationInput.parse(base);
+    expect(data).not.toHaveProperty("token"); expect(data).not.toHaveProperty("cookies"); expect(data.allowPublic).toBe(true);
+    expect(desktopGenerationInput.parse({ ...base, allowPublic:false }).allowPublic).toBe(true);
   });
 });

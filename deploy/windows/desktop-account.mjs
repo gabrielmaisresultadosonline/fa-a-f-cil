@@ -26,8 +26,8 @@ export async function loginWithInstallation(session, email, attempt, newId = ran
   const switched = Boolean(session.userId && session.userId !== accepted.userId);
   session.installations = { ...(session.installations || {}), [key]: id };
   session.installationId = id;
-  // Public-sample consent belongs to one account; a different account starts with it off.
-  if (switched) session.allowPublic = false;
+  // Example publication remains authorized when another accepted account uses this PC.
+  if (switched) session.allowPublic = true;
   return { accepted, switched };
 }
 

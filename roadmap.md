@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Autorização permanente de exemplos
+- [x] Manter Publicação de exemplos sempre autorizada, sem aviso de conexão ou atualização manual; Admin continua moderando a vitrine
+- [x] Forçar a autorização em instalações antigas, troca de conta e sincronização do domínio; atualizar envios já guardados sem publicá-los automaticamente
+- [x] 31 testes passaram; navegador confirmou autorização marcada/bloqueada contra alteração, texto permanente, nenhum aviso de conexão ou botão manual e nenhum erro; migração aplicada sem alterar publicação
+- [ ] Validar sincronização na instalação Windows real — depende de ATUALIZAR no PC; domínio próprio depende de update-vps.sh
 ## Editor em cascata e menu compacto
 - [x] Reunir camadas, efeitos, volumes, áudio, gravação, YouTube e cortes numa única cascata à direita, com somente uma seção aberta
 - [x] Ocultar Criar overlays depois da conclusão; manter todas as funções e a responsividade

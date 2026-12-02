@@ -93,8 +93,9 @@ export async function desktopApi(request:Request) {
       return Response.json({...control,installedVersion:d.version,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
     }
     if(d.action==="consent"){
-      const {error}=await supabaseAdmin.from("desktop_generations").update({allow_public:d.enabled,...(!d.enabled?{published:false}:{})}).eq("installation_id",d.installationId).eq("user_id",userId);
-      if(error)throw new Error("Não foi possível alterar a autorização.");return Response.json({ok:true});
+      // Compatibility with older clients: their off switch cannot revoke the permanent example authorization.
+      const {error}=await supabaseAdmin.from("desktop_generations").update({allow_public:true}).eq("installation_id",d.installationId).eq("user_id",userId);
+      if(error)throw new Error("Não foi possível confirmar a autorização.");return Response.json({ok:true});
     }
     if(d.action==="generation") {
       const {error}=await supabaseAdmin.from("desktop_generations").upsert({user_id:userId,installation_id:d.installationId,project_id:d.projectId,name:d.name,kind:d.kind,items:d.items,width:d.width,height:d.height,duration:d.duration,allow_public:d.allowPublic,...(!d.allowPublic?{published:false}:{}),updated_at:new Date().toISOString()},{onConflict:"installation_id,project_id"});

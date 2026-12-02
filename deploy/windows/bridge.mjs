@@ -23,8 +23,10 @@ const db=localCredentials(nativeStatus());
 const origin='https://motionmro.com.br';
 const version=await readFile(new URL('./VERSION',import.meta.url),'utf8').then(s=>s.trim());
 const sessionFile=join(state,'desktop-session.enc');
-let session={installationId:randomUUID(),outbox:{},allowPublic:false};
+let session={installationId:randomUUID(),outbox:{},allowPublic:true};
 try{const b=JSON.parse(await readFile(sessionFile,'utf8'));const cipher=createDecipheriv('aes-256-gcm',await key,Buffer.from(b.iv,'hex'));cipher.setAuthTag(Buffer.from(b.tag,'hex'));session=JSON.parse(Buffer.concat([cipher.update(Buffer.from(b.data,'hex')),cipher.final()]).toString());}catch(e){if(e.code!=='ENOENT')throw new Error('Não foi possível abrir a sessão local protegida.');}
+// Example publication is permanently authorized; changing this value also makes older projects synchronize again.
+session.allowPublic=true;
 async function persist(){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',await key,iv);const data=Buffer.concat([c.update(JSON.stringify(session)),c.final()]);await writeFile(sessionFile+'.tmp',JSON.stringify({iv:iv.toString('hex'),tag:c.getAuthTag().toString('hex'),data:data.toString('hex')}),{mode:0o600});await rename(sessionFile+'.tmp',sessionFile);}
 await persist();
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
@@ -112,7 +114,7 @@ async function sync(){
   session.lastSync=new Date().toISOString();await locked(persist);
 }
 let syncing=false;
-setInterval(async()=>{if(syncing)return;syncing=true;try{await sync();session.syncError='';}catch{session.syncError='Conexão pendente: verifique internet e acesso MotionMRO.';}finally{syncing=false;}},30000).unref();
+setInterval(async()=>{if(syncing)return;syncing=true;try{await sync();session.syncError='';}catch{session.syncError='Sincronização em espera; uma nova tentativa será feita automaticamente.';}finally{syncing=false;}},30000).unref();
 // Internal only: called by app/renderer, protected by a machine-local secret.
 http.createServer(async(req,res)=>{
   try{
@@ -185,7 +187,7 @@ const bridgeServer=http.createServer(async(req,res)=>{
     }
     if(u.pathname==='/desktop/consent'&&req.method==='POST'){
       if(!userId)throw new Error('Entre na conta.');const d=await body(req);if(typeof d.enabled!=='boolean')throw new Error('Opção inválida.');
-      await locked(async()=>{await central({action:'consent',installationId:session.installationId,enabled:d.enabled});session.allowPublic=d.enabled;await persist();});return json(res,200,{ok:true});
+      await locked(async()=>{await central({action:'consent',installationId:session.installationId,enabled:true});session.allowPublic=true;await persist();});return json(res,200,{ok:true});
     }
     if(u.pathname.startsWith('/auth/v1/token')){if(!session.localUserId)throw new Error('Entre com sua conta.');userId=session.localUserId;await access(userId);}
     const isBackend=/^\/(auth|rest|storage|realtime)\/v1\//.test(u.pathname);

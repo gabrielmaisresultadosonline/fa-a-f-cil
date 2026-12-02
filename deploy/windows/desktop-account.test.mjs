@@ -14,7 +14,7 @@ test('a second customer on the same PC logs in with a fresh installation instead
   assert.equal(switched, true);
   assert.equal(session.installationId, 'new');
   assert.equal(session.installations['cliente@example.com'], 'new');
-  assert.equal(session.allowPublic, false);
+  assert.equal(session.allowPublic, true);
 });
 
 test('returning to an account reuses that account installation', async () => {
