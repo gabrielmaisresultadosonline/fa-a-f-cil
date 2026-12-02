@@ -63,6 +63,16 @@ const overlay = (): OverlayProject => ({
 beforeEach(() => {
   vi.resetAllMocks();
 });
+async function sentPlan(call = 0) {
+  const body = mocks.fetch.mock.calls[call]?.[1].body as Blob;
+  const text = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(body);
+  });
+  return JSON.parse(text.slice(0, text.indexOf("\n"))) as { cuts: unknown[]; effects?: unknown };
+}
 it("bakes selected speed, saves before publishing and retimes transcript to measured output", async () => {
   const p = overlay(),
     original = p.video,
@@ -74,14 +84,15 @@ it("bakes selected speed, saves before publishing and retimes transcript to meas
     )
     .mockResolvedValueOnce(new Response("complete-video"));
   const result = await finalizeVideo(editor(), p, new AbortController().signal, progress);
-  const form = mocks.fetch.mock.calls[0]?.[1].body as FormData;
-  expect(JSON.parse(String(form.get("cuts")))).toEqual([{ inicio: 0, fim: 2, speed: 2 }]);
+  expect((await sentPlan()).cuts).toEqual([{ inicio: 0, fim: 2, speed: 2 }]);
   expect(result.overlay.originalVideo).toBe(original);
   expect(p.video).toBe(original);
   expect(result.overlay.transcricao).toEqual([{ inicio: 0, fim: 1, texto: "Fala." }]);
   expect(result.editor.videoDirty).toBe(false);
   expect(result.editor.duracao).toBe(1.02);
   expect(result.editor.videoRevision).toBe(result.overlay.videoRevision);
+  expect(result.overlay.videoRevision).toBeTruthy();
+  expect(result.overlay.videoRevision).not.toBe(p.videoRevision);
   expect(result.editor.tracks[0]?.clips[0]?.videoParts).toEqual([
     { offset: 0, duration: 1.02, speed: 1 },
   ]);
@@ -113,30 +124,37 @@ it("leaves unchanged video alone when there are no pending edits", async () => {
   });
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
-it("applies a new look to the unfiltered video without touching cuts or overlays", async () => {
+it("applies a new look without changing the timeline revision or saved overlays", async () => {
   const unfiltered = new Blob(["sem-efeito"]);
-  const p = { ...overlay(), videoSemEfeitos: unfiltered, overlays: [{ id: "o" }] as unknown as OverlayProject["overlays"], status: "pronto" as const };
+  const p = { ...overlay(), videoSemEfeitos: unfiltered, videoRevision: "revisao-dos-cortes", overlays: [{ id: "o", html: "<html>pronto</html>" }] as unknown as OverlayProject["overlays"], status: "pronto" as const };
   const e = { ...editor(), videoDirty: false, efeitosVideo: { brilho: 0.2, contraste: 1.3, saturacao: 1, exposicao: 0.5, filtro: "pb" as const }, efeitosAplicados: { brilho: 0.1, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const } };
   mocks.fetch
     .mockResolvedValueOnce(Response.json({ tarefa: "job" }))
     .mockResolvedValueOnce(Response.json({ fase: "concluido", progresso: 100, duracao: 2, durations: [2] }))
     .mockResolvedValueOnce(new Response("styled"));
   const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn());
-  const form = mocks.fetch.mock.calls[0]?.[1].body as FormData;
-  expect(form.get("video")).toBeInstanceOf(Blob);
-  expect((form.get("video") as Blob).size).toBe(unfiltered.size);
-  expect(JSON.parse(String(form.get("effects")))).toEqual({ brilho: 0.2, contraste: 1.3, saturacao: 1, exposicao: 0.5, filtro: "pb" });
+  const plan = await sentPlan();
+  expect(plan.effects).toEqual({ brilho: 0.2, contraste: 1.3, saturacao: 1, exposicao: 0.5, filtro: "pb" });
+  expect(result.overlay.overlays).toBe(p.overlays);
   expect(result.overlay.overlays).toHaveLength(1);
   expect(result.overlay.status).toBe("pronto");
+  expect(result.overlay.videoRevision).toBe("revisao-dos-cortes");
+  expect(result.editor.videoRevision).toBe("revisao-dos-cortes");
+  expect(result.editor.tracks).toBe(e.tracks);
   expect(result.overlay.videoSemEfeitos).toBe(unfiltered);
   expect(result.editor.efeitosAplicados).toEqual(e.efeitosVideo);
+  expect(mocks.saveOverlay).toHaveBeenCalledWith(expect.objectContaining({ overlays: p.overlays, videoRevision: "revisao-dos-cortes" }));
+  expect(mocks.saveEditor).toHaveBeenCalledWith(expect.objectContaining({ tracks: e.tracks, videoRevision: "revisao-dos-cortes" }));
 });
 it("removing the look restores the unfiltered video without a new render", async () => {
   const unfiltered = new Blob(["sem-efeito"]);
-  const p = { ...overlay(), videoSemEfeitos: unfiltered };
-  const e = { ...editor(), videoDirty: false, efeitosVideo: { brilho: 0, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const }, efeitosAplicados: { brilho: 0.2, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const } };
+  const p = { ...overlay(), videoSemEfeitos: unfiltered, videoRevision: "revisao-dos-cortes", overlays: [{ id: "o", html: "<html>pronto</html>" }] as unknown as OverlayProject["overlays"] };
+  const e = { ...editor(), videoDirty: false, videoRevision: "revisao-dos-cortes", efeitosVideo: { brilho: 0, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const }, efeitosAplicados: { brilho: 0.2, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const } };
   const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn());
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(result.overlay.video).toBe(unfiltered);
   expect(result.overlay.videoSemEfeitos).toBeUndefined();
+  expect(result.overlay.overlays).toBe(p.overlays);
+  expect(result.overlay.videoRevision).toBe("revisao-dos-cortes");
+  expect(result.editor.videoRevision).toBe("revisao-dos-cortes");
 });

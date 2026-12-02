@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Efeitos sem perder overlays
+- [x] Aplicar aparência sem alterar a revisão da linha do tempo nem reconstruir o editor; preservar overlays e camadas salvos
+- [x] Testes de efeitos, criação e fila passaram; overlays e camadas permanecem idênticos ao aplicar/remover aparência, inclusive alinhando projetos antigos, e somente cortes/velocidade geram nova revisão
+- [ ] Validar na instalação Windows real — depende de ATUALIZAR no PC
 ## Editor Overlay compacto e exposição
 - [x] Recolher Cortes inteligentes em cascata e compactar Adicionar áudio, Gravar áudio e YouTube local junto à prévia
 - [x] Exibir Criar overlays na prévia quando ainda não houver overlays, preservando a revisão obrigatória dos cortes

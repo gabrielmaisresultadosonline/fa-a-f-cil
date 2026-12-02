@@ -110,9 +110,11 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
     video = styled.video;
   }
   const { videoSemEfeitos: _previous, ...rest } = next;
-  next = { ...rest, ...(withLook ? { videoSemEfeitos: base } : {}), video, videoRevision: createId() };
+  // A look changes pixels, not the timeline. Keep its revision so reopening the editor
+  // cannot rebuild tracks or invalidate overlays; only real cuts/speed changes do that.
+  next = { ...rest, ...(withLook ? { videoSemEfeitos: base } : {}), video, ...(cutPending ? { videoRevision: createId() } : {}) };
   updated = { ...updated, efeitosAplicados: look, ...(next.videoRevision ? { videoRevision: next.videoRevision } : {}) };
-  pipelineLog(`Salvando vídeo editado ${mb(video.size)}`);
+  pipelineLog(`Salvando vídeo editado ${mb(video.size)}${cutPending ? " com nova linha do tempo" : "; overlays preservados"}`);
   await saveOverlay(next);
   await saveEditor(updated);
   pipelineLog("Vídeo editado salvo");
