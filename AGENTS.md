@@ -65,3 +65,5 @@ use the editor.
 - MRO Audio Studio IA: Economy = RNNoise via FFmpeg arnndn (model pinned by SHA in install.ps1, RNNOISE_MODEL), Quality = DeepFilterNet3 with --atten-lim; UI intensity steps map to calibrated params in denoiseParams, treatment always restarts from clip.original (never chained), loudness is compensated upward only, so the voice stays natural and A/B is fair.
 - Intelligent Overlay cuts select complete transcript segments, render sequential local FFmpeg parts with owner-scoped cancellable tasks, preserve the original blob, and retime transcription before overlay generation; only completed output replaces the video, preventing partial edits and mismatched overlays.
 - Original video tracks are comparison-only and excluded from export audio; rebuilding after cuts reuses the saved editor ID so preview and exports use the same completed video.
+
+- Admin customer lists start from profiles and left-join desktop_licenses, never from installations or credit accounts, so existing site signups can receive localhost access before their first local login; GrantDesktopPlan uses the same authenticated desktopAdmin plan operation as installer management.

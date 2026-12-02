@@ -18,8 +18,9 @@ const LABEL: Record<string, string> = { mensal: "Mensal", trimestral: "Trimestra
 export function CustomerPortal() {
   const { info, signOut } = useAccount();
   const uid = info?.profile.id;
-  const license = useQuery({ queryKey: ["my-license", uid], enabled: !!uid, queryFn: async () => {
-    const { data, error } = await supabase.from("desktop_licenses").select("plan_type,expires_at,enabled,access_status").eq("user_id", uid!).maybeSingle();
+  const license = useQuery({ queryKey: ["my-license", uid], enabled: !!uid, refetchInterval: 15000, queryFn: async () => {
+    if (!uid) throw new Error("Entre novamente para consultar seu plano.");
+    const { data, error } = await supabase.from("desktop_licenses").select("plan_type,expires_at,enabled,access_status").eq("user_id", uid).maybeSingle();
     if (error) throw new Error("Não foi possível carregar seu plano.");
     return data;
   } });

@@ -88,7 +88,7 @@ export const checkCheckout = createServerFn({ method:"POST" }).middleware([requi
   const { verifiedPayment } = await import("./saas.server");
   return { paid:await verifiedPayment(data.id,data.transaction,data.slug) };
 });
-const adminInput = z.object({ action:z.enum(["read","settings","code","toggle_code","credits"]),userId:z.uuid().optional(),amount:z.number().int().min(1).max(100000).optional(),page:z.number().int().min(0).max(100000).default(0),code:z.string().max(64).optional(),codeId:z.uuid().optional(),enabled:z.boolean().optional(),token:z.string().max(500).optional(),sales:z.boolean().optional(),renderUrl:z.string().max(300).optional(),engine:z.enum(["ffmpeg","hyperframes"]).optional(),handle:z.string().min(1).max(80).optional(),model:z.string().min(1).max(80).optional(),prices:z.record(z.string(),z.unknown()).optional() });
+const adminInput = z.object({ action:z.enum(["read","settings","code","toggle_code"]),page:z.number().int().min(0).max(100000).default(0),code:z.string().max(64).optional(),codeId:z.uuid().optional(),enabled:z.boolean().optional(),token:z.string().max(500).optional(),sales:z.boolean().optional(),renderUrl:z.string().max(300).optional(),engine:z.enum(["ffmpeg","hyperframes"]).optional(),handle:z.string().min(1).max(80).optional(),model:z.string().min(1).max(80).optional(),prices:z.record(z.string(),z.unknown()).optional() });
 export const adminAction = createServerFn({ method:"POST" }).middleware([requireSupabaseAuth]).inputValidator(adminInput).handler(async ({ data,context }) => {
   const { data:admin } = await context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"});
   if (!admin) throw new Error("Acesso exclusivo da administração.");
@@ -102,10 +102,6 @@ export const adminAction = createServerFn({ method:"POST" }).middleware([require
     if (!data.codeId || data.enabled === undefined) throw new Error("Código inválido.");
     const { error } = await supabaseAdmin.from("trial_codes").update({enabled:data.enabled}).eq("id",data.codeId); if (error) throw error;
   }
-  if (data.action === "credits") {
-    if (!data.userId || !data.amount) throw new Error("Informe o cliente e a quantidade.");
-    const { error } = await supabaseAdmin.rpc("admin_grant_credits",{p_user:data.userId,p_amount:data.amount}); if (error) throw new Error("Não foi possível adicionar os créditos.");
-  }
   if (data.action === "settings") {
     if(desktopSettingsLocked(process.env['MRO_DEPLOYMENT_MODE']==="desktop",{...(data.model!==undefined?{model:data.model}:{}),...(data.engine!==undefined?{engine:data.engine}:{})}))throw new Error("Modelo e renderização são definidos pela instalação.");
     if (data.renderUrl && !/^https?:\/\//.test(data.renderUrl)) throw new Error("Endereço do servidor inválido.");
@@ -115,7 +111,7 @@ export const adminAction = createServerFn({ method:"POST" }).middleware([require
   }
   const from=data.page*25;
   const [profiles,codes,orders,usage,summary,settings,tokenStatus] = await Promise.all([
-    context.supabase.from("profiles").select("*,saas_accounts(*)",{count:"exact"}).order("created_at",{ascending:false}).range(from,from+24),
+    context.supabase.from("profiles").select("*,desktop_licenses(*)",{count:"exact"}).order("created_at",{ascending:false}).range(from,from+24),
     context.supabase.from("trial_codes").select("*,trial_claims(id)").order("created_at",{ascending:false}).limit(100),
     context.supabase.from("payment_orders").select("*,profiles(name,email)").order("created_at",{ascending:false}).range(from,from+24),
     context.supabase.from("usage_costs").select("*,profiles(name,email),generations(trial),customer:project_id").order("created_at",{ascending:false}).range(from,from+24),

@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { canPublishDesktop, desktopExpiry, desktopPlans } from "./desktopPolicy";
+import { canPublishDesktop, desktopExpiry, desktopPlans, desktopCustomerLicense } from "./desktopPolicy";
 import { desktopStorageUrl } from "./desktopStorage";
 
 type AdminClient=(typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
@@ -24,7 +24,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   if(data.action==="control"){
     if(!data.userId)throw new Error("Cliente inválido.");
-    const {error}=await supabaseAdmin.from("desktop_licenses").update({...(data.status?{access_status:data.status,enabled:data.status==="active",block_reason:data.reason||""}:{}),...(data.message!==undefined?{message:data.message,message_id:crypto.randomUUID(),message_at:new Date().toISOString()}: {})}).eq("user_id",data.userId);
+    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,...(data.status?{access_status:data.status,enabled:data.status==="active",block_reason:data.reason||""}:{}),...(data.message!==undefined?{message:data.message,message_id:crypto.randomUUID(),message_at:new Date().toISOString()}: {})});
     if(error)throw new Error("Não foi possível enviar o controle.");
   }
   if(data.action==="forceUpdate"||data.action==="clearUpdate"){
@@ -36,7 +36,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
   }
   if(data.action==="license"){
     if(!data.userId||typeof data.enabled!=="boolean")throw new Error("Cliente inválido.");
-    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,enabled:data.enabled});
+    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,enabled:data.enabled,access_status:data.enabled?"active":"paused"});
     if(error)throw new Error("Não foi possível alterar o acesso.");
   }
   if(data.action==="plan"){
@@ -70,13 +70,16 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
     }
   }
   const from=data.page*20;
-  const [licenses,installations,generations]=await Promise.all([
-    context.supabase.from("desktop_licenses").select("*,profiles(name,email)",{count:"exact"}).order("created_at",{ascending:false}).range(from,from+19),
-    context.supabase.from("desktop_installations").select("*").order("last_seen",{ascending:false}).range(from,from+19),
+  const [customers,generations]=await Promise.all([
+    context.supabase.from("profiles").select("id,name,email,created_at,desktop_licenses(*)",{count:"exact"}).order("created_at",{ascending:false}).range(from,from+19),
     context.supabase.from("desktop_generations").select("id,name,kind,width,height,duration,allow_public,published,video_path,updated_at,profiles(name,email)",{count:"exact"}).order("updated_at",{ascending:false}).range(from,from+19),
   ]);
-  if(licenses.error||installations.error||generations.error)throw new Error("Não foi possível carregar as instalações.");
+  if(customers.error||generations.error)throw new Error("Não foi possível carregar os clientes.");
+  const ids=customers.data.map(p=>p.id);
+  const installations=ids.length?await context.supabase.from("desktop_installations").select("*").in("user_id",ids).order("last_seen",{ascending:false}).limit(200):{data:[],error:null};
+  if(installations.error)throw new Error("Não foi possível carregar as instalações.");
+  const licenses=customers.data.map(p=>desktopCustomerLicense(p,p.desktop_licenses));
   const {serverVersion}=await import("./appVersion.server");
   const policy=await supabaseAdmin.from("desktop_update_policy").select("required_version,message,forced_at").maybeSingle();
-  return {serverVersion:await serverVersion(),update:policy.data||null,licenses:licenses.data,installations:installations.data,generations:generations.data,count:Math.max(licenses.count||0,generations.count||0),detail};
+  return {serverVersion:await serverVersion(),update:policy.data||null,licenses,installations:installations.data??[],generations:generations.data,count:Math.max(customers.count||0,generations.count||0),customerCount:customers.count||0,detail};
 });

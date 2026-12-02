@@ -6,7 +6,7 @@ import { AppShell } from "@/components/motion/AppShell";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/motion/AccountProvider";
-import { creditCost,planFor } from "@/lib/plans";
+
 import { deleteOverlay, listOverlays, saveOverlay, type OverlayProject } from "@/lib/overlays";
 
 export const Route = createFileRoute("/_authenticated/overlay/")({
@@ -30,7 +30,7 @@ function meta(file: File) {
 
 function OverlayHome() {
   const nav = useNavigate();
-  const {info,sales}=useAccount();
+  const {info}=useAccount();
   const [duration,setDuration]=useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [nome, setNome] = useState("");
@@ -48,8 +48,8 @@ function OverlayHome() {
     setUploadError("");
     try {
     const m = await meta(file);
-    const max=info?.admin?600:Math.max(info?.account.trial_seconds??0,sales?(planFor(info?.account.plan??"")?.maxSeconds??0):0);
-    if(Math.ceil(m.d)>max){toast.error("Vídeo acima do limite do seu plano ou teste.");return;}
+    const max=info?.localInstallation||info?.admin?600:0;
+    if(Math.ceil(m.d)>max){toast.error("Duração máxima de 600 segundos por vídeo.");return;}
     const p: OverlayProject = { id: createId(), nome: nome || file.name, criadoEm: Date.now(), atualizadoEm: Date.now(), video: file,
       largura: m.w, altura: m.h, duracao: m.d, sons, imagens, cortesAutomaticos: !!info?.localInstallation && cortes, observacoes: observacoes.trim(), overlays: [], status: "rascunho", log: [] };
     await saveOverlay(p, setUpload);
@@ -77,7 +77,7 @@ function OverlayHome() {
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={imagens} onChange={(e) => setImagens(e.target.checked)} className="h-4 w-4 accent-primary" />Pesquisar e inserir imagens reais</label>
           {info?.localInstallation && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={cortes} onChange={e => setCortes(e.target.checked)} className="h-4 w-4 accent-primary" />Cortes inteligentes antes dos overlays</label>}
           <p className="mt-2 text-xs text-muted-foreground">A IA ouve toda a fala, cria overlays animados nos momentos certos, aplica movimentos de câmera no vídeo e sons (se marcado). </p>
-          {duration>0&&duration<=600&&<p className="mt-4 text-sm text-accent">{info?.admin?"Produção administrativa":(info?.account.trial_seconds??0)>=duration?`Consumo: ${duration}s de teste`:`Consumo: ${creditCost(duration)} créditos`}</p>}
+          {duration>0&&duration<=600&&<p className="mt-4 text-sm text-accent">{duration}s · uso ilimitado durante a validade do plano</p>}
           <Button disabled={!file || upload !== null} onClick={()=>void criar()} className="mt-6 rounded-md bg-gradient-primary px-6 py-3 font-semibold text-primary-foreground shadow-glow disabled:opacity-40">
             {upload !== null && <Loader2 className="h-4 w-4 animate-spin" />}
             {upload === null ? "Criar overlays" : upload < 100 ? `Enviando vídeo ${upload}%` : "Confirmando envio…"}

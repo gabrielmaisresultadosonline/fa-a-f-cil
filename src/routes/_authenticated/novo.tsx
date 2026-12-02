@@ -8,7 +8,7 @@ import { AppShell } from "@/components/motion/AppShell";
 import { Button } from "@/components/ui/button";
 import { FORMATOS, getProject, saveProject, type Project, type ProjectConfig } from "@/lib/projects";
 import { useAccount } from "@/components/motion/AccountProvider";
-import { creditCost,planFor } from "@/lib/plans";
+
 import { reuseConfig } from "@/lib/projectBrief";
 import { voiceOptions } from '@/lib/voice.functions';
 import { Switch } from '@/components/ui/switch';
@@ -30,8 +30,8 @@ const field = "w-full rounded-md border border-input bg-background px-3 py-2 tex
 
 function Novo() {
   const nav = useNavigate();
-  const {info,sales}=useAccount();
-  const maxSeconds=info?.admin?600:Math.max(info?.account.trial_seconds??0,sales?(planFor(info?.account.plan??"")?.maxSeconds??0):0);
+  const {info}=useAccount();
+  const maxSeconds=info?.localInstallation||info?.admin?600:0;
   const { origem } = Route.useSearch();
   const [c, setC] = useState<ProjectConfig>({ nome: "", ideia: "", duracao: 20, largura: 1920, altura: 1080, estilo: "", paleta: "", publico: "", objetivo: "", idioma: "Português", velocidade: "Média", intensidade: "Alta", sons: true });
   const up = (k: keyof ProjectConfig, v: string | number) => setC((x) => ({ ...x, [k]: v }));
@@ -52,7 +52,7 @@ function Novo() {
   }, [origem]);
   async function criar() {
     if (c.voz && !voices?.configured) { toast.error('Configure ElevenLabs em Administração antes de ativar a narração.'); return; }
-    if(c.duracao>maxSeconds){toast.error("Duração acima do seu plano ou saldo de teste. Ative um código ou escolha um plano.");return;}
+    if(c.duracao>maxSeconds){toast.error("Duração máxima de 600 segundos por vídeo.");return;}
     const p: Project = { id: createId(), criadoEm: Date.now(), atualizadoEm: Date.now(), config: { ...c, nome: c.nome || c.ideia.slice(0, 40) }, pedidoOriginal: { ...c }, cenas: [], log: [], status: "rascunho",
       agentes: { diretor: "aguardando", roteirista: "aguardando", desenvolvedor: "aguardando", validador: "aguardando" } };
     await saveProject(p);
@@ -70,7 +70,7 @@ function Novo() {
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!c.imagens} onChange={(e) => setC((x) => ({ ...x, imagens: e.target.checked }))} className="h-4 w-4 accent-primary" />Pesquisar e inserir imagens reais (a IA escolhe e anima)</label>
           <div className="mt-4 space-y-3 border-t border-border pt-4"><label className="flex items-center justify-between gap-4 text-sm">Gerar narração ElevenLabs<Switch aria-label="Gerar narração ElevenLabs" checked={!!c.voz} disabled={!voices?.configured} onCheckedChange={voz => setC(x => ({ ...x, voz, voiceId: x.voiceId || voices?.voiceId || '' }))} /></label>{!voices?.configured && <p className="text-xs text-muted-foreground">ElevenLabs não configurado pela administração.</p>}{c.voz && voices?.configured && <><label className="block text-sm">Voz<select aria-label="Voz da narração" className={field} value={c.voiceId || voices.voiceId} onChange={e => setC(x => ({ ...x, voiceId: e.target.value }))}>{voices.voices.map(v => <option key={v.voice_id} value={v.voice_id}>{v.name}</option>)}</select></label><p className="text-xs text-muted-foreground">Fala contínua em {c.idioma}, ajustada a {c.duracao}s. Consumo adicional na conta ElevenLabs configurada.</p></>}</div>
           <p className="mt-2 text-xs text-muted-foreground">Só a ideia já basta: campos vazios são decididos pelo Diretor Criativo.</p>
-          <p className="mt-5 text-sm text-accent">{info?.admin?"Produção administrativa":(info?.account.trial_seconds??0)>=c.duracao?`Consumo: ${c.duracao}s do teste de ${info?.account.trial_seconds}s restantes`:`Consumo: ${creditCost(c.duracao)} créditos • saldo ${info?.account.credits??0}`}</p>
+          <p className="mt-5 text-sm text-accent">{info?.admin&&!info.localInstallation?"Produção administrativa":"Uso ilimitado durante a validade do plano"}</p>
           <Button disabled={c.duracao>maxSeconds || carregando || c.ideia.trim().length < 10} onClick={criar}
             className="mt-6 inline-flex items-center gap-2 rounded-md bg-gradient-primary px-6 py-3 font-semibold text-primary-foreground shadow-glow disabled:opacity-40">
             <Sparkles className="h-4 w-4" />{carregando ? "Carregando pedido…" : "Iniciar produção"}

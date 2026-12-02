@@ -1,4 +1,13 @@
 import { z } from "zod";
+import type { Database } from "@/integrations/supabase/types";
+
+/** Every central signup is manageable before a first localhost login; missing licenses never grant access. */
+export function desktopCustomerLicense(profile: { id: string; name: string; email: string; created_at: string }, license: Database["public"]["Tables"]["desktop_licenses"]["Row"] | null) {
+  return {
+    enabled: false, plan_type: null, expires_at: null, access_status: "active", block_reason: "", message: "", message_id: null, message_at: null,
+    created_at: profile.created_at, ...license, user_id: profile.id, profiles: { name: profile.name, email: profile.email },
+  };
+}
 
 export const desktopPlans = ["mensal", "trimestral", "semestral", "anual", "vitalicio"] as const;
 /** Plans offered today (single price, unlimited use); "vitalicio" stays valid only for licenses granted earlier. */
