@@ -28,6 +28,16 @@ beforeEach(() => {
 });
 
 describe("Overlay generation integration", () => {
+  it('reports the original cut error even when saving its warning also loses the session', async () => {
+    const p=project();p.cortesAutomaticos=true;const original=p.video,update=vi.fn();
+    mocks.autoCut.mockRejectedValueOnce(new Error('Serviço local de sessão indisponível.'));
+    mocks.saveOverlay.mockRejectedValueOnce(new Error('Entre na sua conta'));
+    await expect(runOverlayPipeline(p,update)).resolves.toBeUndefined();
+    expect(p.video).toBe(original);expect(p.status).toBe('erro');
+    expect(p.log.some(entry=>entry.msg==='Serviço local de sessão indisponível.')).toBe(true);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({status:'erro'}));
+    expect(mocks.callAgent).not.toHaveBeenCalled();
+  });
   it('cuts before planning overlays and passes the edited timing to the planner', async () => {
     const p = project(); p.cortesAutomaticos = true;
     const original = p.video;

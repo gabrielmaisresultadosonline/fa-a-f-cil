@@ -1,0 +1,13 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { OverlayProject } from './overlays';
+const m=vi.hoisted(()=>({save:vi.fn(),fetch:vi.fn(),agent:vi.fn()}));
+vi.mock('./overlays',()=>({saveOverlay:m.save}));
+vi.mock('./renderAuth',()=>({renderFetch:m.fetch}));
+vi.mock('./serverRender',()=>({servidorUrl:()=>'/render'}));
+vi.mock('./ai',()=>({callAgent:m.agent}));
+vi.mock('./transcribe',()=>({transcribe:vi.fn()}));
+import { autoCutOverlay } from './autoCutPipeline';
+const project=():OverlayProject=>({id:'p',nome:'Teste',criadoEm:1,atualizadoEm:1,video:new Blob(['original']),largura:320,altura:180,duracao:4,sons:true,status:'produzindo',overlays:[],log:[],cortesAutomaticos:true,originalTranscricao:[{inicio:0,fim:1,texto:'Uma frase completa.'},{inicio:2,fim:3,texto:'Conclusão.'}]});
+beforeEach(()=>{vi.resetAllMocks();m.agent.mockResolvedValue({text:'{"manter":[0,1]}'});m.save.mockResolvedValue(undefined);m.fetch.mockResolvedValueOnce(Response.json({tarefa:'task'})).mockResolvedValueOnce(Response.json({fase:'concluido',progresso:100,concluidos:2,durations:[1.12,1.12],duracao:2.24})).mockResolvedValueOnce(new Response(new Blob(['edited'],{type:'video/mp4'})));});
+it('does not replace the original when saving the complete edited video fails',async()=>{const p=project(),source=p.video;m.save.mockRejectedValueOnce(new Error('Entre na sua conta'));await expect(autoCutOverlay(p,vi.fn(),new AbortController().signal)).rejects.toThrow('Entre na sua conta');expect(p.video).toBe(source);expect(p.duracao).toBe(4);expect(p.cortesAutomaticos).toBe(true);});
+it('saves edited output and original before updating the preview',async()=>{const p=project(),source=p.video,update=vi.fn();await autoCutOverlay(p,update,new AbortController().signal);expect(p.video).not.toBe(source);expect(p.originalVideo).toBe(source);expect(p.duracao).toBe(2.24);expect(p.cortesAutomaticos).toBe(false);expect(m.save).toHaveBeenCalledWith(expect.objectContaining({originalVideo:source,duracao:2.24}));});

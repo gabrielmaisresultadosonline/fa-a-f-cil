@@ -8,8 +8,10 @@ import { homedir } from 'node:os';
 import { localCredentials } from '../local-env.mjs';
 import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, waitUntilReady, LoginStageError } from './desktop-account.mjs';
-import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, ownedMediaBytes } from './native/diagnostics.mjs';
+import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, safeCutLog, ownedMediaBytes } from './native/diagnostics.mjs';
+import { isRefreshRequest, proxyFailure, failureCode, singleFlight } from './native/session-proxy.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -28,18 +30,19 @@ await persist();
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function body(req){let s='';for await(const b of req){s+=b;if(s.length>10000)throw new Error('Pedido inválido.');}return JSON.parse(s||'{}');}
 async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error(`Operação local recusada (${r.status}).`);return r.status===204?null:r.json();}
-async function central(data,token=session.accessToken){let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});}catch{throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo});return j;}
+async function central(data,token=session.accessToken){let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});}catch(e){console.error(`[CENTRAL] ação=${data.action} causa=${failureCode(e)}`);throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo,status:r.status>=500?503:403});return j;}
 // Serialize refresh-token rotation, login and durable session updates.
 let chain=Promise.resolve();
 const events = new Map();
+const coalesceAccess = singleFlight();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
-async function access(userId,{controlOnly=false,studioActive=false}={}){return locked(async()=>{
+async function access(userId,{controlOnly=false,studioActive=false}={}){return coalesceAccess(`${userId}:${controlOnly}:${studioActive}`,()=>locked(async()=>{
   if(!session.localUserId||session.localUserId!==userId||!session.refreshToken)throw new Error('Entre com sua conta MotionMRO.');
   if(!session.expiresAt||session.expiresAt*1000<Date.now()+60000){Object.assign(session,await central({action:'refresh',refreshToken:session.refreshToken}));await persist();}
   const result=await central({action:'check',installationId:session.installationId,version,studioActive});
   if(!result.allowed&&!controlOnly)throw new Error(result.reason||'Acesso bloqueado pela administração.');
   return result;
-});}
+}));}
 async function login(email,password){return locked(async()=>{
   email=normalizeEmail(email);
   // Step 1: e-mail, password and plan are validated online by https://motionmro.com.br only.
@@ -115,15 +118,24 @@ http.createServer(async(req,res)=>{
     if(req.headers.authorization!==`Bearer ${secret}`)return json(res,403,{erro:'Acesso recusado.'});
     const d=await body(req);if(req.url==='/license'){await access(d.userId);return json(res,200,{ok:true});}
     return json(res,404,{erro:'Indisponível.'});
-  }catch{return json(res,403,{erro:'Acesso local não confirmado.'});}
+  }catch(e){const failure=proxyFailure(e);console.error(`[LICENÇA] causa=${failure.code} HTTP=${failure.status}`);return json(res,failure.status,{erro:failure.message});}
 }).listen(4410,'127.0.0.1');
 
 // Browser origin proxy: no LAN exposure, no permissive CORS, Host/Origin checks prevent DNS rebinding/CSRF.
 http.createServer(async(req,res)=>{
+  let userId, operation='Estúdio', started=Date.now(), detail='';
+  res.once('finish',()=>{
+    if(!userId)return;
+    const record={time:new Date().toISOString(),operation,status:res.statusCode,elapsedMs:Date.now()-started,...(detail?{detail}:{})};
+    events.set(userId,[...(events.get(userId)||[]),record].slice(-200));
+    console.log(`[LOCAL] ${record.time} ${record.operation} status=${record.status} tempo=${record.elapsedMs}ms${detail?' '+detail:''}`);
+  });
   try{
     if(!['localhost:8085','127.0.0.1:8085'].includes(req.headers.host))return json(res,403,{erro:'Origem inválida.'});
     if(req.headers.origin&&!['http://localhost:8085','http://127.0.0.1:8085'].includes(req.headers.origin))return json(res,403,{erro:'Origem inválida.'});
     const u=new URL(req.url,'http://localhost:8085');
+    operation=operationName(u.pathname);
+    const refreshing=isRefreshRequest(u.pathname,req.method,u.searchParams.get('grant_type'));
     if(req.method==='GET'&&['/','/cadastro','/planos'].includes(u.pathname)){
       res.writeHead(302,{Location:'/dashboard','Cache-Control':'no-store'});return res.end();
     }
@@ -137,10 +149,9 @@ http.createServer(async(req,res)=>{
     }
     if(['/auth/v1/signup','/auth/v1/admin/users','/auth/v1/recover','/auth/v1/otp','/auth/v1/magiclink'].some(p=>u.pathname.startsWith(p)))return json(res,403,{erro:'Cadastre ou gerencie sua conta em https://motionmro.com.br.'});
     const auth=req.headers.authorization;
-    let userId;
-    if(auth?.startsWith('Bearer ')&&auth!==`Bearer ${db.publishable}`){
-      const r=await fetch(db.url+'/auth/v1/user',{headers:{apikey:db.publishable,Authorization:auth}});
-      if(!r.ok)throw new Error('Entre novamente.');userId=(await r.json()).id;if(!['/auth/v1/logout','/desktop/control','/auth/v1/user'].includes(u.pathname))await access(userId);
+    if(auth?.startsWith('Bearer ')&&auth!==`Bearer ${db.publishable}`&&!refreshing){
+      const r=await fetch(db.url+'/auth/v1/user',{headers:{apikey:db.publishable,Authorization:auth},signal:AbortSignal.timeout(8000)});
+      if(!r.ok)throw Object.assign(new Error(r.status>=500?'O serviço local de sessão não respondeu.':'Entre novamente para renovar sua sessão.'),{status:r.status>=500?503:401});userId=(await r.json()).id;if(!['/auth/v1/logout','/desktop/control','/auth/v1/user','/desktop/logs'].includes(u.pathname))await access(userId);
     }
     if(u.pathname==='/desktop/control'&&req.method==='GET'){
       if(!userId)throw new Error('Entre na conta.');
@@ -158,7 +169,7 @@ http.createServer(async(req,res)=>{
       }
       if(req.method!=='GET')return json(res,405,{erro:'Operação indisponível.'});
       if(u.pathname==='/desktop/license'){const l=await access(userId);return json(res,200,{licenseExpiresAt:l.licenseExpiresAt||null,name:l.name||'',plan:l.plan});}
-      if(u.pathname==='/desktop/logs')return json(res,200,{entries:events.get(userId)||[],services:await localParts(),youtube:await safeYoutubeLog(state,userId)});
+      if(u.pathname==='/desktop/logs')return json(res,200,{entries:events.get(userId)||[],services:await localParts(),youtube:await safeYoutubeLog(state,userId),cuts:await safeCutLog(state,userId)});
       const license=await access(userId),projects=[];
       for(let offset=0;;offset+=100){
         const page=await local(`/rest/v1/customer_projects?user_id=eq.${userId}&kind=in.(motion,overlay)&select=data&order=id&limit=100&offset=${offset}`);
@@ -172,22 +183,16 @@ http.createServer(async(req,res)=>{
       if(!userId)throw new Error('Entre na conta.');const d=await body(req);if(typeof d.enabled!=='boolean')throw new Error('Opção inválida.');
       await locked(async()=>{await central({action:'consent',installationId:session.installationId,enabled:d.enabled});session.allowPublic=d.enabled;await persist();});return json(res,200,{ok:true});
     }
-    if(u.pathname.startsWith('/auth/v1/token')){if(!session.localUserId)throw new Error('Entre com sua conta.');await access(session.localUserId);}
+    if(u.pathname.startsWith('/auth/v1/token')){if(!session.localUserId)throw new Error('Entre com sua conta.');userId=session.localUserId;await access(userId);}
     const isBackend=/^\/(auth|rest|storage|realtime)\/v1\//.test(u.pathname);
     const isRender=u.pathname.startsWith('/render');
     const target=isBackend?db.url:isRender?`http://127.0.0.1:${PORTS.render}`:`http://127.0.0.1:${PORTS.app}`;
     const path=isRender?u.pathname.slice(7)||'/':u.pathname;
-    const headers={};for(const[k,v]of Object.entries(req.headers))if(v!==undefined&&!['content-length','connection','transfer-encoding','keep-alive','upgrade','expect','proxy-connection','te','trailer'].includes(k))headers[k]=Array.isArray(v)?v.join(', '):v;
-    const started=Date.now();
-    res.once('finish',()=>{
-      if(!userId)return;
-      const record={time:new Date().toISOString(),operation:operationName(u.pathname),status:res.statusCode,elapsedMs:Date.now()-started};
-      events.set(userId,[...(events.get(userId)||[]),record].slice(-200));
-      console.log(`[LOCAL] ${record.time} ${record.operation} status=${record.status} tempo=${record.elapsedMs}ms`);
-    });
+    const headers={};for(const[k,v]of Object.entries(req.headers))if(v!==undefined&&!['host','content-length','connection','transfer-encoding','keep-alive','upgrade','expect','proxy-connection','te','trailer'].includes(k))headers[k]=Array.isArray(v)?v.join(', '):v;
+    if(refreshing){headers.apikey=db.publishable;delete headers.authorization;}
     const upstream=await fetch(target+path+u.search,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),redirect:'manual'});
     const h=Object.fromEntries(upstream.headers);delete h['content-encoding'];delete h['content-length'];delete h['transfer-encoding'];
     const cookies=upstream.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies;
-    res.writeHead(upstream.status,h);if(upstream.body)Readable.fromWeb(upstream.body).pipe(res);else res.end();
-  }catch(e){const m=e.message||'Acesso não confirmado.';json(res,e instanceof LoginStageError?e.status:403,{erro:m,msg:m,error_description:m});}
+    res.writeHead(upstream.status,h);if(upstream.body)await pipeline(Readable.fromWeb(upstream.body),res);else res.end();
+  }catch(e){const failure=proxyFailure(e);detail=`${failure.message} (causa: ${failure.code})`;console.error(`[LOCAL FALHA] ${operation} HTTP=${failure.status} causa=${failure.code}`);if(!res.headersSent)json(res,failure.status,{erro:failure.message,msg:failure.message,error_description:failure.message});else res.destroy();}
 }).listen(8085,'127.0.0.1',()=>console.log('MotionMRO local disponível em http://localhost:8085'));

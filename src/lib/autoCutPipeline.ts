@@ -51,10 +51,11 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
         const output = await renderFetch(`${taskUrl}/video`, { signal });
         if (!output.ok) throw new Error('Não foi possível ler o vídeo editado.');
         const edited = await output.blob(); signal.throwIfAborted();
-        p.originalVideo = source; p.originalDuration = duration; p.originalTranscricao = transcript;
-        p.video = edited; p.duracao = data.duracao ?? ranges.reduce((sum, r) => sum + r.fim - r.inicio, 0);
-        p.transcricao = retimeTranscript(transcript, timedRanges); p.cutRanges = timedRanges; p.cortesAutomaticos = false;
-        p.overlays = []; await saveOverlay(p); update({ ...p }); return;
+        const completed: OverlayProject = { ...p, originalVideo:source, originalDuration:duration, originalTranscricao:transcript,
+          video:edited, duracao:data.duracao ?? ranges.reduce((sum,r)=>sum+r.fim-r.inicio,0),
+          transcricao:retimeTranscript(transcript,timedRanges), cutRanges:timedRanges, cortesAutomaticos:false, overlays:[] };
+        // Commit the complete saved output before replacing the preview or its original blob.
+        await saveOverlay(completed); Object.assign(p,completed); update({ ...p }); return;
       }
       await new Promise(resolve => setTimeout(resolve, 700));
     }

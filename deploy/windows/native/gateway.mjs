@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import postgres from 'postgres';
 import { readNative, signJwt, verifyJwt, state, PORTS } from './common.mjs';
+import { authClaims } from './session-proxy.mjs';
 
 const scrypt = promisify(scryptCb);
 const cfg = readNative();
@@ -49,9 +50,9 @@ async function session(u) {
   const access = signJwt({ aud: 'authenticated', exp: now + SESSION_SECONDS, iat: now, iss: 'motionmro-local', sub: u.id, email: u.email, role: 'authenticated', aal: 'aal1', session_id: randomUUID(), app_metadata: u.raw_app_meta_data, user_metadata: u.raw_user_meta_data, is_anonymous: false }, cfg.jwtSecret);
   return { access_token: access, token_type: 'bearer', expires_in: SESSION_SECONDS, expires_at: now + SESSION_SECONDS, refresh_token: refresh, user: userJson(u) };
 }
-function caller(req) {
+function caller(req, refreshing = false) {
   const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const claims = verifyJwt(bearer || req.headers.apikey, cfg.jwtSecret);
+  const claims = authClaims(bearer, req.headers.apikey, token => verifyJwt(token, cfg.jwtSecret), refreshing);
   return claims || null;
 }
 const validEmail = (e) => typeof e === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254;
@@ -77,7 +78,7 @@ async function updateUser(id, d) {
 }
 
 async function auth(req, res, path, url) {
-  const who = caller(req);
+  const who = caller(req, path === '/token' && req.method === 'POST' && url.searchParams.get('grant_type') === 'refresh_token');
   if (!who) return fail(res, 401, 'Chave de acesso inválida.', 'no_authorization');
   if (path === '/token' && req.method === 'POST') {
     const d = await readBody(req);

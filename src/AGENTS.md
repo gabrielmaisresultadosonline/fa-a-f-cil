@@ -1,1 +1,2 @@
 - Admin lists start from profiles left-joined to desktop_licenses, not installation or credit records, so site signups can receive local access before installing; shared GrantDesktopPlan calls the authenticated desktopAdmin operation.
+- Autocut publishes a new video only after saving the complete output, keeps failure reporting usable when storage/auth is down, and detaches video sources before revoking blob URLs to prevent stale preview loads.

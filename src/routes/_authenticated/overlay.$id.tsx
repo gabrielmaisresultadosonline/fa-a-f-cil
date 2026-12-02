@@ -61,16 +61,17 @@ function OverlayEditor() {
   useEffect(() => {
     if (!p?.video) { setUrl(''); return; }
     const next = URL.createObjectURL(p.video); setUrl(next);
-    return () => URL.revokeObjectURL(next);
+    const element=video.current;
+    return () => { if(element?.getAttribute('src')===next){element.pause();element.removeAttribute('src');element.load();}URL.revokeObjectURL(next); };
   }, [p?.video]);
   useEffect(() => () => cutController.current?.abort(), []);
 
-  async function start(proj: OverlayProject) { setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); } finally { cutController.current = null; setBusy(false); } }
+  async function start(proj: OverlayProject) { setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); } catch(error) { toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { cutController.current = null; setBusy(false); } }
   useEffect(() => {
     getOverlay(id).then((proj) => {
       setP(proj);
       if (proj && iniciar && !started.current && proj.status === "rascunho") { started.current = true; void start(proj); }
-    });
+    }).catch(error=>{setP(null);toast.error(error instanceof Error?error.message:'Não foi possível abrir o projeto.');});
   }, [id, iniciar]);
 
   useEffect(() => {

@@ -7,6 +7,13 @@ export async function renderHeaders() {
 export async function renderFetch(url:string,init?:RequestInit) {
   const headers=new Headers(init?.headers);
   const auth=await renderHeaders(); headers.set("Authorization",auth.Authorization);
+  const response=await fetch(url,{...init,headers});
+  // Only an expired session is refreshed; license/owner refusals (403) stay refused.
+  if(response.status!==401)return response;
+  const {data,error}=await supabase.auth.refreshSession();
+  if(error||!data.session)return response;
+  await response.body?.cancel();
+  headers.set("Authorization",`Bearer ${data.session.access_token}`);
   return fetch(url,{...init,headers});
 }
 export async function renderDownload(url:string,name:string) {

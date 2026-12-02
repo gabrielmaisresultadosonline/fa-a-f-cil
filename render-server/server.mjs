@@ -266,8 +266,9 @@ const server = http.createServer(async (req, res) => {
   if (path === "/tutorials" && req.method === "GET") return json(res,200,publicTutorials(await tutorials.read()));
   const tutorialFile=/^\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
   if(tutorialFile&&["GET","HEAD"].includes(req.method)){try{return await tutorials.stream(req,res,tutorialFile[1]);}catch{if(!res.headersSent)return json(res,404,{erro:"Tutorial indisponível."});return res.destroy();}}
+  let diagnosticUser;
   try {
-    const user=await authenticate(req);
+    const user=await authenticate(req); diagnosticUser=user.id;
     if(path.startsWith("/admin/tutorials")){
       await assertAdministrator(user);
       if(process.env.MRO_DEPLOYMENT_MODE==="desktop")throw new Error("Gerencie os tutoriais no domínio principal.");
@@ -360,11 +361,13 @@ const server = http.createServer(async (req, res) => {
       if ([...cutTasks.values()].some(t => t.user === user.id && !t.done)) return json(res, 409, { erro: 'Já há uma edição em andamento.' });
       const id = randomUUID(), dir = join(MEDIA_DIR, `cut-${id}`), controller = new AbortController();
       const task = { user: user.id, dir, controller, progresso: 0, concluidos: 0, fase: 'preparando', done: false };
+      const cutLog = message => console.log(`MRO_CUT ${user.id} ${new Date().toISOString()} ${message}`);
+      cutLog('iniciando');
       cutTasks.set(id, task);
       const deadline = setTimeout(() => controller.abort(), 30 * 60 * 1000); deadline.unref();
-      cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => Object.assign(task, progress))
-        .then(result => Object.assign(task, result, { done: true, fase: 'concluido', progresso: 100 }))
-        .catch(error => { task.erro = controller.signal.aborted ? 'Edição interrompida.' : String(error?.message || error); task.done = true; })
+      cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => { Object.assign(task, progress); if(progress.fase==='cortando')cutLog(`cortando ${progress.concluidos}/${cuts.length}`); })
+        .then(result => { Object.assign(task, result, { done: true, fase: 'concluido', progresso: 100 });cutLog('concluido'); })
+        .catch(error => { task.erro = controller.signal.aborted ? 'Edição interrompida.' : String(error?.message || error); task.done = true;cutLog(`falha ${controller.signal.aborted?'interrompido':'processamento'}`); })
         .finally(() => { clearTimeout(deadline); setTimeout(() => { cutTasks.delete(id); void rm(dir, { recursive: true, force: true }); }, 600000).unref(); });
       return json(res, 202, { tarefa: id });
     }
@@ -502,8 +505,11 @@ const server = http.createServer(async (req, res) => {
     }
     return json(res, 405, { erro: "Operação indisponível" });
   } catch (e) {
-    console.warn("Operação recusada:",e?.message||"erro");
-    if (!res.headersSent) json(res, 400, { erro: String(e?.message || e) });
+    const code=e?.cause?.code;
+    const safeCode=typeof code==='string'&&/^[A-Z][A-Z0-9_]{1,50}$/.test(code)?code:'';
+    if(path.startsWith('/media/autocut')&&diagnosticUser)console.log(`MRO_CUT ${diagnosticUser} ${new Date().toISOString()} falha ${safeCode?'conexao':'autenticacao'}${safeCode?' '+safeCode:''}`);
+    console.warn("Operação recusada:",req.method,path,e?.message||"erro",safeCode);
+    if (!res.headersSent) json(res, e?.status|| (safeCode?503:400), { erro: String(e?.message || e) });
     else res.destroy();
   }
 });

@@ -58,11 +58,14 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
   } catch (e) {
     if (signal.aborted) {
       p.status = 'rascunho'; p.cortesAutomaticos = false;
-      await completeGeneration({data:{projectId:p.id}});
-      await push('Edição interrompida. Nenhum corte incompleto foi aplicado; o original está preservado.');
-      return;
+      p.log.push({t:Date.now(),msg:'Edição interrompida. Nenhum corte incompleto foi aplicado; o original está preservado.'});
+    } else {
+      p.status = "erro";
+      p.log.push({t:Date.now(),msg:e instanceof Error?e.message:"Erro desconhecido"});
     }
-    p.status = "erro"; await push(e instanceof Error ? e.message : "Erro desconhecido");
+    onUpdate({ ...p });
+    try { await saveOverlay(p); }
+    catch { p.log.push({t:Date.now(),msg:'Não foi possível salvar o aviso. O vídeo original permanece preservado; verifique Sessão local e Cortes automáticos em Logs.'});onUpdate({ ...p }); }
   }
 }
 

@@ -29,7 +29,8 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
   useEffect(() => {
     if (!source) { setUrl(''); return; }
     const next = URL.createObjectURL(source); setUrl(next);
-    return () => URL.revokeObjectURL(next);
+    const element=videoRef.current;
+    return () => { if(element?.getAttribute('src')===next){element.pause();element.removeAttribute('src');element.load();}URL.revokeObjectURL(next); };
   }, [source]);
   useEffect(() => {
     const el = box.current; if (!el || editor.modulo !== "overlay") return;

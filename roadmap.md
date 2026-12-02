@@ -1,4 +1,10 @@
 # Roadmap MotionMRO
+## Falhas de acesso nos cortes automáticos
+- [x] Corrigir renovação de sessão e distinguir falha de conexão de bloqueio real; renovação passa pelo plano central e token local válido, bloqueios não são contornados
+- [x] Registrar causa dos cortes e acesso em Logs, sem expor tokens; etapas de cortes e códigos de conexão são filtrados por proprietário
+- [x] Preservar vídeo original e evitar erro não tratado quando o salvamento falhar; substituir vídeo somente após salvar e soltar prévia antes de revogar URL
+- [x] 40 testes passaram, incluindo MP4 realmente cortado, interrupção, sessão expirada, falha de salvamento e isolamento dos logs; conta temporária recuperou original 4s e editado 2.02s no editor, sem erros de navegador
+- [ ] Confirmar cortes completos na instalação Windows — depende de ATUALIZAR no PC e dos tokens do cliente; falha real dessa máquina não reproduzida aqui
 ## Cadastros unificados e planos sem créditos
 - [x] Listar todos os cadastrados no Admin, inclusive sem instalação, e liberar os mesmos planos reconhecidos no localhost
 - [x] Retirar liberação e exibição de créditos, mantendo custos administrativos e projetos existentes

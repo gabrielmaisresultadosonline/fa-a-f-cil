@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanCompleted, productionMetrics, safeYoutubeLog } from './diagnostics.mjs';
+import { cleanCompleted, productionMetrics, safeYoutubeLog, safeCutLog, operationName } from './diagnostics.mjs';
 test('limpeza remove somente MP4 concluído do proprietário já sincronizado', async () => {
   const state = await mkdtemp(join(tmpdir(), 'mro-diag-'));
   try {
@@ -26,4 +26,14 @@ test('logs não mostram sessões nem registros de outra conta', async () => {
   const state=await mkdtemp(join(tmpdir(),'mro-logs-'));
   try { await mkdir(join(state,'logs'));await writeFile(join(state,'logs','render.log'),'cookie=synthetic\nMRO_YOUTUBE other 2026-11-30T21:45:00.000Z concluido\nMRO_YOUTUBE owner 2026-11-30T21:45:00.000Z falha browser\nMRO_YOUTUBE owner token=synthetic\n');assert.deepEqual(await safeYoutubeLog(state,'owner'),['2026-11-30T21:45:00.000Z falha browser']); }
   finally {await rm(state,{recursive:true,force:true});}
+});
+test('cut logs include real stages and network codes but never credentials or another owner',async()=>{
+  const state=await mkdtemp(join(tmpdir(),'mro-cut-logs-'));
+  try {
+    await mkdir(join(state,'logs'));
+    await writeFile(join(state,'logs','render.log'),'MRO_CUT other 2026-12-02T04:00:00.000Z concluido\nMRO_CUT owner 2026-12-02T04:00:00.000Z cortando 1/3\nMRO_CUT owner 2026-12-02T04:00:01.000Z falha conexao ECONNREFUSED\nMRO_CUT owner token=fixture\nMRO_CUT owner 2026-12-02T04:00:01.000Z falha conexao Bearer fixture\n');
+    assert.deepEqual(await safeCutLog(state,'owner'),['2026-12-02T04:00:00.000Z cortando 1/3','2026-12-02T04:00:01.000Z falha conexao ECONNREFUSED']);
+    assert.equal(operationName('/render/media/autocut/task'),'Cortes automáticos');
+    assert.equal(operationName('/auth/v1/user'),'Sessão local');
+  } finally {await rm(state,{recursive:true,force:true});}
 });

@@ -58,12 +58,23 @@ export async function diskFree(state) {
   try { const s = await statfs(state); return s.bavail * s.bsize; } catch { return null; }
 }
 export function operationName(path) {
+  if (path.includes('/media/autocut')) return 'Cortes automáticos';
+  if (path.startsWith('/auth/')) return 'Sessão local';
   if (path.includes('/media/youtube') || path.includes('/media/tarefa/')) return 'YouTube';
   if (path.startsWith('/render')) return 'Renderizador';
   if (path.startsWith('/storage/')) return 'Arquivos locais';
   if (path.startsWith('/rest/')) return 'Banco local';
   if (path.startsWith('/_serverFn/')) return 'Geração / configurações';
   return 'Estúdio';
+}
+export async function safeCutLog(state, userId) {
+  const h = await open(join(state, 'logs', 'render.log'), 'r').catch(() => null);
+  if (!h) return [];
+  try {
+    const s = await h.stat(), length = Math.min(65536, s.size), b = Buffer.alloc(length);
+    await h.read(b, 0, length, Math.max(0, s.size - length));
+    return b.toString().split(/\r?\n/).filter(line => line.startsWith(`MRO_CUT ${userId} `)).map(line => line.slice(`MRO_CUT ${userId} `.length)).filter(line => /^\d{4}-[\dT:.Z-]+ (iniciando|cortando \d+\/\d+|concluido|falha (interrompido|processamento|autenticacao|conexao)( [A-Z][A-Z0-9_]{1,50})?)$/.test(line)).slice(-100);
+  } finally { await h.close(); }
 }
 export async function safeYoutubeLog(state, userId) {
   // Read a bounded tail, then accept only controlled diagnostics tagged for this owner.
