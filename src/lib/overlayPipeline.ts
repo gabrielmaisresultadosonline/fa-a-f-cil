@@ -23,10 +23,12 @@ function observationBrief(p: OverlayProject) {
 export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void, signal: AbortSignal = new AbortController().signal) {
   if(p.awaitingReview){onUpdate({...p});return;}
   const startedAt=Date.now();
-  const push = async (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); await saveOverlay(p); onUpdate({ ...p }); };
+  const push = async (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); await saveOverlay(p); };
+  const say = (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); };
   p.status = "produzindo";
   pipelineLog(`Overlay ${p.id.slice(0, 8)}: início, vídeo ${mb(p.video.size)}, ${p.duracao.toFixed(1)}s, transcrição ${p.transcricao?.length ?? 0} trechos`);
   try {
+    say('Verificando sua conta e liberando a criação…');
     await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
     if (p.cortesAutomaticos) {
       await autoCutOverlay(p, onUpdate, signal);

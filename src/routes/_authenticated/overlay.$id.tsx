@@ -45,6 +45,28 @@ function camera(kind: string | undefined, dur: number): CSSProperties {
   }
 }
 
+function LiveLog({ log }: { log: OverlayProject['log'] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const recent = log.slice(-8).reverse();
+  const last = recent[0];
+  const first = log.slice().reverse().find((l) => /Iniciando a criação|Verificando sua conta/.test(l.msg)) ?? last;
+  const fmt = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const hora = (t: number) => new Date(t).toLocaleTimeString('pt-BR');
+  return (
+    <div role="status" aria-live="polite" aria-label="Acompanhamento em tempo real" className="space-y-2 rounded-lg border border-primary/40 bg-card p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
+        <span className="flex min-w-0 items-center gap-2 font-semibold"><Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" /><span className="truncate">{last?.msg ?? 'Iniciando…'}</span></span>
+        <span className="font-mono text-xs text-muted-foreground">{first ? fmt(now - first.t) : '0:00'}</span>
+      </div>
+      {last && <p className="text-xs text-muted-foreground">Etapa atual há {fmt(now - last.t)}</p>}
+      <ol className="max-h-40 space-y-1 overflow-auto font-mono text-xs">
+        {recent.map((l, i) => <li key={`${l.t}-${i}`} className={i === 0 ? 'text-foreground' : 'text-muted-foreground'}><span className="text-primary">{hora(l.t)}</span> {l.msg}</li>)}
+      </ol>
+    </div>
+  );
+}
+
 function OverlayEditor() {
   const { id } = Route.useParams();
   const navigate=Route.useNavigate();
@@ -80,7 +102,7 @@ function OverlayEditor() {
     return () => { mounted.current=false;off?.(); };
   }, [id]);
 
-  async function start(proj: OverlayProject) { if(running.current)return;running.current=true;setBusy(true); try { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current){await getOrCreateEditor('overlay',proj.id,true);if(mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
+  async function start(proj: OverlayProject) { if(running.current)return;running.current=true;setBusy(true); proj.log.push({ t: Date.now(), msg: 'Iniciando a criação dos overlays…' }); setP({ ...proj }); try { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current){await getOrCreateEditor('overlay',proj.id,true);if(mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
   const retry = useAutoContinue({ id, status: p?.status, busy, awaitingReview: p?.awaitingReview, run: attempt => {
     if (!p) return;
     p.log.push({ t: Date.now(), msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
@@ -171,6 +193,7 @@ function OverlayEditor() {
             {p.overlays.length === 0 && !busy && <Button size="sm" disabled={srv} onClick={() => void start(p)} title={p.awaitingReview ? 'Revise os cortes no editor antes de criar os overlays.' : 'Criar os overlays deste vídeo'}><Wand2 />Criar overlays</Button>}
             <span className="ml-auto font-mono text-xs text-muted-foreground">{p.overlays.filter((x) => x.html).length}/{p.overlays.length} overlays · {p.duracao.toFixed(1)}s</span>
           </div>
+          {busy && !p.cutProgress && <LiveLog log={p.log} />}
           <div className="flex gap-2 overflow-x-auto rounded-lg border border-border bg-card p-3">
             {p.overlays.length === 0 && <span className="text-sm text-muted-foreground">{busy ? "A IA está ouvindo o vídeo…" : "Sem overlays ainda."}</span>}
             {p.overlays.map((x, i) => (
