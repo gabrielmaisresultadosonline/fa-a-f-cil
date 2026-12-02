@@ -59,7 +59,16 @@ export async function transcribe(video: Blob, projectId: string, onSegments?: (s
     const offset = start / 32000;
     const total = Math.ceil(pcm.length / chunkBytes), part = start / chunkBytes + 1;
     pipelineLog(`Transcrição: enviando minuto ${part}/${total}`);
-    const segments = await transcribeAudio({ data: fd }).catch((e: unknown) => { pipelineLog(`Transcrição: falha no minuto ${part}/${total} — ${e instanceof Error ? e.message : "erro"}`); throw e; });
+    let segments: Segmento[] = [];
+    for (let attempt = 1; ; attempt++) {
+      try { segments = await transcribeAudio({ data: fd }); break; }
+      catch (e) {
+        const msg = e instanceof Error ? e.message : "erro";
+        pipelineLog(`Transcrição: falha no minuto ${part}/${total} (tentativa ${attempt}/4) — ${msg}`);
+        if (attempt >= 4 || signal?.aborted || !/fetch failed|failed to fetch|network|conex|503|502|504|tempo/i.test(msg)) throw new Error(/fetch failed|failed to fetch/i.test(msg) ? `A conexão caiu ao transcrever o minuto ${part}/${total}. Confira a internet e clique em Continuar.` : msg);
+        await new Promise(r => setTimeout(r, 2000 * attempt));
+      }
+    }
     signal?.throwIfAborted();
     result.push(...segments.map(s => ({ ...s, inicio: s.inicio + offset, fim: s.fim + offset })));
     onSegments?.([...result]);

@@ -122,7 +122,7 @@ http.createServer(async(req,res)=>{
 }).listen(4410,'127.0.0.1');
 
 // Browser origin proxy: no LAN exposure, no permissive CORS, Host/Origin checks prevent DNS rebinding/CSRF.
-http.createServer(async(req,res)=>{
+const bridgeServer=http.createServer(async(req,res)=>{
   let userId, operation='Estúdio', started=Date.now(), detail='';
   res.once('finish',()=>{
     if(!userId)return;
@@ -190,9 +190,22 @@ http.createServer(async(req,res)=>{
     const path=isRender?u.pathname.slice(7)||'/':u.pathname;
     const headers={};for(const[k,v]of Object.entries(req.headers))if(v!==undefined&&!['host','content-length','connection','transfer-encoding','keep-alive','upgrade','expect','proxy-connection','te','trailer'].includes(k))headers[k]=Array.isArray(v)?v.join(', '):v;
     if(refreshing){headers.apikey=db.publishable;delete headers.authorization;}
+    if(isRender){
+      // Render/media calls (FFmpeg on multi-GB videos) can take longer than fetch's 5-minute header timeout, so stream them through http.request without timeouts.
+      await new Promise((resolve,reject)=>{
+        const up=http.request(target+path+u.search,{method:req.method,headers:{...headers,...(req.headers['content-length']?{'content-length':req.headers['content-length']}:{})}},r=>{
+          const h={...r.headers};delete h.connection;delete h['keep-alive'];delete h['transfer-encoding'];
+          res.writeHead(r.statusCode||502,h);pipeline(r,res).then(resolve,reject);
+        });
+        up.setTimeout(0);up.on('error',reject);
+        if(['GET','HEAD'].includes(req.method))up.end();else pipeline(req,up).catch(reject);
+      });
+      return;
+    }
     const upstream=await fetch(target+path+u.search,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),redirect:'manual'});
     const h=Object.fromEntries(upstream.headers);delete h['content-encoding'];delete h['content-length'];delete h['transfer-encoding'];
     const cookies=upstream.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies;
     res.writeHead(upstream.status,h);if(upstream.body)await pipeline(Readable.fromWeb(upstream.body),res);else res.end();
   }catch(e){const failure=proxyFailure(e);detail=`${failure.message} (causa: ${failure.code})`;console.error(`[LOCAL FALHA] ${operation} HTTP=${failure.status} causa=${failure.code}`);if(!res.headersSent)json(res,failure.status,{erro:failure.message,msg:failure.message,error_description:failure.message});else res.destroy();}
-}).listen(8085,'127.0.0.1',()=>console.log('MotionMRO local disponível em http://localhost:8085'));
+});
+bridgeServer.requestTimeout=0;bridgeServer.headersTimeout=120000;bridgeServer.listen(8085,'127.0.0.1',()=>console.log('MotionMRO local disponível em http://localhost:8085'));

@@ -13,7 +13,8 @@ export const transcribeAudio=createServerFn({method:"POST"}).middleware([require
   const {openaiToken}=await import("./saas.server");const token=await openaiToken();const file=data.get("file");if(!(file instanceof Blob))throw new Error("Áudio inválido.");
   const form=new FormData();form.append("file",file,"audio.wav");form.append("model","whisper-1");form.append("response_format","verbose_json");form.append("timestamp_granularities[]","segment");
   if (data.get('words') === 'true') form.append('timestamp_granularities[]', 'word');
-  const response=await fetch("https://api.openai.com/v1/audio/transcriptions",{method:"POST",headers:{Authorization:`Bearer ${token}`},body:form});
+  const {fetchWithRetry}=await import("./netRetry.server");
+  const response=await fetchWithRetry("a OpenAI (transcrição)","https://api.openai.com/v1/audio/transcriptions",()=>({method:"POST",headers:{Authorization:`Bearer ${token}`},body:form})).catch(async(e:unknown)=>{await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:projectId,p_failed:true});throw e;});
   if(!response.ok){await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:projectId,p_failed:true});throw new Error(`Transcrição indisponível (${response.status}). A reserva foi devolvida.`);}
   const result=await response.json() as {duration?:number;segments?:{start:number;end:number;text:string}[];words?:{start:number;end:number;word:string}[]};
   const duration=result.duration??Math.max(0,(file.size-44)/32000);

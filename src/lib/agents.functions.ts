@@ -44,11 +44,12 @@ export const runAgent = createServerFn({ method: "POST" })
     const system = `${prompt}\n\n${CREATION_RULES}`.replaceAll("WIDTH", String(data.largura)).replaceAll("HEIGHT", String(data.altura));
     let text = "", entrada = 0, saida = 0;
     if (token) {
-      const r = await fetch("https://api.openai.com/v1/chat/completions", {
+      const { fetchWithRetry } = await import("./netRetry.server");
+      const r = await fetchWithRetry("a OpenAI", "https://api.openai.com/v1/chat/completions", () => ({
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ model: settings.model, messages: [{ role: "system", content: system }, { role: "user", content: data.contexto }] }),
-      });
+      }), 3, 300000).catch(async (e: unknown) => { await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true}); throw e; });
       if (!r.ok) {
         await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true});
         const t = await r.text();

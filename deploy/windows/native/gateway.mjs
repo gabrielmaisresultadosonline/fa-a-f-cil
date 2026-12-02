@@ -274,4 +274,5 @@ export const server = http.createServer(async (req, res) => {
     fail(res, 500, 'Falha no serviço local.', 'unexpected_failure');
   }
 });
+server.requestTimeout = 0;
 server.listen(PORTS.gateway, '127.0.0.1', () => console.log(`Serviço local de dados em http://127.0.0.1:${PORTS.gateway}`));
