@@ -9,6 +9,8 @@ export interface OverlayProject {
   video: Blob; largura: number; altura: number; duracao: number; sons: boolean; imagens?: boolean;
   transcricao?: Segmento[]; estilo?: string; observacoes?: string; overlays: Overlay[];
   cortesAutomaticos?: boolean;
+  awaitingReview?: boolean;
+  videoRevision?: string;
   originalVideo?: Blob; originalDuration?: number; originalTranscricao?: Segmento[];
   cutRanges?: import('./autoCuts').CutRange[];
   cutProgress?: import('./autoCuts').CutProgress;

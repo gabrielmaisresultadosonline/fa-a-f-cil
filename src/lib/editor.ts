@@ -17,6 +17,7 @@ export interface EditorClip {
   offset: number;
   duracao: number;
   sourceDuration: number;
+  videoParts?: import('./videoEdits').VideoPart[];
   volume: number;
   grave: number;
   agudo: number;
@@ -83,6 +84,8 @@ export interface EditorProject {
   criadoEm: number;
   atualizadoEm: number;
   tracks: EditorTrack[];
+  videoDirty?: boolean;
+  videoRevision?: string;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -107,7 +110,8 @@ export async function saveEditor(project: EditorProject) {
 
 export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, rebuild = false): Promise<EditorProject> {
   const saved = await getEditor(modulo, alvoId);
-  if (saved && !rebuild) return saved;
+  const overlay=modulo==='overlay'?await getOverlay(alvoId):null;
+  if (saved && !rebuild && (modulo!=='overlay'||saved.videoRevision===overlay?.videoRevision)) return saved;
   let nome: string, largura: number, altura: number, duracao: number;
   let eventos: { t: number; tipo: string }[] = [];
   let narration: Blob | undefined;
@@ -127,7 +131,7 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, re
       }
     }
   } else {
-    const p = await getOverlay(alvoId);
+    const p = overlay;
     if (!p) throw new Error("Projeto Overlay não encontrado");
     // Uploaded overlays may enter the editor before generation to run intelligent cuts.
     nome = p.nome; largura = p.largura; altura = p.altura; duracao = p.duracao;
@@ -135,13 +139,16 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, re
   }
   const tracks = [track("video", "Vídeo principal")];
   if (modulo === 'overlay') {
-    const p = await getOverlay(alvoId);
-    if (p?.originalVideo) {
+    const p = overlay;
+    if (p) {
+      if (p.originalVideo)
       tracks.unshift({ ...track('video', 'Original preservado'), mudo: true, oculto: true, originalVideo: true });
       const edited = tracks.find(t => !t.originalVideo);
       if (edited) {
-        edited.nome = 'Vídeo editado · cortes unidos';
-        edited.clips = [{ id: createId(), assetId: createId(), nome: 'Cortes inteligentes', inicio: 0, offset: 0, duracao, sourceDuration: duracao, volume: 1, grave: 0, agudo: 0 }];
+        edited.nome = 'Vídeo editado';
+        let offset=0;
+        const lengths=p.cutRanges?.map(r=>r.duracaoEditada??r.fim-r.inicio)??[duracao];
+        edited.clips=lengths.map((length,i)=>{const inicio=offset;offset+=length;return {id:createId(),assetId:p.id,nome:`Trecho ${i+1}`,inicio,offset:inicio,duracao:length,sourceDuration:duracao,volume:1,grave:0,agudo:0,videoParts:[{offset:inicio,duration:length,speed:1}]};});
       }
     }
   }
@@ -160,6 +167,7 @@ export async function getOrCreateEditor(modulo: EditorModule, alvoId: string, re
   const editor: EditorProject = {
     id: saved?.id ?? createId(), modulo, alvoId, nome, largura, altura, duracao,
     criadoEm: Date.now(), atualizadoEm: Date.now(), tracks,
+    ...(overlay?.videoRevision?{videoRevision:overlay.videoRevision}:{}),
   };
   await saveEditor(editor);
   return editor;

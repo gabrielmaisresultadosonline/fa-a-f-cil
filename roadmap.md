@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Revisão dos cortes, velocidade e compactação no localhost
+- [ ] Parar após os cortes e abrir editor; criar overlays somente com confirmação
+- [ ] Cortar/aparar/remover trechos, ajustar velocidade e compactar seleção sem perder a origem
+- [ ] Aplicar montagem local completa antes dos overlays, com áudio sincronizado, progresso e original preservado
+- [ ] Testar regras, MP4 e fluxo do editor; Windows real depende de ATUALIZAR no PC
 ## Revisão profissional dos cortes de fala
 - [x] Análise por tamanho real da transcrição e conferência global obrigatória antes de cortar; comparar tomadas, corrigir seleção e restaurar informação útil, usando transcrição completa ou mapas de todas as partes
 - [x] Preservar frases completas e margem inicial de 3 ms; impedir união através de falas descartadas e reinserção na transcrição retimada; guarda conservadora para retomadas idênticas e falsas partidas próximas

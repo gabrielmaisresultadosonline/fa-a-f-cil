@@ -20,6 +20,7 @@ function observationBrief(p: OverlayProject) {
 }
 
 export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void, signal: AbortSignal = new AbortController().signal) {
+  if(p.awaitingReview){onUpdate({...p});return;}
   const startedAt=Date.now();
   const push = async (msg: string) => { p.log.push({ t: Date.now(), msg }); await saveOverlay(p); onUpdate({ ...p }); };
   p.status = "produzindo";
@@ -27,7 +28,10 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
     await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
     if (p.cortesAutomaticos) {
       await autoCutOverlay(p, onUpdate, signal);
-      await push('Vídeo editado salvo. Criando overlays nos novos tempos…');
+      p.awaitingReview=true; p.status='rascunho';
+      await push('Cortes salvos. Aguardando revisão no editor e confirmação para criar overlays.');
+      await completeGeneration({data:{projectId:p.id}});
+      return;
     }
     signal.throwIfAborted();
     if (!p.transcricao) {

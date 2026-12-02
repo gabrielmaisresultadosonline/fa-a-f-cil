@@ -14,6 +14,7 @@ import { scheduleSons } from "@/lib/sfx";
 import { enfileirar } from "@/lib/queue";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
+import { getOrCreateEditor } from '@/lib/editor';
 
 export const Route = createFileRoute("/_authenticated/overlay/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -42,6 +43,7 @@ function camera(kind: string | undefined, dur: number): CSSProperties {
 
 function OverlayEditor() {
   const { id } = Route.useParams();
+  const navigate=Route.useNavigate();
   const { iniciar } = Route.useSearch();
   const [p, setP] = useState<OverlayProject | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -66,7 +68,7 @@ function OverlayEditor() {
   }, [p?.video]);
   useEffect(() => () => cutController.current?.abort(), []);
 
-  async function start(proj: OverlayProject) { setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); } catch(error) { toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { cutController.current = null; setBusy(false); } }
+  async function start(proj: OverlayProject) { setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); if(proj.awaitingReview&&!controller.signal.aborted){await getOrCreateEditor('overlay',proj.id,true);await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { cutController.current = null; setBusy(false); } }
   useEffect(() => {
     getOverlay(id).then((proj) => {
       setP(proj);
@@ -122,7 +124,7 @@ function OverlayEditor() {
   return (
     <AppShell title={p.nome} actions={<>
       {!busy && <Link to="/editor/$modulo/$id" params={{ modulo: "overlay", id: p.id }} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"><SlidersHorizontal className="h-4 w-4" />Abrir vídeo editor</Link>}
-      {(p.status === "erro" || (p.status === "rascunho" && !busy)) && <button onClick={() => start(p)} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar" : "Iniciar"}</button>}
+      {!p.awaitingReview && (p.status === "erro" || (p.status === "rascunho" && !busy)) && <Button variant="outline" onClick={() => start(p)}><RefreshCw className="h-4 w-4" />{p.status === "erro" ? "Continuar" : "Iniciar"}</Button>}
       <Button onClick={renderizar} disabled={busy || srv || !p.overlays.some((x) => x.html)}>
         {srv ? <Loader2 className="animate-spin" /> : <Circle className="fill-current" />}{srv ? "Enviando…" : "Renderizar agora"}</Button>
       <Button variant="outline" disabled={busy || srv || !p.overlays.some((x) => x.html)} onClick={renderizar}>Adicionar à fila</Button>

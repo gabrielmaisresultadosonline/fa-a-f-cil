@@ -4,6 +4,7 @@ import { prepareSceneHtml } from "@/lib/sceneLayout";
 import type { EditorProject, EditorTrack } from "@/lib/editor";
 import type { Project } from "@/lib/projects";
 import type { OverlayProject } from "@/lib/overlays";
+import { videoPoint } from '@/lib/videoEdits';
 
 function camera(kind: string | undefined, dur: number): CSSProperties {
   const transition = `transform ${dur || 0.25}s cubic-bezier(.22,1,.36,1)`;
@@ -24,6 +25,7 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
   const [scale, setScale] = useState(0.4);
   const audio = useRef<{ context: AudioContext; gain: GainNode; grave: BiquadFilterNode; agudo: BiquadFilterNode } | null>(null);
   const original = editor.tracks.find(t => t.originalVideo && !t.oculto);
+  const point=videoPoint(editor,time);
   const source = original && overlay?.originalVideo ? overlay.originalVideo : overlay?.video;
   const [url, setUrl] = useState('');
   useEffect(() => {
@@ -38,6 +40,11 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
     const observer = new ResizeObserver(resize); observer.observe(el); resize();
     return () => observer.disconnect();
   }, [editor.largura, editor.altura, editor.modulo]);
+  useEffect(()=>{
+    const video=videoRef.current;if(!video||original)return;
+    video.playbackRate=point.speed;video.preservesPitch=true;
+    if(Math.abs(video.currentTime-point.source)>0.12)video.currentTime=point.source;
+  },[time,run,point.source,point.speed,original,videoRef]);
   useEffect(() => {
     const video = videoRef.current; if (!video || !overlay) return;
     if (!audio.current) {
@@ -49,10 +56,10 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
       audio.current = { context, gain, grave, agudo };
     }
     if (playing) void audio.current.context.resume();
-    audio.current.gain.gain.value = original ? (original.mudo ? 0 : original.volume) : videoTrack?.mudo ? 0 : videoTrack?.volume ?? 1;
-    audio.current.grave.gain.value = videoTrack?.grave ?? 0;
-    audio.current.agudo.gain.value = videoTrack?.agudo ?? 0;
-  }, [overlay, videoTrack, videoRef, playing, original]);
+    audio.current.gain.gain.value = original ? (original.mudo ? 0 : original.volume) : videoTrack?.mudo ? 0 : (videoTrack?.volume ?? 1)*(point.clip?.volume??1);
+    audio.current.grave.gain.value = (videoTrack?.grave ?? 0)+(point.clip?.grave??0);
+    audio.current.agudo.gain.value = (videoTrack?.agudo ?? 0)+(point.clip?.agudo??0);
+  }, [overlay, videoTrack, videoRef, playing, original,point.clip]);
 
   if (editor.modulo === "motion" && motion) {
     const scenes = motion.cenas.filter((c) => c.html);
@@ -65,7 +72,7 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
     return <div className="h-[42vh] min-h-[260px] sm:h-[50vh]"><ScenePlayer key={run} scenes={scenes} width={editor.largura} height={editor.altura} start={index} startOffset={Math.max(0, time - elapsed)} playing={playing} noLoop /></div>;
   }
   if (!overlay) return <div className="grid h-[42vh] place-items-center rounded-lg border border-border bg-stage text-sm text-muted-foreground">Prévia indisponível</div>;
-  const current = original ? undefined : overlay.overlays.find((o) => time >= o.inicio && time < o.fim && o.html);
+  const current = original || editor.videoDirty ? undefined : overlay.overlays.find((o) => time >= o.inicio && time < o.fim && o.html);
   return (
     <div ref={box} className="grid h-[42vh] min-h-[260px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines sm:h-[50vh]">
       <div className="relative overflow-hidden bg-background shadow-glow" style={{ width: editor.largura * scale, height: editor.altura * scale }}>

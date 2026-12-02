@@ -3,15 +3,17 @@ import { Waveform } from "./Waveform";
 import { Music2, Video, Volume2, VolumeX, Waves, Mic2, AudioLines } from "lucide-react";
 import { moveClipTo, splitClip, trimClipTo, updateTrack, type EditorClip, type EditorProject, type EditorTrack } from "@/lib/editor";
 import { Button } from '@/components/ui/button';
+import { splitVideo, trimVideo } from '@/lib/videoEdits';
 
 interface DragState { id: string; mode: "move" | "inicio" | "fim"; x: number; clip: EditorClip }
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
 
-export function Timeline({ project, time, px, tool, selectedClip, selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {} }: {
+export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {}, disabled=false }: {
+  disabled?: boolean; selectedClips?: string[];
   peaks?: Record<string, Float32Array>;
   project: EditorProject; time: number; px: number; tool: "select" | "cut";
   selectedClip: string | undefined; selectedTrack: string | undefined;
-  onSelectClip: (id?: string) => void; onSelectTrack: (id: string) => void;
+  onSelectClip: (id?: string, multiple?: boolean) => void; onSelectTrack: (id: string) => void;
   onSeek: (time: number) => void; onChange: (project: EditorProject) => void;
 }) {
   const drag = useRef<DragState | null>(null);
@@ -20,13 +22,15 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedTrack,
   const marks = Array.from({ length: Math.floor(project.duracao / step) + 1 }, (_, i) => i * step);
 
   function down(e: ReactPointerEvent<HTMLElement>, clip: EditorClip, mode: DragState["mode"]) {
-    e.stopPropagation(); onSelectClip(clip.id);
-    if (project.tracks.some(t => t.tipo === 'video' && t.clips.some(c => c.id === clip.id))) return;
+    e.stopPropagation(); if(disabled)return; onSelectClip(clip.id,e.ctrlKey||e.metaKey||e.shiftKey);
+    if(e.ctrlKey||e.metaKey||e.shiftKey)return;
+    const isVideo=project.tracks.some(t => t.tipo === 'video' && t.clips.some(c => c.id === clip.id));
     if (tool === "cut" && mode === "move") {
       const rect = e.currentTarget.getBoundingClientRect();
-      onChange(splitClip(project, clip.id, clip.inicio + (e.clientX - rect.left) / px));
+      onChange((isVideo?splitVideo:splitClip)(project, clip.id, clip.inicio + (e.clientX - rect.left) / px));
       return;
     }
+    if(isVideo&&mode==='move')return;
     drag.current = { id: clip.id, mode, x: e.clientX, clip: { ...clip } };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -34,18 +38,23 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedTrack,
     const d = drag.current; if (!d) return;
     const delta = (e.clientX - d.x) / px;
     if (d.mode === "move") onChange(moveClipTo(project, d.id, d.clip.inicio + delta));
-    else onChange(trimClipTo(project, d.id, d.mode, (d.mode === "inicio" ? d.clip.inicio : d.clip.inicio + d.clip.duracao) + delta));
+    else {
+      const isVideo=project.tracks.some(t=>t.tipo==='video'&&t.clips.some(c=>c.id===d.id));
+      const baseline=isVideo?{...project,tracks:project.tracks.map(t=>({...t,clips:t.clips.map(c=>c.id===d.id?d.clip:c)}))}:project;
+      onChange((isVideo?trimVideo:trimClipTo)(baseline, d.id, d.mode, (d.mode === "inicio" ? d.clip.inicio : d.clip.inicio + d.clip.duracao) + delta));
+    }
   }
   function up(e: ReactPointerEvent<HTMLElement>) {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     drag.current = null;
   }
   function clipButton(track: EditorTrack, clip: EditorClip) {
-    const active = selectedClip === clip.id;
+    const active = selectedClip === clip.id || selectedClips.includes(clip.id);
     return (
-      <button key={clip.id} type="button" aria-label={`${clip.nome}, ${clip.inicio.toFixed(1)} a ${(clip.inicio + clip.duracao).toFixed(1)} segundos`}
+      <button key={clip.id} disabled={disabled} type="button" aria-label={`${clip.nome}, ${clip.inicio.toFixed(1)} a ${(clip.inicio + clip.duracao).toFixed(1)} segundos`}
         onPointerDown={(e) => down(e, clip, "move")} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelectClip(clip.id,e.ctrlKey||e.metaKey||e.shiftKey);}}}
         data-selected={active} className={`group absolute inset-y-2 min-w-3 touch-none overflow-hidden rounded-md border bg-secondary text-left text-[11px] shadow-sm outline-none data-[selected=true]:border-primary data-[selected=true]:bg-primary/15 data-[selected=true]:ring-1 data-[selected=true]:ring-primary ${tool === "cut" ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
         style={{ left: clip.inicio * px, width: Math.max(12, clip.duracao * px) }}>
         {peaks[`${clip.assetId}:${clip.stem ?? "original"}`] ? <span className="pointer-events-none absolute inset-0 text-primary/60"><Waveform peaks={peaks[`${clip.assetId}:${clip.stem ?? "original"}`]} total={clip.sourceDuration} from={clip.offset} to={clip.offset + clip.duracao} /></span> : <span className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--primary) 0 2px, transparent 2px 8px)" }} />}

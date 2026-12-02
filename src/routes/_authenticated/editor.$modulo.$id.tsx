@@ -1,7 +1,7 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, ChevronDown, Film, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube } from "lucide-react";
+import { ArrowLeft, AudioLines, ChevronDown, Film, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, Trash2, Youtube, Wand2, Combine } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/motion/AppShell";
 import { RenderStatus } from "@/components/motion/RenderStatus";
@@ -18,7 +18,9 @@ import { EditorAudioEngine } from "@/lib/editorAudio";
 import { audioDuration, separateVocals, downloadYoutubeAudio, denoiseVoice, importMedia } from "@/lib/media";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { getProject, type Project } from "@/lib/projects";
-import { getOverlay, type OverlayProject } from "@/lib/overlays";
+import { getOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
+import { compactVideo, deleteVideo, speedVideo, splitVideo, videoClips, videoParts, videoPoint } from '@/lib/videoEdits';
+import { finalizeVideo } from '@/lib/finalizeVideo';
 import { enfileirar } from "@/lib/queue";
 import { servidorUrl } from "@/lib/serverRender";
 import { renderFetch } from "@/lib/renderAuth";
@@ -59,6 +61,7 @@ function VideoEditor() {
   const [run, setRun] = useState(0);
   const [tool, setTool] = useState<"select" | "cut">("select");
   const [selectedClip, setSelectedClip] = useState<string>();
+  const [selectedClips,setSelectedClips]=useState<string[]>([]);
   const [selectedTrack, setSelectedTrack] = useState<string>();
   const [px, setPx] = useState(18);
   const [busy, setBusy] = useState("");
@@ -99,7 +102,7 @@ function VideoEditor() {
 
   useEffect(() => {
     if (!editor) return;
-    const timer = setTimeout(() => { void saveEditor(editor); }, 250);
+    const timer = setTimeout(() => { void saveEditor(editor).catch(e=>toast.error(e instanceof Error?e.message:'Não foi possível salvar.')); }, 250);
     audioRef.current?.update(editor);
     return () => clearTimeout(timer);
   }, [editor]);
@@ -109,7 +112,7 @@ function VideoEditor() {
     let raf = 0;
     const startedAt = performance.now(), initial = timeRef.current;
     const tick = () => {
-      const current = modulo === "overlay" ? videoRef.current?.currentTime ?? timeRef.current : Math.min(playbackDuration, initial + (performance.now() - startedAt) / 1000);
+      const current = originalActive ? videoRef.current?.currentTime ?? timeRef.current : Math.min(playbackDuration, initial + (performance.now() - startedAt) / 1000);
       setTime(Math.min(playbackDuration, current));
       if (current >= playbackDuration - 0.025) {
         videoRef.current?.pause(); audioRef.current?.stop(); setPlaying(false); setTime(playbackDuration); return;
@@ -160,15 +163,16 @@ function VideoEditor() {
     try {
       if (start !== timeRef.current) { setTime(start); setRun((r) => r + 1); }
       if (!originalActive) await audioEngine().play(project, start);
-      if (modulo === "overlay" && videoRef.current) { videoRef.current.currentTime = start; await videoRef.current.play(); }
+      if (modulo === "overlay" && videoRef.current) { const point=videoPoint(project,start);videoRef.current.currentTime = originalActive?start:point.source;videoRef.current.playbackRate=originalActive?1:point.speed; await videoRef.current.play(); }
       setTime(start); setPlaying(true);
     } catch (e) { pause(); toast.error(e instanceof Error ? e.message : "Não foi possível tocar a prévia"); }
   }
   function seek(next: number) {
     pause(); const value = Math.max(0, Math.min(playbackDuration, next));
-    setTime(value); if (videoRef.current) videoRef.current.currentTime = value; setRun((r) => r + 1);
+    setTime(value); if (videoRef.current&&editor) videoRef.current.currentTime = originalActive?value:videoPoint(editor,value).source; setRun((r) => r + 1);
   }
-  function changeFromTimeline(next: EditorProject) { pause(); setEditor(next); }
+  function changeFromTimeline(next: EditorProject) { if(busy)return;pause(); setEditor(next);setTime(t=>Math.min(t,next.duracao)); }
+  function selectClip(id?:string,multiple=false){const ids=id?(multiple?(selectedClips.includes(id)?selectedClips.filter(x=>x!==id):[...selectedClips,id]):[id]):[];setSelectedClip(ids.at(-1));setSelectedClips(ids);}
 
   async function addFiles(files: FileList | null) {
     if (!files?.length || !editor) return;
@@ -283,8 +287,10 @@ function VideoEditor() {
     if (!editor || !overlay) return;
     pause(); setBusy("separar");
     try {
-      const media = await importMedia(overlay.video, `Áudio do vídeo - ${overlay.nome}`);
-      let next = addClip(editorRef.current ?? editor, { nome: "Áudio do vídeo", sourceDuration: media.duracao, inicio: 0, mediaId: media.id, tipo: "audio", novaFaixa: true });
+      const completed=await finalizeVideo(editor,overlay,new AbortController().signal,setProgress);
+      setOverlay(completed.overlay);setEditor(completed.editor);
+      const media = await importMedia(completed.overlay.video, `Áudio do vídeo - ${overlay.nome}`);
+      let next = addClip(completed.editor, { nome: "Áudio do vídeo", sourceDuration: media.duracao, inicio: 0, mediaId: media.id, tipo: "audio", novaFaixa: true });
       const videoTrack = next.tracks.find((t) => t.tipo === "video" && !t.originalVideo);
       if (videoTrack) next = updateTrack(next, videoTrack.id, { mudo: true });
       audioRef.current?.reset();
@@ -308,9 +314,29 @@ function VideoEditor() {
         setEditor(rebuilt); setTime(0); setRun(r => r + 1); audioRef.current?.reset();
       }
       if (next.status === 'erro') toast.error(next.log.at(-1)?.msg ?? 'Não foi possível editar.');
-      else if (!controller.signal.aborted) toast.success('Cortes unidos e overlays criados. Original preservado.');
+      else if (!controller.signal.aborted) {setSelectedClips([]);setSelectedClip(undefined);toast.success('Cortes prontos para revisão. Crie os overlays quando terminar de editar.');}
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível editar o vídeo.'); }
     finally { cutController.current = null; setBusy(''); }
+  }
+
+  async function createOverlays(){
+    if(!overlay||!editor||busy)return;pause();setBusy('overlays');setProgress(0);
+    const controller=new AbortController();cutController.current=controller;
+    try{
+      await saveEditor(editor);
+      const completed=await finalizeVideo(editor,overlay,controller.signal,setProgress);
+      setEditor(completed.editor);setOverlay(completed.overlay);setTime(0);setRun(r=>r+1);
+      const next={...completed.overlay,awaitingReview:false,cortesAutomaticos:false};
+      await saveOverlay(next);await runOverlayPipeline(next,setOverlay,controller.signal);
+      if(next.status==='erro')throw new Error(next.log.at(-1)?.msg??'Não foi possível criar overlays.');
+      if(next.status==='pronto'){
+        const generated=await getOrCreateEditor('overlay',id,true);
+        const synced={...completed.editor,tracks:completed.editor.tracks.map(t=>t.tipo==='efeitos'?generated.tracks.find(g=>g.tipo==='efeitos')??t:t)};
+        await saveEditor(synced);setEditor(synced);
+        toast.success('Overlays criados sobre o vídeo revisado.');
+      }
+    }catch(e){toast.error(e instanceof Error?e.message:'Não foi possível criar overlays.');}
+    finally{cutController.current=null;setBusy('');setProgress(null);}
   }
 
   async function render() {
@@ -330,9 +356,9 @@ function VideoEditor() {
   const track = selected?.track ?? editor.tracks.find((t) => t.id === selectedTrack) ?? editor.tracks[0];
   const audioClip = selected && selected.track.tipo !== "video" && (selected.clip.blob || selected.clip.mediaId) ? selected.clip : undefined;
   const videoSplit = editor.tracks.some((t) => t.clips.some((c) => c.nome === "Áudio do vídeo"));
-  const canSplit = !!selected && selected.track.tipo !== 'video' && time > selected.clip.inicio + 0.05 && time < selected.clip.inicio + selected.clip.duracao - 0.05;
+  const canSplit = !!selected && !originalActive && time > selected.clip.inicio + 0.05 && time < selected.clip.inicio + selected.clip.duracao - 0.05;
   const backTo = modulo === "motion" ? "/projetos/$id" : "/overlay/$id";
-  const removeSelected = () => { if (!selected || selected.track.tipo === 'video' || busy === 'cortes') return; pause(); setEditor(deleteClip(editor, selected.clip.id)); setSelectedClip(undefined); };
+  const removeSelected = () => { if (!selected || busy || originalActive) return; pause();try{setEditor(selected.track.tipo==='video'?deleteVideo(editor,selectedClips.length?selectedClips:[selected.clip.id]):deleteClip(editor, selected.clip.id));selectClip(undefined);}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível remover.');} };
   keysRef.current = { toggle: () => void togglePlay(), remove: removeSelected };
   const changeWindow = (offset: number, duracao: number) => {
     if (!selected) return;
@@ -349,13 +375,15 @@ function VideoEditor() {
   return (
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
-      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
+      {modulo==='overlay'&&<Button onClick={()=>void createOverlays()} disabled={!!busy||recording||sending||originalActive}><Wand2/>{busy==='overlays'?'Criando…':'Criar overlays'}</Button>}
+      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
         <div className="min-w-0 space-y-4">
           <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
-          {modulo === 'overlay' && info?.localInstallation && <section className="space-y-3 border-y border-border py-4"><Button variant="outline" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Cortes inteligentes + overlays</Button>{overlay?.cutProgress && <AutoCutStatus progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}</section>}
+          {modulo === 'overlay' && info?.localInstallation && <section className="space-y-3 border-y border-border py-4"><Button variant="outline" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Cortes inteligentes</Button>{overlay?.cutProgress && <AutoCutStatus progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}</section>}
+          {busy==='overlays'&&<div role="status" className="space-y-2"><p className="text-sm">{editor.videoDirty?`Aplicando edição local · ${progress??0}%`:'Criando overlays…'}</p>{editor.videoDirty&&<progress aria-label="Montagem do vídeo" max={100} value={progress??0} className="w-full"/>}<Button variant="outline" onClick={()=>cutController.current?.abort()}>Interromper</Button></div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
             <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {playbackDuration.toFixed(2)}s</span>
@@ -379,11 +407,13 @@ function VideoEditor() {
               <button aria-label="Cursor de seleção" title="Selecionar e mover" onClick={() => setTool("select")} data-on={tool === "select"} className="flex items-center gap-2 rounded px-3 py-1.5 text-xs data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"><MousePointer2 className="h-4 w-4" />Seleção</button>
               <button aria-label="Cursor de corte" title="Clique em um clipe para dividir" onClick={() => setTool("cut")} data-on={tool === "cut"} className="flex items-center gap-2 rounded px-3 py-1.5 text-xs data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"><Scissors className="h-4 w-4" />Corte</button>
             </div>
-            <Button variant="outline" size="sm" disabled={!canSplit} onClick={() => { if (selected) changeFromTimeline(splitClip(editor, selected.clip.id, time)); }}><Split />Dividir no cursor</Button>
+            <Button variant="outline" size="sm" disabled={!canSplit||!!busy} onClick={() => { if (selected) changeFromTimeline((selected.track.tipo==='video'?splitVideo:splitClip)(editor, selected.clip.id, time)); }}><Split />Dividir no cursor</Button>
+            {modulo==='overlay'&&<Button variant="outline" size="sm" disabled={selectedClips.length<2||!!busy||originalActive} onClick={()=>{try{changeFromTimeline(compactVideo(editor,selectedClips));selectClip(selectedClips[0]);}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível compactar.');}}}><Combine/>Compactar seleção</Button>}
             <Button variant="outline" size="sm" disabled={!selected} onClick={removeSelected} className="text-destructive"><Trash2 />Remover</Button>
             <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">Zoom<input aria-label="Zoom da linha do tempo" type="range" min={4} max={80} value={px} onChange={(e) => setPx(Number(e.target.value))} className="w-24 accent-primary" /></label>
           </div>
-          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedTrack={selectedTrack} onSelectClip={setSelectedClip} onSelectTrack={setSelectedTrack} onSeek={seek} onChange={changeFromTimeline} peaks={peaks} />
+          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClip={selectClip} onSelectTrack={setSelectedTrack} onSeek={seek} onChange={changeFromTimeline} peaks={peaks} disabled={!!busy||originalActive} />
+          {modulo==='overlay'&&<div className="flex flex-wrap gap-3">{videoClips(editor).map(c=><label key={c.id} className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar ${c.nome}`} disabled={!!busy||originalActive} checked={selectedClips.includes(c.id)} onChange={()=>selectClip(c.id,true)}/>{c.nome}</label>)}</div>}
           <p className="text-xs text-muted-foreground">Com Seleção, arraste o clipe para mover e suas bordas para aparar. Com Corte, clique no ponto desejado para dividir. Para excluir, selecione e clique em Remover ou pressione Delete/Backspace. Espaço reproduz e pausa.</p>
         </div>
 
@@ -395,6 +425,7 @@ function VideoEditor() {
           {track && <section className="rounded-lg border border-border bg-card p-4">
             <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Camada selecionada</p>
             <h2 className="mt-1 break-words font-semibold text-primary">{selected?.clip.nome ?? track.nome}</h2>
+            {selected?.track.tipo==='video'&&!originalActive&&<label className="mt-4 block text-xs">Velocidade<select aria-label="Velocidade da camada" className={`${field} mt-2`} disabled={!!busy} value={videoParts(selected.clip)[0]?.speed??1} onChange={e=>changeFromTimeline(speedVideo(editor,selectedClips.length?selectedClips:[selected.clip.id],Number(e.target.value)))}>{[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.5,3,4].map(s=><option key={s} value={s}>{s.toLocaleString('pt-BR')}×</option>)}</select></label>}
             {selected?.clip.mediaId || selected?.clip.blob ? <div className="mt-4 border-t border-border pt-4"><p className="mb-2 text-xs font-medium">Recortar música</p><MusicTrimmer clip={selected.clip} peaks={peaks[`${selected.clip.assetId}:${selected.clip.stem ?? "original"}`]} maxLength={editor.duracao - selected.clip.inicio} engine={audioEngine} onBeforePlay={pause} onWindow={changeWindow} /></div> : null}
             <details className="group mt-4 border-t border-border pt-4"><summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium">Volume, graves e agudos<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></summary><div className="mt-4"><AudioControls volume={selected?.clip.volume ?? track.volume} grave={selected?.clip.grave ?? track.grave} agudo={selected?.clip.agudo ?? track.agudo} onChange={(patch) => setEditor(selected ? updateClip(editor, selected.clip.id, patch) : updateTrack(editor, track.id, patch))} /></div>
             {selected && <div className="mt-4 border-t border-border pt-4"><p className="mb-3 text-xs text-muted-foreground">Ajustes da camada inteira: {track.nome}</p><AudioControls volume={track.volume} grave={track.grave} agudo={track.agudo} onChange={(patch) => setEditor(updateTrack(editor, track.id, patch))} /></div>}</details>

@@ -38,7 +38,7 @@ describe("Overlay generation integration", () => {
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({status:'erro'}));
     expect(mocks.callAgent).not.toHaveBeenCalled();
   });
-  it('cuts before planning overlays and passes the edited timing to the planner', async () => {
+  it('stops after cuts until explicit review confirmation, then passes edited timing to overlays', async () => {
     const p = project(); p.cortesAutomaticos = true;
     const original = p.video;
     mocks.autoCut.mockImplementationOnce(async (input: OverlayProject) => {
@@ -48,6 +48,9 @@ describe("Overlay generation integration", () => {
     mocks.callAgent.mockResolvedValueOnce({ text: JSON.stringify({ estilo: 'Contraste', overlays: [] }) });
     await runOverlayPipeline(p, vi.fn());
     expect(mocks.autoCut).toHaveBeenCalledOnce();
+    expect(p.awaitingReview).toBe(true);expect(p.status).toBe('rascunho');expect(mocks.callAgent).not.toHaveBeenCalled();
+    await runOverlayPipeline(p,vi.fn());expect(mocks.callAgent).not.toHaveBeenCalled();
+    p.awaitingReview=false;await runOverlayPipeline(p,vi.fn());
     expect(mocks.autoCut.mock.invocationCallOrder[0]).toBeLessThan(mocks.callAgent.mock.invocationCallOrder[0] ?? 0);
     expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain('[0.12-1.8] Conclusão.');
     expect(p.originalVideo).toBe(original); expect(p.duracao).toBe(2); expect(p.status).toBe('pronto');

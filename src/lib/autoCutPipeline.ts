@@ -5,6 +5,7 @@ import { saveOverlay, type OverlayProject } from './overlays';
 import { servidorUrl } from './serverRender';
 import { renderFetch } from './renderAuth';
 import { cutReviewBlocks, parseCutReview, removeRedundantRetakes } from './cutReview';
+import { createId } from './uuid';
 
 export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProject) => void, signal: AbortSignal) {
   const source = p.originalVideo ?? p.video;
@@ -63,7 +64,7 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
         const edited = await output.blob(); signal.throwIfAborted();
         const completed: OverlayProject = { ...p, originalVideo:source, originalDuration:duration, originalTranscricao:transcript,
           video:edited, duracao:data.duracao ?? ranges.reduce((sum,r)=>sum+r.fim-r.inicio,0),
-          transcricao:retimeTranscript(transcript,timedRanges,selected), cutRanges:timedRanges, cortesAutomaticos:false, overlays:[] };
+          transcricao:retimeTranscript(transcript,timedRanges,selected), cutRanges:timedRanges, cortesAutomaticos:false, overlays:[],videoRevision:createId() };
         // Commit the complete saved output before replacing the preview or its original blob.
         await saveOverlay(completed); Object.assign(p,completed); update({ ...p }); return;
       }

@@ -7,10 +7,11 @@ export function validateCuts(cuts, duration) {
   if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) throw new Error('Plano de cortes inválido.');
   let last = 0;
   return cuts.map(c => {
-    const inicio = Number(c.inicio), fim = Number(c.fim);
+    const inicio = Number(c.inicio), fim = Number(c.fim), speed=Number(c.speed??1);
+    if(!Number.isFinite(speed)||speed<0.25||speed>4)throw new Error('Velocidade inválida.');
     if (!Number.isFinite(inicio) || !Number.isFinite(fim) || inicio < last || fim <= inicio || fim > duration + 0.05) throw new Error('Tempos de corte inválidos.');
     last = fim;
-    return { inicio, fim: Math.min(fim, duration) };
+    return { inicio, fim: Math.min(fim, duration), speed };
   });
 }
 function ffmpeg(args, cwd, signal) {
@@ -32,7 +33,8 @@ export async function cutVideo(dir, bytes, cuts, signal, onProgress = () => {}) 
     for (const [i, range] of ranges.entries()) {
       signal.throwIfAborted();
       const part = `parte-${i}.mp4`;
-      await ffmpeg(['-ss', String(range.inicio), '-i', input, '-t', String(range.fim - range.inicio), '-map', '0:v:0', ...(audio ? ['-map', '0:a:0'] : []), '-vf', 'setpts=PTS-STARTPTS,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2', ...(audio ? ['-af', 'asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,apad', '-c:a', 'aac', '-ar', '48000', '-ac', '2'] : []), part], dir, signal);
+      const tempo=range.speed<0.5?`atempo=0.5,atempo=${range.speed/0.5}`:range.speed>2?`atempo=2,atempo=${range.speed/2}`:`atempo=${range.speed}`;
+      await ffmpeg(['-ss', String(range.inicio), '-t', String(range.fim-range.inicio), '-i', input, '-t', String((range.fim-range.inicio)/range.speed), '-map', '0:v:0', ...(audio ? ['-map', '0:a:0'] : []), '-vf', `setpts=(PTS-STARTPTS)/${range.speed},fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2', ...(audio ? ['-af', `asetpts=PTS-STARTPTS,${tempo},aresample=48000:async=1:first_pts=0,apad`, '-c:a', 'aac', '-ar', '48000', '-ac', '2'] : []), part], dir, signal);
       parts.push(`file '${part}'`);
       durations.push(await probeDuration(join(dir, part)));
       onProgress({ progresso: Math.floor((i + 1) / ranges.length * 90), concluidos: i + 1, total: ranges.length, fase: 'cortando' });
