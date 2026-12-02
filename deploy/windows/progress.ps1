@@ -75,6 +75,7 @@ function Expand-WithProgress([string]$Zip, [string]$Dest) {
       }
     }
   } finally { $archive.Dispose() }
+  if (Get-Command Register-TrustedExtraction -ErrorAction SilentlyContinue) { Register-TrustedExtraction $Zip $Dest }
 }
 function Copy-SourceWithProgress([string]$Source, [string]$Dest) {
   $files = @(); $sourceRoot = [IO.Path]::GetFullPath($Source).TrimEnd([IO.Path]::DirectorySeparatorChar)

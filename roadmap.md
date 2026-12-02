@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Preparação automática do Windows
+- [x] Preparar permissões, pastas, catálogo protegido de integridade e comunicação local antes de INSTALAR/ATUALIZAR, sem desativar proteções; preservar usuário original no UAC e dados existentes
+- [x] 42 testes PowerShell/pacote passaram: origem/SHA256, assinatura inválida, arquivos alterados, links, extração/cópia, bloqueios de permissão, loopback, downloads e recuperação; Windows 8/8.1 identificado antes dos downloads, pois a pilha atual exige Windows 10/11 x64
+- [ ] Compatibilidade completa Windows 8/8.1 — depende de versões compatíveis e mantidas de Node/Bun/navegador e motores de áudio; a pilha atual não oferece esse suporte e não será forçada desativando segurança
+- [ ] Validar UAC, Defender/SmartScreen e instalação completa em Windows real — depende do PC do cliente
 ## Falhas de acesso nos cortes automáticos
 - [x] Corrigir renovação de sessão e distinguir falha de conexão de bloqueio real; renovação passa pelo plano central e token local válido, bloqueios não são contornados
 - [x] Registrar causa dos cortes e acesso em Logs, sem expor tokens; etapas de cortes e códigos de conexão são filtrados por proprietário

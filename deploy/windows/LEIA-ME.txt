@@ -1,12 +1,16 @@
 MotionMRO para Windows 10/11 x64 (sem virtualização)
 1. Extraia o ZIP inteiro antes de abrir INSTALAR.cmd.
 2. Aceite o pedido de administrador. A instalação baixa e instala direto no Windows o banco de dados, Node, FFmpeg, navegador de renderização e remoção de voz (opcional). Não usa WSL, Docker nem virtualização. Precisa de internet e pelo menos 10 GB livres.
+   INSTALAR e ATUALIZAR preparam o Windows antes de baixar ferramentas: conferem versão x64, PowerShell 5.1, espaço, permissões nas pastas MotionMRO e portas. A autorização UAC preserva a conta e os dados do usuário que abriu o instalador, mesmo com outro administrador.
+   Windows 8/8.1 não é compatível com as ferramentas atuais (Node 22, Bun e navegador de renderização). A preparação avisa antes dos downloads. Não há modo legado nem desativação de segurança para forçar a execução.
+   Arquivos oficiais são verificados por SHA256 e assinatura (quando presente) antes do desbloqueio. Ferramentas antigas sem verificação são baixadas novamente. Não alteramos Defender, SmartScreen, Smart App Control nem políticas globais. A regra de comunicação Node é limitada ao localhost e às portas usadas, sem liberar acesso de outros computadores.
+   Computadores administrados por empresas podem exigir liberação específica pelo responsável. Permissões negadas por política não podem ser ignoradas com segurança. Consulte .local\share\motionmro\logs\windows-preparation.log e a etapa indicada; não apague projetos ou banco.
 3. Ao terminar, abra http://localhost:8085 e use seu e-mail e senha MotionMRO. Exige plano ativo e internet para validar o acesso.
 4. Abra Admin no estúdio local e configure seu próprio token OpenAI. O consumo é cobrado na sua conta OpenAI; a instalação não distribui o token do estúdio principal.
 5. Projetos e MP4s são enviados privadamente à administração. A autorização de publicação é opcional, em Admin > Instalação local. Cookies e token OpenAI ficam no seu computador.
 6. O sistema inicia automaticamente ao entrar no Windows. Use ABRIR para iniciar manualmente.
 7. Para atualizar, use ATUALIZAR. Ele baixa a versão atual, aplica migrações e preserva banco, projetos e configurações (pasta .local\share\motionmro do seu usuário: não apague).
-8. YouTube local só acessa a sessão do navegador escolhido após sua autorização. Chrome/Edge podem impedir a leitura de cookies protegidos; nesse caso use Firefox ou adicione áudio autorizado por arquivo. O YouTube pode restringir downloads.
+8. YouTube local usa apenas a conexão do cliente, sem ler sessões de navegadores. O YouTube pode restringir downloads; adicione áudio autorizado por arquivo quando necessário.
 Instalador ainda precisa de validação completa em uma máquina Windows real.
 
 A instalação e atualização mostram a etapa atual, porcentagem/MB/velocidade dos downloads e progresso da extração. Etapas sem porcentagem fornecida mostram tempo em execução. Se um download ficar 60 segundos sem novos dados, ele informa a falha e tenta novamente até três vezes nas ferramentas verificadas. A mensagem de erro identifica a etapa; execute novamente sem apagar a pasta de dados.

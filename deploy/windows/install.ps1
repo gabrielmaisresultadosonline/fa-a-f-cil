@@ -1,12 +1,16 @@
-﻿param([switch]$Update)
+﻿param([switch]$Update, [string]$InstallUserSid)
 # MotionMRO for Windows without virtualization: every service runs natively on this PC.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'process.ps1')
+if (-not $InstallUserSid) { $InstallUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
+if ($InstallUserSid -notmatch '^S-1-5-21-\d+-\d+-\d+-\d+$') { throw 'Conta Windows inválida para a instalação.' }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
-  $a = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
+  Write-Host 'Preparação do Windows: autorize o pedido administrativo para preparar apenas as pastas e serviços MotionMRO.'
+  $a = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -InstallUserSid "' + $InstallUserSid + '"'
   if ($Update) { $a += ' -Update' }
-  $p = Start-InstallerProcess (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') $a -Elevated
+  try { $p = Start-InstallerProcess (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') $a -Elevated }
+  catch { Write-Host 'A autorização administrativa foi recusada ou bloqueada pela política do computador. Nenhuma proteção foi desativada; execute novamente com autorização.' -ForegroundColor Red; exit 1 }
   try { $p.WaitForExit(); $result = $p.ExitCode }
   finally { $p.Dispose() }
   exit $result
@@ -14,14 +18,20 @@ if (-not $admin) {
 $ProgressPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'progress.ps1')
 . (Join-Path $PSScriptRoot 'lifecycle.ps1')
+. (Join-Path $PSScriptRoot 'prepare.ps1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 function Get-Verified([string]$Url, [string]$File, [string]$Sha256, [string]$Label) {
+  Assert-OfficialDownload $Url $Sha256
   for ($try = 1; $try -le 3; $try++) {
     try {
       Write-Host "$Label — tentativa $try de 3"
       Receive-Download $Url $File $Label
       Write-Host "$Label — verificando integridade do arquivo..."
-      if ((Get-FileHash $File -Algorithm SHA256).Hash.ToLower() -eq $Sha256.ToLower()) { Write-Host "$Label — verificado."; return }
+      if ((Get-FileHash $File -Algorithm SHA256).Hash.ToLower() -eq $Sha256.ToLower()) {
+        $script:TrustedDownloads[$File] = $Sha256
+        if ([IO.Path]::GetExtension($File) -eq '.exe') { Register-TrustedFile $File; Save-TrustCatalog }
+        Write-Host "$Label — verificado."; return
+      }
     } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow }
     Write-Host "Download de $Label incompleto (tentativa $try de 3). Baixando novamente..."
     Remove-Item $File -Force -ErrorAction SilentlyContinue
@@ -34,19 +44,32 @@ function Expand-Fresh([string]$Zip, [string]$Dest) {
   Remove-Item $Zip -Force
 }
 try {
-  Set-InstallStage 'Verificando Windows, espaço livre e instalação existente'
-  if (-not [Environment]::Is64BitOperatingSystem) { throw 'Use Windows 10 ou 11 de 64 bits.' }
-  $homeDir = Join-Path $env:LOCALAPPDATA 'MotionMRO'
+  # UAC may use a different administrator account: keep the original customer's paths/task.
+  $profile = [Environment]::ExpandEnvironmentVariables((Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$InstallUserSid").ProfileImagePath)
+  $localData = Join-Path $profile 'AppData\Local'
+  if ($InstallUserSid -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { $localData = $env:LOCALAPPDATA }
+  $homeDir = Join-Path $localData 'MotionMRO'
   $tools = Join-Path $homeDir 'tools'
-  $state = Join-Path $env:USERPROFILE '.local\share\motionmro'
-  New-Item -ItemType Directory -Force -Path $homeDir, $tools, $state | Out-Null
-  if ((Get-PSDrive -Name $homeDir.Substring(0,1)).Free -lt 10GB) { throw 'São necessários pelo menos 10 GB livres para a instalação.' }
+  $state = Join-Path $profile '.local\share\motionmro'
+  $env:MRO_STATE_DIR = $state
+  Initialize-WindowsPreparation $homeDir $state $InstallUserSid
 
   # Stop a running copy so files can be replaced; data folders are never touched.
+  # Never launch an old unverified pg_ctl merely to stop an existing database.
+  $pgStopRoot = $null
+  $pgControl = Join-Path $tools 'pgsql\bin\pg_ctl.exe'
+  if ((Test-Path -LiteralPath (Join-Path $state 'pgdata\PG_VERSION')) -and -not (Test-TrustedDirectory (Join-Path $tools 'pgsql\bin'))) {
+    Set-InstallStage 'Verificando PostgreSQL oficial para preservar e parar o banco existente'
+    $f = Join-Path $tools 'pgsql-stop.zip'
+    Get-Verified 'https://get.enterprisedb.com/postgresql/postgresql-17.2-1-windows-x64-binaries.zip' $f '115eb69fa92430f162bdda2eced073b60fed538715fb3a19ce0bb8c2d8738d01' 'PostgreSQL seguro para atualização'
+    $pgStopRoot = Join-Path $tools 'pg-stop-verified'
+    Expand-Fresh $f $pgStopRoot
+    $pgControl = Join-Path $pgStopRoot 'pgsql\bin\pg_ctl.exe'
+  }
   Stop-ScheduledTask -TaskName 'MotionMRO - Iniciar' -ErrorAction SilentlyContinue
   Stop-MotionMROProcesses $tools
-  Stop-ExistingPostgres (Join-Path $tools 'pgsql\bin\pg_ctl.exe') (Join-Path $state 'pgdata')
-  Assert-MotionMROPortsFree @(8085, 54321, 54332, 54333, 54380, 54340)
+  Stop-ExistingPostgres $pgControl (Join-Path $state 'pgdata')
+  Assert-MotionMROPortsFree @(8085, 4410, 54321, 54332, 54333, 54380, 54340)
 
   $source = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
   if ($Update) {
@@ -78,7 +101,7 @@ try {
 
   Set-InstallStage 'Preparando Node (já instalado será reutilizado)'
   $nodeDir = Join-Path $tools 'node-v22.16.0-win-x64'
-  if (-not (Test-Path (Join-Path $nodeDir 'node.exe'))) {
+  if (-not (Test-TrustedDirectory $nodeDir)) {
     $sumFile = Join-Path $tools 'node-checksums.txt'
     Receive-Download 'https://nodejs.org/dist/v22.16.0/SHASUMS256.txt' $sumFile 'Verificação do Node'
     $sums = Get-Content $sumFile -Raw
@@ -86,31 +109,34 @@ try {
     $f = Join-Path $tools 'node.zip'; Get-Verified 'https://nodejs.org/dist/v22.16.0/node-v22.16.0-win-x64.zip' $f $sha 'Node'
     Expand-WithProgress $f $tools; Remove-Item $f -Force
   }
-  Copy-Item (Join-Path $nodeDir 'node.exe') (Join-Path $tools 'node.exe') -Force
+  Copy-TrustedExecutable (Join-Path $nodeDir 'node.exe') (Join-Path $tools 'node.exe')
   Set-InstallStage 'Preparando Bun'
-  if (-not (Test-Path (Join-Path $tools 'bun.exe'))) {
+  if (-not (Test-TrustedExecutable (Join-Path $tools 'bun.exe'))) {
     $f = Join-Path $tools 'bun.zip'; Get-Verified 'https://github.com/oven-sh/bun/releases/download/bun-v1.3.5/bun-windows-x64.zip' $f '922cffdd5143cd118c6ccec6a61dfcf5d69e0068b048ea00f0a0615016530082' 'Bun'
     $d = Join-Path $tools 'bun-tmp'; Expand-Fresh $f $d
-    Copy-Item (Get-ChildItem $d -Recurse -Filter bun.exe | Select-Object -First 1).FullName (Join-Path $tools 'bun.exe') -Force
+    Copy-TrustedExecutable (Get-ChildItem $d -Recurse -Filter bun.exe | Select-Object -First 1).FullName (Join-Path $tools 'bun.exe')
     Remove-Item $d -Recurse -Force
   }
   Set-InstallStage 'Preparando PostgreSQL (cerca de 300 MB na primeira instalação)'
-  if (-not (Test-Path (Join-Path $tools 'pgsql\bin\postgres.exe'))) {
+  if ($pgStopRoot -or -not (Test-TrustedDirectory (Join-Path $tools 'pgsql\bin'))) {
     Write-Host 'Baixando o banco de dados PostgreSQL (cerca de 300 MB)...'
-    $f = Join-Path $tools 'pgsql.zip'; Get-Verified 'https://get.enterprisedb.com/postgresql/postgresql-17.2-1-windows-x64-binaries.zip' $f '115eb69fa92430f162bdda2eced073b60fed538715fb3a19ce0bb8c2d8738d01' 'PostgreSQL'
-    $d = Join-Path $tools 'pg-tmp'; Expand-Fresh $f $d
+    if ($pgStopRoot) { $d = $pgStopRoot }
+    else {
+      $f = Join-Path $tools 'pgsql.zip'; Get-Verified 'https://get.enterprisedb.com/postgresql/postgresql-17.2-1-windows-x64-binaries.zip' $f '115eb69fa92430f162bdda2eced073b60fed538715fb3a19ce0bb8c2d8738d01' 'PostgreSQL'
+      $d = Join-Path $tools 'pg-tmp'; Expand-Fresh $f $d
+    }
     if (Test-Path (Join-Path $tools 'pgsql')) { Remove-Item (Join-Path $tools 'pgsql') -Recurse -Force }
-    Move-Item (Join-Path $d 'pgsql') (Join-Path $tools 'pgsql')
+    Move-TrustedDirectory (Join-Path $d 'pgsql') (Join-Path $tools 'pgsql')
     Remove-Item $d -Recurse -Force
     Remove-Item (Join-Path $tools 'pgsql\pgAdmin 4'), (Join-Path $tools 'pgsql\StackBuilder'), (Join-Path $tools 'pgsql\doc') -Recurse -Force -ErrorAction SilentlyContinue
   }
   Set-InstallStage 'Preparando PostgREST'
-  if (-not (Test-Path (Join-Path $tools 'postgrest\postgrest.exe'))) {
+  if (-not (Test-TrustedDirectory (Join-Path $tools 'postgrest'))) {
     $f = Join-Path $tools 'postgrest.zip'; Get-Verified 'https://github.com/PostgREST/postgrest/releases/download/v16.6/postgrest-v16.6-windows-x86-64.zip' $f '77c9e51d7c177a8e1a1e7399f1c43ebecd4c0a895c231b58a3e524a87df115ea' 'PostgREST'
     Expand-Fresh $f (Join-Path $tools 'postgrest')
   }
   Set-InstallStage 'Preparando FFmpeg'
-  if (-not (Test-Path (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe'))) {
+  if (-not (Test-TrustedDirectory (Join-Path $tools 'ffmpeg\bin'))) {
     Write-Host 'Baixando FFmpeg...'
     $sumFile = Join-Path $tools 'ffmpeg-checksum.txt'
     Receive-Download 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256' $sumFile 'Verificação do FFmpeg'
@@ -118,7 +144,7 @@ try {
     $f = Join-Path $tools 'ffmpeg.zip'; Get-Verified 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' $f $sha 'FFmpeg'
     $d = Join-Path $tools 'ffmpeg-tmp'; Expand-Fresh $f $d
     if (Test-Path (Join-Path $tools 'ffmpeg')) { Remove-Item (Join-Path $tools 'ffmpeg') -Recurse -Force }
-    Move-Item (Get-ChildItem $d -Directory | Select-Object -First 1).FullName (Join-Path $tools 'ffmpeg')
+    Move-TrustedDirectory (Get-ChildItem $d -Directory | Select-Object -First 1).FullName (Join-Path $tools 'ffmpeg')
     Remove-Item $d -Recurse -Force
   }
   Set-InstallStage 'Preparando YouTube local (opcional)'
@@ -135,6 +161,8 @@ try {
 
   $env:Path = "$tools;$nodeDir;$(Join-Path $tools 'ffmpeg\bin');$env:Path"
   $env:MRO_TOOLS_DIR = $tools
+  Assert-InstalledTools $tools
+  Set-LocalCommunication (Join-Path $tools 'node.exe')
   # PostgREST loads libpq.dll and its OpenSSL/zlib DLLs from PostgreSQL's bin folder; prove it opens before starting services.
   $pgrst = Join-Path $tools 'postgrest\postgrest.exe'
   $savedPath = $env:Path; $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
@@ -163,16 +191,20 @@ try {
   Pop-Location
 
   # Bootstrap Python tooling independently of UVR, including upgrades with an existing separator.
-  if (-not (Test-Path (Join-Path $tools 'uv\uv.exe'))) {
-    $f = Join-Path $tools 'uv.zip'; Get-Verified 'https://github.com/astral-sh/uv/releases/download/0.8.13/uv-x86_64-pc-windows-msvc.zip' $f '60870fa18d438737088e533ed06617549e42531c522cc9a8fe4455d8e745dc29' 'uv'
-    Expand-WithProgress $f (Join-Path $tools 'uv'); Remove-Item $f -Force
+  try {
+    if (-not (Test-TrustedExecutable (Join-Path $tools 'uv\uv.exe'))) {
+      $f = Join-Path $tools 'uv.zip'; Get-Verified 'https://github.com/astral-sh/uv/releases/download/0.8.13/uv-x86_64-pc-windows-msvc.zip' $f '60870fa18d438737088e533ed06617549e42531c522cc9a8fe4455d8e745dc29' 'uv'
+      Expand-WithProgress $f (Join-Path $tools 'uv'); Remove-Item $f -Force
+    }
+  } catch {
+    Write-PreparationLog 'Python opcional indisponível; RNNoise/FFmpeg continuam disponíveis. Confira a etapa uv acima.'
   }
   $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
   # Optional voice removal; the studio keeps working if it is not available.
   Set-InstallStage 'Preparando remoção de voz (opcional)'
   $sep = Join-Path $tools 'audio\bin\audio-separator.exe'
   $sepOk = $false
-  if (Test-Path $sep) {
+  if ((Test-Path $sep) -and (Test-TrustedExecutable $sep)) {
     $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
     $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { & $sep --version *> $null; $sepOk = ($LASTEXITCODE -eq 0) } catch { $sepOk = $false }
@@ -186,6 +218,7 @@ try {
       Expand-WithProgress $f (Join-Path $tools 'uv'); Remove-Item $f -Force
       $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
       Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.12 audio-separator[cpu]' 'Python e remoção de voz'
+      Register-TrustedFile $sep; Save-TrustCatalog
     } catch { Write-Host 'UVR não instalado; a remoção de voz usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
@@ -193,17 +226,18 @@ try {
   Set-InstallStage 'Preparando remoção de ruído DeepFilterNet (opcional)'
   $df = Join-Path $tools 'audio\bin\deepFilter.exe'
   $dfOk = $false
-  if (Test-Path $df) {
+  if ((Test-Path $df) -and (Test-TrustedExecutable $df)) {
     $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { & $df --help *> $null; $dfOk = ($LASTEXITCODE -eq 0) } catch { $dfOk = $false }
     $ErrorActionPreference = $savedPref
   }
-  if (($Update -or -not $dfOk) -and (Test-Path (Join-Path $tools 'uv\uv.exe'))) {
+  if (($Update -or -not $dfOk) -and (Test-TrustedExecutable (Join-Path $tools 'uv\uv.exe'))) {
     try {
       Write-Host 'Instalando DeepFilterNet (opcional, pode demorar)...'
       $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
       # deepfilternet 0.5.x breaks with torchaudio >= 2.1, so pin the last compatible torch pair (Python 3.11 wheels).
       Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.11 deepfilternet==0.5.6 --with torch==2.0.1 --with torchaudio==2.0.2 --with "numpy<2" --with "setuptools<81" --with soundfile==0.12.1' 'DeepFilterNet'
+      Register-TrustedFile $df; Save-TrustCatalog
     } catch { Write-Host 'DeepFilterNet não instalado; a remoção de ruído usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
@@ -216,7 +250,7 @@ try {
   try {
     Invoke-InstallCommand (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe') '-y -f lavfi -i "sine=frequency=440:duration=1:sample_rate=48000" -ac 1 teste.wav' 'Áudio de teste'
     Invoke-InstallCommand (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe') '-y -i teste.wav -af arnndn=m=sh.rnnn:mix=0.4 teste-limpo.wav' 'Verificação RNNoise'
-    if (Test-Path $df) {
+    if ((Test-Path $df) -and (Test-TrustedExecutable $df)) {
       try { Invoke-InstallCommand $df 'teste.wav -o teste-df -m DeepFilterNet3 --atten-lim 10' 'Verificação DeepFilterNet3 e download do modelo' }
       catch { Write-Host 'DeepFilterNet3 não passou no teste de áudio. RNNoise verificado será usado; confira a etapa acima para o motivo.' -ForegroundColor Yellow }
     }
@@ -229,9 +263,9 @@ try {
   Set-InstallStage 'Configurando início automático no Windows'
   $node = Join-Path $tools 'node.exe'
   $sup = Join-Path $app 'deploy\windows\native\supervisor.mjs'
-  $cmd = "`$env:MRO_TOOLS_DIR='$tools'; Set-Location '$app'; & '$node' '$sup'"
-  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "' + $cmd + '"')
-  $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $cmd = "`$env:MRO_TOOLS_DIR='$($tools.Replace("'","''"))'; `$env:MRO_STATE_DIR='$($state.Replace("'","''"))'; Set-Location '$($app.Replace("'","''"))'; & '$($node.Replace("'","''"))' '$($sup.Replace("'","''"))'"
+  $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "' + $cmd + '"')
+  $user = $InstallUserSid
   $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
@@ -272,6 +306,9 @@ try {
 } catch {
   Write-Host "Instalação interrompida na etapa $script:StageNumber — $script:CurrentStage" -ForegroundColor Red
   Write-Host $_.Exception.Message -ForegroundColor Red
+  Write-PreparationLog "Falha na etapa $script:CurrentStage; tipo $($_.Exception.GetType().Name); código $($_.Exception.HResult)."
+  Write-WindowsSecurityDiagnostics
+  if ($script:PreparationLog) { Write-Host "Relatório de preparação: $script:PreparationLog" }
   Write-Host 'Execute INSTALAR ou ATUALIZAR novamente; as ferramentas já instaladas serão reutilizadas.'
   exit 1
 }
