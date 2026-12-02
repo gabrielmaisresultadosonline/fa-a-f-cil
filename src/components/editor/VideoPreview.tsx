@@ -5,6 +5,7 @@ import type { EditorProject, EditorTrack } from "@/lib/editor";
 import type { Project } from "@/lib/projects";
 import type { OverlayProject } from "@/lib/overlays";
 import { videoPoint } from '@/lib/videoEdits';
+import { effectsCss, sameEffects } from '@/lib/videoEffects';
 
 function camera(kind: string | undefined, dur: number): CSSProperties {
   const transition = `transform ${dur || 0.25}s cubic-bezier(.22,1,.36,1)`;
@@ -26,7 +27,10 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
   const audio = useRef<{ context: AudioContext; gain: GainNode; grave: BiquadFilterNode; agudo: BiquadFilterNode } | null>(null);
   const original = editor.tracks.find(t => t.originalVideo && !t.oculto);
   const point=videoPoint(editor,time);
-  const source = original && overlay?.originalVideo ? overlay.originalVideo : overlay?.video;
+  // While a look is pending, preview the unfiltered video with a CSS approximation; once baked, show the saved MP4 as is.
+  const lookPending = !sameEffects(editor.efeitosVideo, editor.efeitosAplicados);
+  const source = original && overlay?.originalVideo ? overlay.originalVideo : lookPending && overlay?.videoSemEfeitos ? overlay.videoSemEfeitos : overlay?.video;
+  const look = !original && lookPending ? effectsCss(editor.efeitosVideo) : undefined;
   const [url, setUrl] = useState('');
   useEffect(() => {
     if (!source) { setUrl(''); return; }
@@ -76,7 +80,7 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
   return (
     <div ref={box} className="grid h-[42vh] min-h-[260px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines sm:h-[50vh]">
       <div className="relative overflow-hidden bg-background shadow-glow" style={{ width: editor.largura * scale, height: editor.altura * scale }}>
-        <video ref={videoRef} src={url} controls={!!original} playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={camera(current?.camera, current ? current.fim - current.inicio : 0)} />
+        <video ref={videoRef} src={url} controls={!!original} playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={{ ...camera(current?.camera, current ? current.fim - current.inicio : 0), ...(look ? { filter: look } : {}) }} />
         {current?.html && <iframe key={`${current.id}-${run}`} title="Overlay da prévia" srcDoc={prepareSceneHtml(current.html, editor.largura, editor.altura)} sandbox="allow-scripts" className="pointer-events-none absolute left-0 top-0" style={{ width: editor.largura, height: editor.altura, transform: `scale(${scale})`, transformOrigin: "0 0", border: 0, background: "transparent", colorScheme: "normal" }} />}
       </div>
     </div>

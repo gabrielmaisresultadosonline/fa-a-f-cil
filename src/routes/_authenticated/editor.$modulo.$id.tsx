@@ -22,6 +22,8 @@ import { getProject, type Project } from "@/lib/projects";
 import { getOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
 import { compactVideo, deleteVideo, speedVideo, splitVideo, videoClips, videoParts, videoPoint } from '@/lib/videoEdits';
 import { finalizeVideo } from '@/lib/finalizeVideo';
+import { VideoEffectsPanel } from '@/components/editor/VideoEffectsPanel';
+import { sameEffects } from '@/lib/videoEffects';
 import { enfileirar } from "@/lib/queue";
 import { servidorUrl } from "@/lib/serverRender";
 import { renderFetch } from "@/lib/renderAuth";
@@ -154,7 +156,7 @@ function VideoEditor() {
   useEffect(() => {
     if(modulo!=='overlay')return;
     let active=true;let off:(()=>void)|undefined;
-    void watchOverlay(id,(next,producing)=>{if(active){setOverlay(next);setBusy(producing?(next.cortesAutomaticos?'cortes':'overlays'):'');}}).then(unsubscribe=>{if(active)off=unsubscribe;else unsubscribe();}).catch(()=>{});
+    void watchOverlay(id,(next,producing)=>{if(active){setOverlay(next);setBusy(b=>producing?(next.cortesAutomaticos?'cortes':'overlays'):(b==='cortes'||b==='overlays'?'':b));}}).then(unsubscribe=>{if(active)off=unsubscribe;else unsubscribe();}).catch(()=>{});
     return()=>{active=false;off?.();};
   },[id,modulo]);
   useEffect(() => {
@@ -351,6 +353,18 @@ function VideoEditor() {
     finally{cutController.current=null;setBusy('');setProgress(null);}
   }
 
+  async function applyLook(){
+    if(!overlay||!editor||busy)return;pause();setBusy('efeitos');setProgress(0);
+    const controller=new AbortController();cutController.current=controller;
+    try{
+      await saveEditor(editor);
+      const completed=await finalizeVideo(editor,overlay,controller.signal,value=>{if(mounted.current)setProgress(value);});
+      if(mounted.current){setOverlay(completed.overlay);setEditor(completed.editor);setRun(r=>r+1);}
+      toast.success('Efeitos aplicados ao vídeo.');
+    }catch(e){if(!controller.signal.aborted)toast.error(e instanceof Error?e.message:'Não foi possível aplicar os efeitos.');}
+    finally{cutController.current=null;setBusy('');setProgress(null);}
+  }
+
   async function render() {
     if (!editor) return;
     pause(); setSending(true);
@@ -388,7 +402,7 @@ function VideoEditor() {
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
       {modulo==='overlay'&&<Button onClick={()=>void createOverlays()} disabled={!!busy||recording||sending||originalActive}><Wand2/>{busy==='overlays'?'Criando…':'Criar overlays'}</Button>}
-      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
+      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !sameEffects(editor.efeitosVideo, editor.efeitosAplicados) || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
@@ -396,6 +410,7 @@ function VideoEditor() {
           <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
           {modulo === 'overlay' && info?.localInstallation && <section className="space-y-3 border-y border-border py-4"><Button variant="outline" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Cortes inteligentes</Button>{overlay?.cutProgress && <AutoCutStatus progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}</section>}
           {busy==='overlays'&&<div role="status" className="space-y-2"><p className="text-sm">{editor.videoDirty?`Aplicando edição local · ${progress??0}%`:'Criando overlays…'}</p>{editor.videoDirty&&<progress aria-label="Montagem do vídeo" max={100} value={progress??0} className="w-full"/>}<Button variant="outline" onClick={()=>cutController.current?.abort()}>Interromper</Button></div>}
+          {modulo==='overlay'&&info?.localInstallation&&<VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy&&busy!=='efeitos')||busy==='efeitos'||recording||sending||originalActive} applying={busy==='efeitos'} progress={progress} onChange={efeitosVideo=>{if(!busy)setEditor({...editor,efeitosVideo});}} onApply={()=>void applyLook()}/>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
             <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {playbackDuration.toFixed(2)}s</span>

@@ -106,10 +106,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+// Applies the saved theme before paint so light mode never flashes dark.
+const THEME_BOOT = "try{if(localStorage.getItem('mro-theme')==='light'){var d=document.documentElement;d.classList.remove('dark');d.classList.add('light');}}catch(e){}";
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" className="dark">
+    <html lang="pt-BR" className="dark" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <HeadContent />
       </head>
       <body>

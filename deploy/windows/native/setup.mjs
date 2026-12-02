@@ -18,7 +18,7 @@ function run(binary, args, options = {}) {
 const ready = () => spawnSync(pgBin('pg_isready'), ['-h', '127.0.0.1', '-p', String(PORTS.postgres), '-U', 'postgres', '-q'], { windowsHide: true, env: cleanEnv() }).status === 0;
 export function startPostgres() {
   if (ready()) return;
-  run(pgBin('pg_ctl'), ['start', '-w', '-t', '120', '-D', pgData, '-l', join(state, 'postgres.log'), '-o', `-p ${PORTS.postgres} -h 127.0.0.1${process.platform === 'win32' ? '' : ` -k ${state}`}`], { stdio: 'ignore' });
+  run(pgBin('pg_ctl'), ['start', '-w', '-t', '120', '-D', pgData, '-l', join(state, 'postgres.log'), '-o', `-p ${PORTS.postgres} -h 127.0.0.1 -c shared_buffers=32MB -c max_connections=30 -c work_mem=4MB -c maintenance_work_mem=32MB -c effective_cache_size=256MB${process.platform === 'win32' ? '' : ` -k ${state}`}`], { stdio: 'ignore' });
   if (!ready()) throw new Error('O banco local não iniciou. Consulte postgres.log na pasta MotionMRO.');
 }
 export function writePostgrestConfig(c) {
@@ -26,7 +26,7 @@ export function writePostgrestConfig(c) {
   writeFileSync(file, [
     `db-uri = "postgres://authenticator:${c.authenticatorPassword}@127.0.0.1:${PORTS.postgres}/postgres"`,
     'db-schemas = "public"', 'db-anon-role = "anon"', 'db-extra-search-path = "public, extensions"',
-    `jwt-secret = "${c.jwtSecret}"`, 'server-host = "127.0.0.1"', `server-port = ${PORTS.postgrest}`, 'db-pool = 10', '',
+    `jwt-secret = "${c.jwtSecret}"`, 'server-host = "127.0.0.1"', `server-port = ${PORTS.postgrest}`, 'db-pool = 4', 'db-pool-max-idletime = 60', '',
   ].join('\n'), { mode: 0o600 });
   return file;
 }

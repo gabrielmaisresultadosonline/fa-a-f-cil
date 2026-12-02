@@ -22,8 +22,20 @@ function ffmpeg(args, cwd, signal) {
     p.on('error', reject); p.on('close', code => code === 0 ? resolve() : reject(new Error(`Não foi possível montar o corte: ${error}`)));
   });
 }
+const LOOKS = { nenhum: '', quente: 'colorbalance=rs=0.12:gs=0.03:bs=-0.12', frio: 'colorbalance=rs=-0.1:bs=0.12', pb: 'hue=s=0', sepia: 'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131', vintage: 'curves=preset=vintage' };
+/** Validated whole-video look; returns an FFmpeg filter fragment or '' when neutral. */
+export function effectsFilter(effects) {
+  if (!effects) return '';
+  const brilho = Number(effects.brilho), contraste = Number(effects.contraste), saturacao = Number(effects.saturacao), filtro = String(effects.filtro ?? 'nenhum');
+  if (!Number.isFinite(brilho) || brilho < -0.5 || brilho > 0.5 || !Number.isFinite(contraste) || contraste < 0.5 || contraste > 2 || !Number.isFinite(saturacao) || saturacao < 0 || saturacao > 3 || !Object.hasOwn(LOOKS, filtro)) throw new Error('Efeitos de vídeo inválidos.');
+  const parts = [];
+  if (Math.abs(brilho) > 0.001 || Math.abs(contraste - 1) > 0.001 || Math.abs(saturacao - 1) > 0.001) parts.push(`eq=brightness=${brilho.toFixed(3)}:contrast=${contraste.toFixed(3)}:saturation=${saturacao.toFixed(3)}`);
+  if (LOOKS[filtro]) parts.push(LOOKS[filtro]);
+  return parts.join(',');
+}
 /** All edits run locally; the uploaded source is untouched, and only complete output is published. */
-export async function cutVideo(dir, bytes, cuts, signal, onProgress = () => {}) {
+export async function cutVideo(dir, bytes, cuts, signal, onProgress = () => {}, effects) {
+  const look = effectsFilter(effects);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const input = join(dir, 'original'); await writeFile(input, bytes, { mode: 0o600 });
   try {
@@ -34,7 +46,7 @@ export async function cutVideo(dir, bytes, cuts, signal, onProgress = () => {}) 
       signal.throwIfAborted();
       const part = `parte-${i}.mp4`;
       const tempo=range.speed<0.5?`atempo=0.5,atempo=${range.speed/0.5}`:range.speed>2?`atempo=2,atempo=${range.speed/2}`:`atempo=${range.speed}`;
-      await ffmpeg(['-ss', String(range.inicio), '-t', String(range.fim-range.inicio), '-i', input, '-t', String((range.fim-range.inicio)/range.speed), '-map', '0:v:0', ...(audio ? ['-map', '0:a:0'] : []), '-vf', `setpts=(PTS-STARTPTS)/${range.speed},fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2', ...(audio ? ['-af', `asetpts=PTS-STARTPTS,${tempo},aresample=48000:async=1:first_pts=0,apad`, '-c:a', 'aac', '-ar', '48000', '-ac', '2'] : []), part], dir, signal);
+      await ffmpeg(['-ss', String(range.inicio), '-t', String(range.fim-range.inicio), '-i', input, '-t', String((range.fim-range.inicio)/range.speed), '-map', '0:v:0', ...(audio ? ['-map', '0:a:0'] : []), '-vf', `setpts=(PTS-STARTPTS)/${range.speed},fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2${look ? ',' + look : ''},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2', ...(audio ? ['-af', `asetpts=PTS-STARTPTS,${tempo},aresample=48000:async=1:first_pts=0,apad`, '-c:a', 'aac', '-ar', '48000', '-ac', '2'] : []), part], dir, signal);
       parts.push(`file '${part}'`);
       durations.push(await probeDuration(join(dir, part)));
       onProgress({ progresso: Math.floor((i + 1) / ranges.length * 90), concluidos: i + 1, total: ranges.length, fase: 'cortando' });

@@ -16,7 +16,6 @@ import { enfileirar } from "@/lib/queue";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { canRegenerateScene, REGEN_BLOCKED_MESSAGE } from "@/lib/access";
 import { useAutoContinue } from '@/hooks/use-auto-continue';
-import { AutoContinueControl } from '@/components/motion/AutoContinueControl';
 import { activeMotion, startMotionProduction, watchMotion } from '@/lib/motionProduction';
 
 export const Route = createFileRoute("/_authenticated/projetos/$id")({
@@ -118,7 +117,7 @@ function Editor() {
       <Button variant="outline" disabled={!ready.length || busy || enviando} onClick={renderizar}><ListPlus />Adicionar à fila</Button>
     </>}>
       <RenderStatus alvoId={id} />
-      {retry.local && <div className="mb-4 max-w-lg"><AutoContinueControl {...retry}/></div>}
+      {retry.local && retry.pending && <p role="status" className="mb-4 text-xs text-muted-foreground">Tentativa automática {retry.pending.attempt} em {retry.pending.delay / 1000}s.</p>}
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)_300px]">
         <aside className="min-w-0 space-y-4">
           <div className="rounded-lg border border-border bg-card p-4">

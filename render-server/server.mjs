@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
-import { cutVideo, readCutVideo } from './autocut.mjs';
+import { cutVideo, readCutVideo, effectsFilter } from './autocut.mjs';
 import { RenderQueue, validJobId, validateManifest } from "./jobs.mjs";
 import { copyMediaIntoJob, denoiseAudio, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
 import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense,assertActivePlan } from "./security.mjs";
@@ -357,6 +357,9 @@ const server = http.createServer(async (req, res) => {
       if (!video || typeof video === 'string') throw new Error('Vídeo ausente.');
       const cuts = JSON.parse(String(form.get('cuts')));
       if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) throw new Error('Plano de cortes inválido.');
+      const effectsField = form.get('effects');
+      const effects = typeof effectsField === 'string' && effectsField ? JSON.parse(effectsField) : undefined;
+      effectsFilter(effects);
       if (res.destroyed) return;
       if ([...cutTasks.values()].some(t => t.user === user.id && !t.done)) return json(res, 409, { erro: 'Já há uma edição em andamento.' });
       const id = randomUUID(), dir = join(MEDIA_DIR, `cut-${id}`), controller = new AbortController();
@@ -365,7 +368,7 @@ const server = http.createServer(async (req, res) => {
       cutLog('iniciando');
       cutTasks.set(id, task);
       const deadline = setTimeout(() => controller.abort(), 30 * 60 * 1000); deadline.unref();
-      cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => { Object.assign(task, progress); if(progress.fase==='cortando')cutLog(`cortando ${progress.concluidos}/${cuts.length}`); })
+      cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => { Object.assign(task, progress); if(progress.fase==='cortando')cutLog(`cortando ${progress.concluidos}/${cuts.length}`); }, effects)
         .then(result => { Object.assign(task, result, { done: true, fase: 'concluido', progresso: 100 });cutLog('concluido'); })
         .catch(error => { task.erro = controller.signal.aborted ? 'Edição interrompida.' : String(error?.message || error); task.done = true;cutLog(`falha ${controller.signal.aborted?'interrompido':'processamento'}`); })
         .finally(() => { clearTimeout(deadline); setTimeout(() => { cutTasks.delete(id); void rm(dir, { recursive: true, force: true }); }, 600000).unref(); });

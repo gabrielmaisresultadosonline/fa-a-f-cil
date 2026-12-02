@@ -1,3 +1,4 @@
+import { everyWhileVisible } from '@/lib/visibility';
 import { useEffect,useState } from 'react';
 import { Monitor,MessageSquare,Send,Loader2,Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,7 +9,7 @@ import { compareVersions } from '@/lib/appVersion';
 type Data=Awaited<ReturnType<typeof desktopAdmin>>;
 export function DesktopRemoteAdmin(){const [data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[page,setPage]=useState(0);
  async function load(){try{setData(await desktopAdmin({data:{action:'read',page}}));setError('');}catch(e){setError(e instanceof Error?e.message:'Falha ao carregar clientes.');}}
- useEffect(()=>{void load();const timer=setInterval(()=>void load(),10000);return()=>clearInterval(timer);},[page]);
+ useEffect(()=>{void load();return everyWhileVisible(()=>void load(),10000);},[page]);
  return <section className="space-y-6"><header><h2 className="flex items-center gap-2 text-xl font-semibold"><Monitor/>Clientes conectados e avisos</h2><p className="mt-2 text-sm text-muted-foreground">Atividade do estúdio nos últimos 30 segundos. Avisos e bloqueios chegam ao PC em até alguns segundos, enquanto conectado.</p></header>{data&&<ForcedUpdate data={data} onDone={load}/>}{error&&<p role="alert" className="text-destructive">{error}</p>}{!data&&!error&&<Loader2 className="animate-spin"/>}<div className="divide-y divide-border">{data?.licenses.map(l=><RemoteCustomer key={l.user_id} license={l} online={data.installations.some(i=>i.user_id===l.user_id&&desktopOnline(i.studio_seen_at))} versions={data.installations.filter(i=>i.user_id===l.user_id).map(i=>i.version)} latest={data.serverVersion} onDone={load}/>)}</div>{data&&!data.licenses.length&&<p className="text-muted-foreground">Nenhum cliente com licença cadastrada.</p>}<div className="flex items-center justify-end gap-3"><Button variant="outline" disabled={!page} onClick={()=>setPage(page-1)}>Anterior</Button><span className="text-xs">Página {page+1}</span><Button variant="outline" disabled={!data||(page+1)*20>=data.count} onClick={()=>setPage(page+1)}>Próxima</Button></div></section>;
 }
 function RemoteCustomer({license:l,online,versions,latest,onDone}:{license:Data['licenses'][number];online:boolean;versions:string[];latest:string|null;onDone:()=>Promise<void>}){const [message,setMessage]=useState(''),[reason,setReason]=useState(l.block_reason),[busy,setBusy]=useState(false),[status,setStatus]=useState<'active'|'paused'|'cancelled'>(l.access_status as 'active'|'paused'|'cancelled');

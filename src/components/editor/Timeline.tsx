@@ -5,7 +5,7 @@ import { moveClipTo, splitClip, trimClipTo, updateTrack, type EditorClip, type E
 import { Button } from '@/components/ui/button';
 import { splitVideo, trimVideo } from '@/lib/videoEdits';
 
-interface DragState { id: string; mode: "move" | "inicio" | "fim"; x: number; clip: EditorClip }
+interface DragState { id: string; mode: "move" | "inicio" | "fim"; x: number; clip: EditorClip; started: boolean }
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
 
 export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {}, disabled=false }: {
@@ -31,11 +31,14 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
       return;
     }
     if(isVideo&&mode==='move')return;
-    drag.current = { id: clip.id, mode, x: e.clientX, clip: { ...clip } };
+    drag.current = { id: clip.id, mode, x: e.clientX, clip: { ...clip }, started: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function move(e: ReactPointerEvent<HTMLElement>) {
     const d = drag.current; if (!d) return;
+    // A plain click never edits: only a deliberate drag (4px) moves or trims, so selecting a layer is always reliable.
+    if (!d.started && Math.abs(e.clientX - d.x) < 4) return;
+    d.started = true;
     const delta = (e.clientX - d.x) / px;
     if (d.mode === "move") onChange(moveClipTo(project, d.id, d.clip.inicio + delta));
     else {
@@ -53,11 +56,11 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
     return (
       <button key={clip.id} disabled={disabled} type="button" aria-label={`${clip.nome}, ${clip.inicio.toFixed(1)} a ${(clip.inicio + clip.duracao).toFixed(1)} segundos`}
         onPointerDown={(e) => down(e, clip, "move")} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); if (!disabled && !(e.ctrlKey || e.metaKey || e.shiftKey) && selectedClip !== clip.id) onSelectClip(clip.id); }}
         onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelectClip(clip.id,e.ctrlKey||e.metaKey||e.shiftKey);}}}
         data-selected={active} className={`group absolute inset-y-2 min-w-3 touch-none overflow-hidden rounded-md border bg-secondary text-left text-[11px] shadow-sm outline-none data-[selected=true]:border-primary data-[selected=true]:bg-primary/15 data-[selected=true]:ring-1 data-[selected=true]:ring-primary ${tool === "cut" ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
         style={{ left: clip.inicio * px, width: Math.max(12, clip.duracao * px) }}>
-        {peaks[`${clip.assetId}:${clip.stem ?? "original"}`] ? <span className="pointer-events-none absolute inset-0 text-primary/60"><Waveform peaks={peaks[`${clip.assetId}:${clip.stem ?? "original"}`]} total={clip.sourceDuration} from={clip.offset} to={clip.offset + clip.duracao} /></span> : <span className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--primary) 0 2px, transparent 2px 8px)" }} />}
+        {peaks[`${clip.assetId}:${clip.stem ?? "original"}`] ? <span className="pointer-events-none absolute inset-0 flex text-primary/60">{(clip.videoParts ?? [{ offset: clip.offset, duration: clip.duracao, speed: 1 }]).map((part, i) => <span key={i} className="relative h-full shrink-0" style={{ width: `${(part.duration / part.speed / Math.max(0.001, clip.duracao)) * 100}%` }}><Waveform peaks={peaks[`${clip.assetId}:${clip.stem ?? "original"}`]} total={clip.sourceDuration} from={part.offset} to={part.offset + part.duration} /></span>)}</span> : <span className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--primary) 0 2px, transparent 2px 8px)" }} />}
         <span className="relative block truncate px-4 font-medium text-foreground">{clip.nome}</span>
         <span className="relative block truncate px-4 font-mono text-[9px] text-muted-foreground">{clip.duracao.toFixed(1)}s · {Math.round(clip.volume * track.volume * 100)}%</span>
         <span role="button" tabIndex={0} aria-label={`Aparar início de ${clip.nome}`} onPointerDown={(e) => down(e, clip, "inicio")} onPointerMove={move} onPointerUp={up}

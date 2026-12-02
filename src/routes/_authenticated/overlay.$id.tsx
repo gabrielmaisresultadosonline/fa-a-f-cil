@@ -16,7 +16,6 @@ import { prepareSceneHtml } from "@/lib/sceneLayout";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { getOrCreateEditor } from '@/lib/editor';
 import { useAutoContinue } from '@/hooks/use-auto-continue';
-import { AutoContinueControl } from '@/components/motion/AutoContinueControl';
 import { activeOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
 
 export const Route = createFileRoute("/_authenticated/overlay/$id")({
@@ -148,7 +147,7 @@ function OverlayEditor() {
       <Button variant="outline" disabled={busy || srv || !p.overlays.some((x) => x.html)} onClick={renderizar}>Adicionar à fila</Button>
     </>}>
       <RenderStatus alvoId={id} />
-      {retry.local && <div className="mb-4 max-w-lg"><AutoContinueControl {...retry}/></div>}
+      {retry.local && retry.pending && <p role="status" className="mb-4 text-xs text-muted-foreground">Tentativa automática {retry.pending.attempt} em {retry.pending.delay / 1000}s.</p>}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <section className="flex min-w-0 flex-col gap-3">
           {p.cutProgress && <AutoCutStatus progress={p.cutProgress} {...(busy && p.cortesAutomaticos ? { onStop: () => void stopOverlayProduction(id) } : {})} />}

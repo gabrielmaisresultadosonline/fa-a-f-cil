@@ -3,121 +3,103 @@ import { servidorUrl } from "./serverRender";
 import { saveOverlay, type OverlayProject } from "./overlays";
 import { saveEditor, type EditorProject } from "./editor";
 import { videoAssembly, retimeVideoSpeech } from "./videoEdits";
+import { isNeutral, normalizeEffects, sameEffects, type VideoEffects } from "./videoEffects";
 import { createId } from "./uuid";
 
-/** Bake only completed local edits; generation and rendering consume this same saved MP4. */
-export async function finalizeVideo(
-  editor: EditorProject,
-  p: OverlayProject,
-  signal: AbortSignal,
-  onProgress: (n: number) => void,
-) {
-  if (!editor.videoDirty) return { editor, overlay: p };
-  const parts = videoAssembly(editor);
-  if (!parts.length) throw new Error("Não há trechos de vídeo.");
+interface Cut { inicio: number; fim: number; speed: number }
+interface Assembled { video: Blob; duracao: number; durations: number[] }
+
+/** One local FFmpeg assembly through the render server; resolves only with the complete MP4. */
+async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undefined, signal: AbortSignal, onProgress: (n: number) => void): Promise<Assembled> {
   const form = new FormData();
-  form.append("video", p.video, "video.mp4");
-  form.append(
-    "cuts",
-    JSON.stringify(
-      parts.map((part) => ({
-        inicio: part.offset,
-        fim: part.offset + part.duration,
-        speed: part.speed,
-      })),
-    ),
-  );
-  const response = await renderFetch(`${servidorUrl()}/media/autocut`, {
-    method: "POST",
-    body: form,
-    signal,
-  });
+  form.append("video", source, "video.mp4");
+  form.append("cuts", JSON.stringify(cuts));
+  if (effects) form.append("effects", JSON.stringify(effects));
+  const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: "POST", body: form, signal });
   const start = (await response.json()) as { tarefa?: string; erro?: string };
-  if (!response.ok || !start.tarefa)
-    throw new Error(start.erro ?? "Não foi possível aplicar a edição.");
+  if (!response.ok || !start.tarefa) throw new Error(start.erro ?? "Não foi possível aplicar a edição.");
   const url = `${servidorUrl()}/media/autocut/${start.tarefa}`;
-  const cancel = () => {
-    void renderFetch(url, { method: "DELETE" }).catch(() => {});
-  };
+  const cancel = () => { void renderFetch(url, { method: "DELETE" }).catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
   try {
     for (;;) {
       signal.throwIfAborted();
       const status = await renderFetch(url, { signal });
-      const data = (await status.json()) as {
-        fase: string;
-        progresso: number;
-        erro?: string;
-        duracao?: number;
-        durations?: number[];
-      };
+      const data = (await status.json()) as { fase: string; progresso: number; erro?: string; duracao?: number; durations?: number[] };
       if (!status.ok || data.erro) throw new Error(data.erro ?? "Não foi possível montar o vídeo.");
-      onProgress(Math.min(95, data.progresso));
+      onProgress(Math.min(100, data.progresso));
       if (data.fase === "concluido") {
-        if (
-          !data.durations ||
-          data.durations.length !== parts.length ||
-          data.durations.some((n) => !Number.isFinite(n) || n <= 0) ||
-          !data.duracao
-        )
+        if (!data.durations || data.durations.length !== cuts.length || data.durations.some((n) => !Number.isFinite(n) || n <= 0) || !data.duracao)
           throw new Error("A montagem não confirmou os tempos.");
         const output = await renderFetch(`${url}/video`, { signal });
         if (!output.ok) throw new Error("Não foi possível abrir o vídeo montado.");
         const video = await output.blob();
         signal.throwIfAborted();
-        const next: OverlayProject = {
-          ...p,
-          videoRevision: createId(),
-          originalVideo: p.originalVideo ?? p.video,
-          originalDuration: p.originalDuration ?? p.duracao,
-          originalTranscricao: p.originalTranscricao ?? p.transcricao ?? [],
-          video,
-          duracao: data.duracao,
-          transcricao: retimeVideoSpeech(p.transcricao ?? [], parts, data.durations),
-          overlays: [],
-          cutRanges: [],
-          awaitingReview: true,
-          status: "rascunho",
-        };
-        await saveOverlay(next);
-        let index = 0,
-          elapsed = 0;
-        const updated: EditorProject = {
-          ...editor,
-          ...(next.videoRevision ? { videoRevision: next.videoRevision } : {}),
-          videoDirty: false,
-          duracao: data.duracao,
-          tracks: editor.tracks.map((t) =>
-            t.tipo === "video" && !t.originalVideo
-              ? {
-                  ...t,
-                  clips: t.clips.map((c) => {
-                    const durations =
-                      data.durations?.slice(index, index + (c.videoParts?.length ?? 1)) ?? [];
-                    index += c.videoParts?.length ?? 1;
-                    const duracao = durations.reduce((n, d) => n + d, 0),
-                      offset = elapsed;
-                    elapsed += duracao;
-                    return {
-                      ...c,
-                      inicio: offset,
-                      offset,
-                      duracao,
-                      sourceDuration: data.duracao ?? elapsed,
-                      videoParts: [{ offset, duration: duracao, speed: 1 }],
-                    };
-                  }),
-                }
-              : t,
-          ),
-        };
-        await saveEditor(updated);
-        onProgress(100);
-        return { editor: updated, overlay: next };
+        return { video, duracao: data.duracao, durations: data.durations };
       }
       await new Promise((resolve) => setTimeout(resolve, 700));
     }
   } finally {
     signal.removeEventListener("abort", cancel);
   }
+}
+
+/** Bake only completed local edits; generation and rendering consume this same saved MP4. */
+export async function finalizeVideo(editor: EditorProject, p: OverlayProject, signal: AbortSignal, onProgress: (n: number) => void) {
+  const cutPending = !!editor.videoDirty;
+  const look = normalizeEffects(editor.efeitosVideo);
+  const lookPending = !sameEffects(look, editor.efeitosAplicados);
+  if (!cutPending && !lookPending) return { editor, overlay: p };
+  const withLook = !isNeutral(look);
+  const cutShare = withLook ? 60 : 95;
+  // Looks are always applied to the unfiltered video so they never stack.
+  let base = p.videoSemEfeitos ?? p.video;
+  let next: OverlayProject = { ...p };
+  let updated: EditorProject = { ...editor };
+  if (cutPending) {
+    const parts = videoAssembly(editor);
+    if (!parts.length) throw new Error("Não há trechos de vídeo.");
+    const cut = await assemble(base, parts.map((part) => ({ inicio: part.offset, fim: part.offset + part.duration, speed: part.speed })), undefined, signal, (n) => onProgress(Math.min(cutShare, (n * cutShare) / 100)));
+    base = cut.video;
+    next = {
+      ...next,
+      originalVideo: p.originalVideo ?? p.video,
+      originalDuration: p.originalDuration ?? p.duracao,
+      originalTranscricao: p.originalTranscricao ?? p.transcricao ?? [],
+      duracao: cut.duracao,
+      transcricao: retimeVideoSpeech(p.transcricao ?? [], parts, cut.durations),
+      overlays: [],
+      cutRanges: [],
+      awaitingReview: true,
+      status: "rascunho",
+    };
+    let index = 0, elapsed = 0;
+    updated = {
+      ...updated,
+      videoDirty: false,
+      duracao: cut.duracao,
+      tracks: editor.tracks.map((t) => t.tipo === "video" && !t.originalVideo ? {
+        ...t,
+        clips: t.clips.map((c) => {
+          const durations = cut.durations.slice(index, index + (c.videoParts?.length ?? 1));
+          index += c.videoParts?.length ?? 1;
+          const duracao = durations.reduce((n, d) => n + d, 0), offset = elapsed;
+          elapsed += duracao;
+          return { ...c, inicio: offset, offset, duracao, sourceDuration: cut.duracao, videoParts: [{ offset, duration: duracao, speed: 1 }] };
+        }),
+      } : t),
+    };
+  }
+  let video = base;
+  if (withLook) {
+    const styled = await assemble(base, [{ inicio: 0, fim: next.duracao, speed: 1 }], look, signal, (n) => onProgress(Math.min(95, cutPending ? cutShare + (n * (95 - cutShare)) / 100 : (n * 95) / 100)));
+    video = styled.video;
+  }
+  const { videoSemEfeitos: _previous, ...rest } = next;
+  next = { ...rest, ...(withLook ? { videoSemEfeitos: base } : {}), video, videoRevision: createId() };
+  updated = { ...updated, efeitosAplicados: look, ...(next.videoRevision ? { videoRevision: next.videoRevision } : {}) };
+  await saveOverlay(next);
+  await saveEditor(updated);
+  onProgress(100);
+  return { editor: updated, overlay: next };
 }

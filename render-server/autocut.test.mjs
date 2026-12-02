@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cutVideo, validateCuts } from './autocut.mjs';
+import { cutVideo, validateCuts, effectsFilter } from './autocut.mjs';
 import { run, probeDuration, hasAudio } from './audio.mjs';
 test('cut validation rejects overlaps and out-of-source ranges', () => {
   assert.throws(() => validateCuts([{ inicio: 0, fim: 2 }, { inicio: 1, fim: 3 }], 4));
@@ -48,5 +49,20 @@ test('interrupting after the first cut prevents publishing partial output', asyn
     await assert.rejects(cutVideo(dir, await readFile(source), [{ inicio: 0, fim: 0.5 }, { inicio: 1, fim: 1.5 }], controller.signal, () => controller.abort()));
     assert.deepEqual(await readdir(dir), []);
     assert.ok(await probeDuration(source) > 1.9);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+test('video look validates limits and actually changes the pixels', async () => {
+  assert.equal(effectsFilter({ brilho: 0, contraste: 1, saturacao: 1, filtro: 'nenhum' }), '');
+  assert.throws(() => effectsFilter({ brilho: 2, contraste: 1, saturacao: 1, filtro: 'nenhum' }));
+  assert.throws(() => effectsFilter({ brilho: 0, contraste: 1, saturacao: 1, filtro: 'x;rm' }));
+  const root = await mkdtemp(join(tmpdir(), 'mro-look-'));
+  try {
+    const source = join(root, 'source.mp4');
+    await run('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=red:size=160x90:rate=30:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', source], root, () => {});
+    const dir = join(root, 'look');
+    const result = await cutVideo(dir, await readFile(source), [{ inicio: 0, fim: 1, speed: 1 }], new AbortController().signal, () => {}, { brilho: 0, contraste: 1, saturacao: 1, filtro: 'pb' });
+    assert.ok(Math.abs(result.duracao - 1) < 0.15);
+    const px = execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, 'editado.mp4'), '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    assert.ok(Math.abs(px[0] - px[1]) < 12 && Math.abs(px[1] - px[2]) < 12, `gray expected: ${[...px.subarray(0, 3)]}`);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -86,6 +86,9 @@ export interface EditorProject {
   tracks: EditorTrack[];
   videoDirty?: boolean;
   videoRevision?: string;
+  /** Requested whole-video look and the look already baked into the saved video. */
+  efeitosVideo?: import('./videoEffects').VideoEffects;
+  efeitosAplicados?: import('./videoEffects').VideoEffects;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));

@@ -12,6 +12,8 @@ export interface OverlayProject {
   cortesAutomaticos?: boolean;
   awaitingReview?: boolean;
   videoRevision?: string;
+  /** Same timeline as `video` before the whole-video look was baked, so looks never stack. */
+  videoSemEfeitos?: Blob;
   originalVideo?: Blob; originalDuration?: number; originalTranscricao?: Segmento[];
   cutRanges?: import('./autoCuts').CutRange[];
   cutProgress?: import('./autoCuts').CutProgress;

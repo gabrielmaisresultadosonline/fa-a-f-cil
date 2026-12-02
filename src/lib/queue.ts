@@ -1,3 +1,4 @@
+import { everyWhileVisible } from "./visibility";
 import { resolveRenderBase } from "./settings";
 import { createId } from "./uuid";
 import { saveCloud, getCloud, deleteCloud, listCloud, listCloudMetadata } from "./cloudRepository";
@@ -109,18 +110,18 @@ export async function processarFila() {
 }
 
 let observers = 0;
-let timer: ReturnType<typeof setInterval> | undefined;
+let timer: (() => void) | undefined;
 export function acompanharFila() {
   observers++;
   if (!timer) {
     void recuperarEnvios().then(processarFila).catch(()=>{});
-    timer = setInterval(() => { void processarFila().catch(()=>{}); }, 2000);
+    timer = everyWhileVisible(() => { void processarFila().catch(()=>{}); }, 2000);
     window.addEventListener("focus", atualizar);
     window.addEventListener("online", atualizar);
   }
   return () => {
     observers--;
-    if (!observers) { clearInterval(timer); timer = undefined; window.removeEventListener("focus", atualizar); window.removeEventListener("online", atualizar); }
+    if (!observers) { timer?.(); timer = undefined; window.removeEventListener("focus", atualizar); window.removeEventListener("online", atualizar); }
   };
 }
 const atualizar = () => { void processarFila(); };
