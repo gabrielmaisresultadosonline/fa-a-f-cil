@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Revisão profissional dos cortes de fala
+- [x] Análise por tamanho real da transcrição e conferência global obrigatória antes de cortar; comparar tomadas, corrigir seleção e restaurar informação útil, usando transcrição completa ou mapas de todas as partes
+- [x] Preservar frases completas e margem inicial de 3 ms; impedir união através de falas descartadas e reinserção na transcrição retimada; guarda conservadora para retomadas idênticas e falsas partidas próximas
+- [x] 47 testes passaram (44 da seleção/pipeline e 3 de MP4 local); MP4 sintético confirmou original preservado, somente tentativa boa de 700 Hz no áudio, tentativa descartada de 250 Hz ausente e transcrição correspondente
+- [ ] Validar escolha semântica com gravação de fala real no Windows — depende de ATUALIZAR no PC, vídeo e token OpenAI do cliente; testes usaram decisões de IA controladas e áudio sintético
 ## Preparação automática do Windows
 - [x] Preparar permissões, pastas, catálogo protegido de integridade e comunicação local antes de INSTALAR/ATUALIZAR, sem desativar proteções; preservar usuário original no UAC e dados existentes
 - [x] 42 testes PowerShell/pacote passaram: origem/SHA256, assinatura inválida, arquivos alterados, links, extração/cópia, bloqueios de permissão, loopback, downloads e recuperação; Windows 8/8.1 identificado antes dos downloads, pois a pilha atual exige Windows 10/11 x64

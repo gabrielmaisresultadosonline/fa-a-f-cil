@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { cutReviewBlocks, parseCutReview, removeRedundantRetakes } from './cutReview';
+import type { Segmento } from './overlays';
+const speech = (texts:string[]):Segmento[] => texts.map((texto,i)=>({inicio:i*3,fim:i*3+2,texto}));
+describe('Revisão das melhores falas',()=>{
+  it('drops the broken first attempt and keeps its complete retake',()=>{
+    const transcript=speech(['Hoje eu vou mostrar como funciona','Hoje eu vou mostrar como funciona o nosso editor de vídeos.']);
+    expect(removeRedundantRetakes(transcript,[0,1])).toEqual([1]);
+  });
+  it('does not leave identical consecutive spoken phrases side by side',()=>{
+    const transcript=speech(['Você pode editar o vídeo no seu computador.','Você pode editar o vídeo no seu computador.']);
+    expect(removeRedundantRetakes(transcript,[0,1])).toEqual([1]);
+  });
+  it('recognizes an ellipsis-marked false start before its complete retake',()=>{
+    expect(removeRedundantRetakes(speech(['Hoje eu vou mostrar como funciona...','Hoje eu vou mostrar como funciona o editor.']),[0,1])).toEqual([1]);
+  });
+  it('keeps the earlier complete take when the later attempt is broken',()=>{
+    expect(removeRedundantRetakes(speech(['Hoje eu vou mostrar como funciona o editor.','Hoje eu vou mostrar como funciona...']),[0,1])).toEqual([0]);
+  });
+  it('preserves negations and corrected facts instead of treating them as identical takes',()=>{
+    expect(removeRedundantRetakes(speech(['Você pode editar o vídeo no computador.','Você não pode editar o vídeo no computador.','O valor para este projeto é 97 reais.','O valor para este projeto é 197 reais.']),[0,1,2,3])).toEqual([0,1,2,3]);
+  });
+  it('preserves a complete useful phrase followed by a new complement',()=>{
+    expect(removeRedundantRetakes(speech(['Hoje eu vou mostrar como funciona.','Hoje eu vou mostrar como funciona também a parte de áudio.']),[0,1])).toEqual([0,1]);
+  });
+  it('does not discard unique speech or blindly replace the take chosen by the review',()=>{
+    const transcript=speech(['Você pode editar o vídeo no seu computador.','Você pode editar o vídeo no seu computador.','Depois você pode exportar o arquivo em MP4.']);
+    expect(removeRedundantRetakes(transcript,[0,2])).toEqual([0,2]);
+  });
+  it('retains a later recap outside the nearby retake window',()=>{
+    const transcript=[{inicio:0,fim:2,texto:'Você pode editar o vídeo no seu computador.'},{inicio:60,fim:62,texto:'Você pode editar o vídeo no seu computador.'}];
+    expect(removeRedundantRetakes(transcript,[0,1])).toEqual([0,1]);
+  });
+  it('keeps a 101-segment video together instead of splitting its repeated takes at index 100',()=>{
+    const transcript=Array.from({length:101},(_,i)=>({inicio:i*2,fim:i*2+1,texto:`Fala ${i}.`}));
+    expect(cutReviewBlocks(transcript)).toHaveLength(1);
+    expect(cutReviewBlocks(transcript)[0]?.indices).toEqual(transcript.map((_,i)=>i));
+  });
+  it('bounds long requests by characters without losing or reordering any segment',()=>{
+    const transcript=speech(Array.from({length:20},(_,i)=>`${i}: ${'fala '.repeat(20)}`));
+    const blocks=cutReviewBlocks(transcript,500);
+    expect(blocks.length).toBeGreaterThan(1);
+    expect(blocks.every(b=>b.contexto.length<=500)).toBe(true);
+    expect(blocks.flatMap(b=>b.indices)).toEqual(transcript.map((_,i)=>i));
+  });
+  it('rejects invented indices before rendering and normalizes valid selections',()=>{
+    expect(()=>parseCutReview('{"manter":[3]}',[0,1])).toThrow('original');
+    expect(parseCutReview('{"manter":[1,0,1]}',[0,1]).selected).toEqual([0,1]);
+  });
+  it('does not silently truncate the whole-discourse map',()=>{
+    expect(()=>parseCutReview(JSON.stringify({manter:[0],resumo:'x'.repeat(5001)}),[0])).toThrow('original');
+  });
+});

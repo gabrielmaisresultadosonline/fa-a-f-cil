@@ -4,6 +4,7 @@ import { planCutRanges, retimeTranscript, type CutProgress } from './autoCuts';
 import { saveOverlay, type OverlayProject } from './overlays';
 import { servidorUrl } from './serverRender';
 import { renderFetch } from './renderAuth';
+import { cutReviewBlocks, parseCutReview, removeRedundantRetakes } from './cutReview';
 
 export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProject) => void, signal: AbortSignal) {
   const source = p.originalVideo ?? p.video;
@@ -14,21 +15,30 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
   }, signal);
   signal.throwIfAborted();
   if (!transcript.length) throw new Error('Não foi encontrada fala no vídeo. O original foi preservado.');
-  report({ fase: 'Analisando sentido, repetições e pausas…', progresso: 0, concluidos: 0, ranges: [] });
-  // Bounded blocks avoid sending huge transcripts; indices always refer to the original order.
-  const selected: number[] = [];
-  for (let offset = 0; offset < transcript.length; offset += 100) {
+  report({ fase: 'Comparando frases completas, erros e tentativas repetidas…', progresso: 0, concluidos: 0, ranges: [] });
+  const blocks = cutReviewBlocks(transcript);
+  const provisional: number[] = [], summaries: string[] = [];
+  for (const [i, block] of blocks.entries()) {
     signal.throwIfAborted();
-    const block = transcript.slice(offset, offset + 100);
-    const r = await callAgent({ agente: 'cortes', contexto: block.map((s, i) => `[${offset + i}] ${s.inicio.toFixed(3)}–${s.fim.toFixed(3)}: ${s.texto}`).join('\n'), largura: p.largura, altura: p.altura }, { projetoId: p.id, projetoNome: p.nome, modulo: 'overlay', etapa: 'Cortes automáticos — análise' });
-    const parsed: unknown = JSON.parse(r.text);
-    const values = parsed && typeof parsed === 'object' && 'manter' in parsed ? parsed.manter : null;
-    if (!Array.isArray(values) || values.some(n => !Number.isInteger(n) || n < offset || n >= offset + block.length)) throw new Error('A IA retornou cortes inválidos. O original foi preservado.');
-    selected.push(...values as number[]);
+    const r = await callAgent({ agente: 'cortes', contexto: `ANÁLISE INICIAL — parte ${i + 1} de ${blocks.length}. Ainda NÃO serão feitos cortes. Compare todas as tentativas presentes, preserve informação única e descreva no resumo as ideias e retomadas com seus índices para revisão do vídeo inteiro.\n\n${block.contexto}`, largura: p.largura, altura: p.altura }, { projetoId: p.id, projetoNome: p.nome, modulo: 'overlay', etapa: 'Cortes automáticos — análise das falas' });
+    const review = parseCutReview(r.text, block.indices);
+    if (blocks.length > 1 && !review.summary.trim()) throw new Error('A revisão não confirmou o contexto do vídeo inteiro. O original foi preservado.');
+    provisional.push(...review.selected);
+    summaries.push(`PARTE ${i + 1}, índices ${block.indices[0]}–${block.indices.at(-1)}:\n${review.summary}\nSeleção provisória: ${review.selected.join(',')}`);
   }
   signal.throwIfAborted();
+  report({ fase: 'Conferindo o discurso inteiro antes dos cortes…', progresso: 0, concluidos: 0, ranges: [] });
+  // A second, global pass can both discard inferior takes and restore useful speech.
+  const globalContext = blocks.length === 1 ? blocks[0]?.contexto ?? '' : summaries.join('\n\n');
+  const context = `REVISÃO FINAL OBRIGATÓRIA DO VÍDEO INTEIRO. Esta é a última conferência ANTES de executar qualquer corte. ${blocks.length > 1 ? 'Use o mapa de TODAS as partes para comparar retomadas entre elas. Os índices são globais; não aprove uma tentativa quebrada se existir sua versão completa em outra parte.' : 'Releia a transcrição COMPLETA, não apenas os trechos aprovados.'}\nSeleção provisória (pode corrigir, inclusive restaurar falas úteis): ${provisional.join(',')}\nLeia mentalmente o resultado em sequência: remova frases quebradas seguidas da mesma fala melhor, preserve negativos, fatos e complementos, não deixe uma oração incompleta. Escolha somente UMA tentativa clara por retomada redundante.\n\n${globalContext}`;
+  if (context.length > 190000) throw new Error('O vídeo excede o limite de revisão global segura. Nenhum corte foi aplicado; o original foi preservado.');
+  const reviewed = await callAgent({ agente:'cortes', contexto:context, largura:p.largura, altura:p.altura }, { projetoId:p.id, projetoNome:p.nome, modulo:'overlay', etapa:'Cortes automáticos — conferência do vídeo inteiro' });
+  signal.throwIfAborted();
+  const finalReview = parseCutReview(reviewed.text, transcript.map((_, i) => i));
+  const selected = removeRedundantRetakes(transcript, finalReview.selected);
   const duration = p.originalDuration ?? p.duracao;
   const ranges = planCutRanges(transcript, selected, duration);
+  p.log.push({t:Date.now(),msg:`Cortes revisados antes da execução: ${transcript.length} trechos ouvidos; ${selected.length} mantidos; ${transcript.length - selected.length} descartados; ${ranges.length} cortes. Tentativas repetidas comparadas e frases preservadas.`});
   report({ fase: 'Enviando para cortar neste computador…', progresso: 0, concluidos: 0, ranges });
   const form = new FormData(); form.append('video', source, 'original'); form.append('cuts', JSON.stringify(ranges));
   const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: 'POST', body: form, signal });
@@ -53,7 +63,7 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
         const edited = await output.blob(); signal.throwIfAborted();
         const completed: OverlayProject = { ...p, originalVideo:source, originalDuration:duration, originalTranscricao:transcript,
           video:edited, duracao:data.duracao ?? ranges.reduce((sum,r)=>sum+r.fim-r.inicio,0),
-          transcricao:retimeTranscript(transcript,timedRanges), cutRanges:timedRanges, cortesAutomaticos:false, overlays:[] };
+          transcricao:retimeTranscript(transcript,timedRanges,selected), cutRanges:timedRanges, cortesAutomaticos:false, overlays:[] };
         // Commit the complete saved output before replacing the preview or its original blob.
         await saveOverlay(completed); Object.assign(p,completed); update({ ...p }); return;
       }
