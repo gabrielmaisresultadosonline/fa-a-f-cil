@@ -30,16 +30,45 @@ async function pack(value: unknown, prefix: string, onUpload?: (percent: number)
   }
   return value === undefined ? null : value as Json;
 }
-async function unpack(value: Json): Promise<unknown> {
-  if (Array.isArray(value)) return Promise.all(value.map(unpack));
+export type LoadProgress = { stage: string; loaded: number; total: number; files: number; done: number };
+type Tracker = { state: LoadProgress; emit: () => void };
+// Streams a private file so large videos report real bytes instead of a silent wait.
+async function downloadAsset(path: string, mime: string | undefined, tracker?: Tracker): Promise<Blob> {
+  const bucket = supabase.storage.from("customer-assets");
+  if (!tracker) {
+    const { data, error } = await bucket.download(path);
+    if (error || !data) throw new Error("Não foi possível recuperar o arquivo privado.");
+    return data;
+  }
+  const { data: signed, error } = await bucket.createSignedUrl(path, 3600);
+  if (error || !signed?.signedUrl) throw new Error("Não foi possível recuperar o arquivo privado.");
+  const res = await fetch(signed.signedUrl);
+  if (!res.ok || !res.body) throw new Error("Não foi possível recuperar o arquivo privado.");
+  const size = Number(res.headers.get("content-length")) || 0;
+  tracker.state.total += size; tracker.emit();
+  const reader = res.body.getReader(); const parts: BlobPart[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); tracker.state.loaded += value.byteLength; tracker.emit();
+  }
+  tracker.state.done += 1; tracker.emit();
+  return new Blob(parts, { type: mime || res.headers.get("content-type") || "application/octet-stream" });
+}
+function countAssets(value: Json): number {
+  if (Array.isArray(value)) return value.reduce<number>((n, v) => n + countAssets(v), 0);
+  if (value && typeof value === "object") return typeof value['__asset'] === "string" ? 1 : Object.values(value).reduce<number>((n, v) => n + (v === undefined ? 0 : countAssets(v)), 0);
+  return 0;
+}
+async function unpack(value: Json, tracker?: Tracker): Promise<unknown> {
+  if (Array.isArray(value)) return Promise.all(value.map(v => unpack(v, tracker)));
   if (value && typeof value === "object") {
     if (typeof value['__asset'] === "string") {
-      const { data, error } = await supabase.storage.from("customer-assets").download(value['__asset']);
-      if (error || !data) throw new Error("Não foi possível recuperar o arquivo privado.");
+      const data = await downloadAsset(value['__asset'], typeof value['mime'] === 'string' ? value['mime'] : undefined, tracker);
       blobPaths.set(data,value['__asset']);
       return data;
     }
-    return Object.fromEntries(await Promise.all(Object.entries(value).filter((entry): entry is [string, Json] => entry[1] !== undefined).map(async ([k, v]) => [k, await unpack(v)])));
+    return Object.fromEntries(await Promise.all(Object.entries(value).filter((entry): entry is [string, Json] => entry[1] !== undefined).map(async ([k, v]) => [k, await unpack(v, tracker)])));
   }
   return value;
 }
@@ -70,11 +99,21 @@ export async function saveCloud(kind: Kind, id: string, name: string, value: unk
   writes.set(id, task);
   try { await task; } finally { if (writes.get(id) === task) writes.delete(id); }
 }
-export async function getCloud<T>(kind: Kind, id: string): Promise<T | null> {
+export async function getCloud<T>(kind: Kind, id: string, onProgress?: (p: LoadProgress) => void): Promise<T | null> {
+  const state: LoadProgress = { stage: "Verificando sua conta…", loaded: 0, total: 0, files: 0, done: 0 };
+  let last = 0;
+  const emit = (force = false) => { const now = Date.now(); if (force || now - last > 150) { last = now; onProgress?.({ ...state }); } };
+  emit(true);
   const userId = await owner();
+  state.stage = "Abrindo o projeto…"; emit(true);
   const { data, error } = await supabase.from("customer_projects").select("data").eq("id", id).eq("kind", kind).eq("user_id", userId).maybeSingle();
   if (error) throw error;
-  return data ? await unpack(data.data) as T : null;
+  if (!data) return null;
+  state.files = countAssets(data.data);
+  state.stage = state.files ? "Carregando vídeo e arquivos do projeto…" : "Preparando o editor…"; emit(true);
+  const result = await unpack(data.data, onProgress ? { state, emit: () => emit() } : undefined) as T;
+  state.stage = "Preparando o editor…"; emit(true);
+  return result;
 }
 export async function listCloud<T>(kind: Kind): Promise<T[]> {
   const userId = await owner();

@@ -1,4 +1,4 @@
-import { saveCloud, getCloud, deleteCloud, listCloudMetadata } from "./cloudRepository";
+import { saveCloud, getCloud, deleteCloud, listCloudMetadata, type LoadProgress } from "./cloudRepository";
 import { activeOverlay } from './overlayProduction';
 import type { Som } from "./sfx";
 
@@ -20,7 +20,7 @@ export interface OverlayProject {
   status: "rascunho" | "produzindo" | "pronto" | "erro"; log: { t: number; msg: string }[];
 }
 export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number) => void) { p.atualizadoEm = Date.now(); await saveCloud("overlay",p.id,p.nome,p,onUpload); }
-export async function getOverlay(id: string) { const active = await activeOverlay(id); return active ? { ...active.value } : getCloud<OverlayProject>("overlay",id); }
+export async function getOverlay(id: string, onProgress?: (p: LoadProgress) => void) { const active = await activeOverlay(id); return active ? { ...active.value } : getCloud<OverlayProject>("overlay",id,onProgress); }
 export async function deleteOverlay(id: string) { await deleteCloud("overlay",id); }
 export async function listOverlays() {
   return listCloudMetadata<OverlaySummary>("overlay");

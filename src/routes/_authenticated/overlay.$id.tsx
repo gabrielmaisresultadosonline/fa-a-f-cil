@@ -7,6 +7,8 @@ import { z } from "zod";
 import { AppShell } from "@/components/motion/AppShell";
 import { RenderStatus } from "@/components/motion/RenderStatus";
 import { Button } from "@/components/ui/button";
+import { ProjectLoading } from "@/components/motion/ProjectLoading";
+import type { LoadProgress } from "@/lib/cloudRepository";
 import { SfxToggle } from "@/components/motion/SfxToggle";
 import { getOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
 import { generateOverlay, runOverlayPipeline, type OverlayProgress } from "@/lib/overlayPipeline";
@@ -49,6 +51,8 @@ function OverlayEditor() {
   const { iniciar } = Route.useSearch();
   const [p, setP] = useState<OverlayProject | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null);
+  const [loadStart, setLoadStart] = useState(() => Date.now());
   const [regenProgress, setRegenProgress] = useState<OverlayProgress | null>(null);
   const [regenError, setRegenError] = useState("");
   const [active, setActive] = useState(-1);
@@ -84,7 +88,8 @@ function OverlayEditor() {
   } });
   useEffect(() => {
     let active = true;
-    getOverlay(id).then((proj) => {
+    setLoadStart(Date.now()); setLoadProgress(null);
+    getOverlay(id, prog => { if (active) setLoadProgress(prog); }).then((proj) => {
       if(!active)return;
       setP(proj);
       void activeOverlay(id).then(entry=>{if(active)setBusy(entry?.busy??false);});
@@ -117,7 +122,7 @@ function OverlayEditor() {
     return scheduleSons(cur.sons, p.sons, (video.current?.currentTime ?? cur.inicio) - cur.inicio);
   }, [cur, p]);
 
-  if (p === undefined) return <AppShell title="Carregando…"><div /></AppShell>;
+  if (p === undefined) return <AppShell title="Carregando…"><ProjectLoading progress={loadProgress} startedAt={loadStart} /></AppShell>;
   if (p === null) return <AppShell title="Projeto não encontrado"><Link to="/overlay" className="text-primary">Voltar</Link></AppShell>;
   const o = p.overlays[sel];
 
