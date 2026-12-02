@@ -102,7 +102,7 @@ function OverlayEditor() {
     return () => { mounted.current=false;off?.(); };
   }, [id]);
 
-  async function start(proj: OverlayProject) { if(running.current){toast.info('A criação já está em andamento. Acompanhe o quadro de progresso.');return;} const active=await activeOverlay(proj.id); if(active?.busy){setBusy(true);toast.info('A criação deste vídeo já está em andamento (pode ter começado no editor). Acompanhe o progresso ou interrompa no editor.');return;}running.current=true;setBusy(true); proj.log.push({ t: Date.now(), msg: 'Iniciando a criação dos overlays…' }); setP({ ...proj }); try { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current){await getOrCreateEditor('overlay',proj.id,true);if(mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
+  async function start(proj: OverlayProject) { const active=await activeOverlay(proj.id); if(active?.busy)setP({...active.value}); if(running.current){toast.info('A criação já está em andamento. Os overlays aparecem aqui conforme ficam prontos.');return;} if(active?.busy){setBusy(true);toast.info('A criação deste vídeo já está em andamento (pode ter começado no editor). Acompanhe o progresso ou interrompa no editor.');return;}running.current=true;setBusy(true); proj.log.push({ t: Date.now(), msg: 'Iniciando a criação dos overlays…' }); setP({ ...proj }); try { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current){await getOrCreateEditor('overlay',proj.id,true);if(mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
   const retry = useAutoContinue({ id, status: p?.status, busy, awaitingReview: p?.awaitingReview, run: attempt => {
     if (!p) return;
     p.log.push({ t: Date.now(), msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
@@ -113,8 +113,9 @@ function OverlayEditor() {
     setLoadStart(Date.now()); setLoadProgress(null);
     getOverlay(id, prog => { if (active) setLoadProgress(prog); }).then((proj) => {
       if(!active)return;
-      setP(proj);
-      void activeOverlay(id).then(entry=>{if(active)setBusy(entry?.busy??false);});
+      // A running production (started here or in the editor) is newer than the saved copy that just finished loading.
+      void activeOverlay(id).then(entry=>{if(!active)return;setP(entry?.busy?{...entry.value}:proj);setBusy(entry?.busy??false);});
+      setP(current=>current&&current.id===proj?.id&&current.overlays.length>(proj?.overlays.length??0)?current:proj);
       if (proj && iniciar && !started.current && proj.status === "rascunho") { started.current = true; void start(proj); }
     }).catch(error=>{setP(null);toast.error(error instanceof Error?error.message:'Não foi possível abrir o projeto.');});
     return () => { active=false; };

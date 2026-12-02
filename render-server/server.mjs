@@ -384,25 +384,39 @@ const server = http.createServer(async (req, res) => {
       if (process.env.MRO_DEPLOYMENT_MODE !== 'desktop') return json(res, 403, { erro: 'Cortes automáticos disponíveis no localhost.' });
       await assertDesktopLicense(user.id);
       if ([...cutTasks.values()].some(t => t.user === user.id && !t.done)) return json(res, 409, { erro: 'Já há uma edição em andamento.' });
-      let received = 0;
-      const limited = Readable.from((async function* () { for await (const chunk of req) { received += chunk.length; if (received > MAX_UPLOAD) throw new Error('Vídeo acima do limite de envio.'); yield chunk; } })());
-      const form = await new Request('http://localhost', { method: 'POST', headers: req.headers, body: limited, duplex: 'half' }).formData();
-      const video = form.get('video');
-      if (!video || typeof video === 'string') throw new Error('Vídeo ausente.');
-      const cuts = JSON.parse(String(form.get('cuts')));
-      if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) throw new Error('Plano de cortes inválido.');
-      const effectsField = form.get('effects');
-      const effects = typeof effectsField === 'string' && effectsField ? JSON.parse(effectsField) : undefined;
-      effectsFilter(effects);
-      if (res.destroyed) return;
-      if ([...cutTasks.values()].some(t => t.user === user.id && !t.done)) return json(res, 409, { erro: 'Já há uma edição em andamento.' });
+      // Streamed straight to disk: plan JSON line, "\n", then raw video bytes. Never buffers multi-GB videos in the capped heap.
       const id = randomUUID(), dir = join(MEDIA_DIR, `cut-${id}`), controller = new AbortController();
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const upload = join(dir, 'original');
+      let received = 0, plan;
+      try {
+        let head = Buffer.alloc(0), out;
+        for await (const chunk of req) {
+          received += chunk.length;
+          if (received > MAX_UPLOAD + 2_000_000) throw new Error('Vídeo acima do limite de envio.');
+          if (out) { if (!out.write(chunk)) await new Promise(r => out.once('drain', r)); continue; }
+          head = Buffer.concat([head, chunk]);
+          const nl = head.indexOf(10);
+          if (nl < 0) { if (head.length > 2_000_000) throw new Error('Plano de cortes inválido.'); continue; }
+          plan = JSON.parse(head.subarray(0, nl).toString('utf8'));
+          out = createWriteStream(upload, { mode: 0o600 });
+          const rest = head.subarray(nl + 1); head = Buffer.alloc(0);
+          if (rest.length && !out.write(rest)) await new Promise(r => out.once('drain', r));
+        }
+        if (!out) throw new Error('Vídeo ausente.');
+        await new Promise((ok, fail) => { out.on('error', fail); out.end(ok); });
+      } catch (error) { void rm(dir, { recursive: true, force: true }); throw error; }
+      const cuts = plan?.cuts;
+      if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) { void rm(dir, { recursive: true, force: true }); throw new Error('Plano de cortes inválido.'); }
+      const effects = plan.effects || undefined;
+      try { effectsFilter(effects); } catch (error) { void rm(dir, { recursive: true, force: true }); throw error; }
+      if (res.destroyed || [...cutTasks.values()].some(t => t.user === user.id && !t.done)) { void rm(dir, { recursive: true, force: true }); return res.destroyed ? undefined : json(res, 409, { erro: 'Já há uma edição em andamento.' }); }
       const task = { user: user.id, dir, controller, progresso: 0, concluidos: 0, fase: 'preparando', done: false };
       const cutLog = message => console.log(`MRO_CUT ${user.id} ${new Date().toISOString()} ${message}`);
       cutLog(`iniciando ${cuts.length} trechos, video ${Math.round(received/1048576)}MB, rss=${Math.round(process.memoryUsage().rss/1048576)}MB`);
       cutTasks.set(id, task);
       const deadline = setTimeout(() => controller.abort(), 30 * 60 * 1000); deadline.unref();
-      cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => { Object.assign(task, progress); if(progress.fase==='cortando')cutLog(`cortando ${progress.concluidos}/${cuts.length}`); }, effects)
+      cutVideo(dir, { file: upload }, cuts, controller.signal, progress => { Object.assign(task, progress); if(progress.fase==='cortando')cutLog(`cortando ${progress.concluidos}/${cuts.length}`); }, effects)
         .then(result => { Object.assign(task, result, { done: true, fase: 'concluido', progresso: 100 });cutLog('concluido'); })
         .catch(error => { task.erro = controller.signal.aborted ? 'Edição interrompida.' : String(error?.message || error); task.done = true;cutLog(`falha ${controller.signal.aborted?'interrompido':'processamento'}`); })
         .finally(() => { clearTimeout(deadline); setTimeout(() => { cutTasks.delete(id); void rm(dir, { recursive: true, force: true }); }, 600000).unref(); });

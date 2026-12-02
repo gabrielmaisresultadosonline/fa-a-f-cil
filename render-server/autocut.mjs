@@ -1,3 +1,4 @@
+import { rename } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -38,7 +39,9 @@ export function effectsFilter(effects) {
 export async function cutVideo(dir, bytes, cuts, signal, onProgress = () => {}, effects) {
   const look = effectsFilter(effects);
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const input = join(dir, 'original'); await writeFile(input, bytes, { mode: 0o600 });
+  const input = join(dir, 'original');
+  // Large local videos arrive already streamed to disk ({ file }); small callers may pass a Buffer.
+  if (Buffer.isBuffer(bytes)) await writeFile(input, bytes, { mode: 0o600 }); else if (bytes?.file && bytes.file !== input) await rename(bytes.file, input);
   try {
     const duration = await probeDuration(input), ranges = validateCuts(cuts, duration);
     const audio = await hasAudio(input);

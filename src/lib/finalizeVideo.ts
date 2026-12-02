@@ -10,15 +10,21 @@ import { mb, pipelineLog } from "./pipelineLog";
 interface Cut { inicio: number; fim: number; speed: number }
 interface Assembled { video: Blob; duracao: number; durations: number[] }
 
+/** Empty or non-JSON replies (local service restarted or out of memory) become a clear message instead of "Unexpected end of JSON input". */
+async function readJson(response: Response, step: string): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  try { return text ? JSON.parse(text) : {}; } catch { /* handled below */ }
+  pipelineLog(`Montagem: resposta inválida ao ${step} (${response.status})`);
+  return { erro: `O serviço local de vídeo parou ao ${step} (código ${response.status}). Rode o ATUALIZAR e tente de novo; o original foi preservado.` };
+}
+
 /** One local FFmpeg assembly through the render server; resolves only with the complete MP4. */
 async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undefined, signal: AbortSignal, onProgress: (n: number) => void): Promise<Assembled> {
-  const form = new FormData();
-  form.append("video", source, "video.mp4");
-  form.append("cuts", JSON.stringify(cuts));
-  if (effects) form.append("effects", JSON.stringify(effects));
+  // Plan line + raw video: the local server streams it to disk instead of parsing a multi-GB form in memory.
+  const body = new Blob([JSON.stringify({ cuts, ...(effects ? { effects } : {}) }) + "\n", source], { type: "application/octet-stream" });
   pipelineLog(`Montagem: enviando vídeo ${mb(source.size)} com ${cuts.length} trechos${effects ? " e efeitos" : ""}`);
-  const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: "POST", body: form, signal });
-  const start = (await response.json()) as { tarefa?: string; erro?: string };
+  const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body, signal });
+  const start = (await readJson(response, "enviar o vídeo")) as { tarefa?: string; erro?: string };
   if (!response.ok || !start.tarefa) { pipelineLog(`Montagem: recusada (${response.status}) ${start.erro ?? ""}`); throw new Error(start.erro ?? "Não foi possível aplicar a edição."); }
   pipelineLog("Montagem: vídeo recebido pelo servidor local; cortando");
   let lastLogged = -1;
@@ -29,7 +35,7 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
     for (;;) {
       signal.throwIfAborted();
       const status = await renderFetch(url, { signal });
-      const data = (await status.json()) as { fase: string; progresso: number; erro?: string; duracao?: number; durations?: number[] };
+      const data = (await readJson(status, "acompanhar a edição")) as { fase: string; progresso: number; erro?: string; duracao?: number; durations?: number[] };
       if (!status.ok || data.erro) { pipelineLog(`Montagem: falha — ${data.erro ?? status.status}`); throw new Error(data.erro ?? "Não foi possível montar o vídeo."); }
       const step = Math.floor(data.progresso / 25);
       if (step !== lastLogged) { lastLogged = step; pipelineLog(`Montagem: ${data.fase} ${Math.round(data.progresso)}%`); }
