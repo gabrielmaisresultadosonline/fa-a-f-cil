@@ -1,8 +1,8 @@
 # Roadmap MotionMRO
 ## Cadastros unificados e planos sem créditos
-- [ ] Listar todos os cadastrados no Admin, inclusive sem instalação, e liberar os mesmos planos reconhecidos no localhost
-- [ ] Retirar liberação e exibição de créditos, mantendo custos administrativos e projetos existentes
-- [ ] Testar cadastro existente, concessão de plano e telas autenticadas
+- [x] Listar todos os cadastrados no Admin, inclusive sem instalação, e liberar os mesmos planos reconhecidos no localhost
+- [x] Retirar liberação e exibição de créditos, mantendo custos administrativos e projetos existentes
+- [x] 26 testes passaram; conta temporária sem instalação recebeu plano mensal no Admin e leu o mesmo plano, 30 dias e download liberado no portal; controles e lista do instalador conferidos, sem erros. Windows/VPS reais dependem da atualização pelo operador
 ## Cortes automáticos e motores de áudio no localhost
 - [x] Transcrever por blocos com tempos de palavras, selecionar trechos coerentes e cortar localmente com progresso real e interrupção antes dos overlays; regras e ordem testadas
 - [x] Preservar original cinza, oculto e mudo acima do vídeo editado; reprodução e alternância conferidas com conta temporária e MP4 realmente cortado, sem erros no navegador ou rolagem lateral em 390px

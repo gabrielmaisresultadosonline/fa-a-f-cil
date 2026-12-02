@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { canPublishDesktop, desktopAllowed, desktopDaysLeft, desktopExpiry, desktopGenerationInput, desktopOffers } from "./desktopPolicy";
+import { canPublishDesktop, desktopAllowed, desktopCustomerLicense, desktopDaysLeft, desktopExpiry, desktopGenerationInput, desktopOffers, DESKTOP_SELF_PURCHASE } from "./desktopPolicy";
 describe("Acesso local de clientes", () => {
   const now = Date.parse("2026-11-30T12:00:00Z");
+  const signup = { id: "10000000-0000-4000-8000-000000000001", name: "Cliente cadastrado", email: "cliente@example.test", created_at: "2026-11-30T12:00:00Z" };
+  it("inclui cadastro do site sem licença nem instalação, mas não libera acesso antes do plano", () => {
+    const customer = desktopCustomerLicense(signup, null);
+    expect(customer.user_id).toBe(signup.id);
+    expect(customer.profiles.email).toBe("cliente@example.test");
+    expect(desktopAllowed(customer.plan_type, customer.expires_at, customer.enabled, false, now)).toBe(false);
+  });
+  it("plano liberado pelo admin usa o mesmo cadastro sem exigir saldo de créditos", () => {
+    const customer = desktopCustomerLicense(signup, { user_id: signup.id, enabled: true, plan_type: "mensal", expires_at: desktopExpiry("mensal", now), access_status: "active", block_reason: "", message: "", message_id: null, message_at: null, created_at: signup.created_at });
+    expect(customer.user_id).toBe(signup.id);
+    expect(desktopAllowed(customer.plan_type, customer.expires_at, customer.enabled, false, now)).toBe(true);
+    expect(customer).not.toHaveProperty("credits");
+  });
+  it("compra automática continua desligada para liberação manual de planos", () => {
+    expect(DESKTOP_SELF_PURCHASE).toBe(false);
+  });
   it("libera mensal/anual dentro da validade e vitalício sempre", () => {
     expect(desktopAllowed("mensal", "2026-12-15T00:00:00Z", true, false, now)).toBe(true);
     expect(desktopAllowed("anual", "2026-11-29T00:00:00Z", true, false, now)).toBe(false);

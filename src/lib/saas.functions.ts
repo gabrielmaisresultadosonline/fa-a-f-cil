@@ -3,7 +3,7 @@ import { getRequestHeader,getRequestUrl } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { canRegenerateScene, REGEN_BLOCKED_MESSAGE } from "./access";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { planFor, PAYMENT_WINDOW_MS } from "./plans";
+
 import type { Json } from "@/integrations/supabase/types";
 import { desktopSettingsLocked } from "./desktopExperience";
 
@@ -56,29 +56,9 @@ export const completeGeneration = createServerFn({ method:"POST" }).middleware([
   const { error } = await supabaseAdmin.rpc("finish_generation",{ p_user:context.userId,p_project:data.projectId,p_failed:false });
   if (error) throw error;
 });
-export const createCheckout = createServerFn({ method:"POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ plan:z.enum(["starter","creator","pro","agency"]),origin:z.url().max(300) })).handler(async ({ data,context }) => {
-  const origin = new URL(data.origin);
-  const host = getRequestHeader("origin");
-  if (!host || origin.origin !== host || origin.pathname !== "/") throw new Error("Endereço de retorno inválido.");
-  const { studioSettings } = await import("./saas.server");
-  const settings = await studioSettings();
-  if (!settings.sales_enabled) throw new Error("As vendas estão desativadas no momento.");
-  const plan = planFor(data.plan); if (!plan) throw new Error("Plano inválido.");
-  const { data:profile } = await context.supabase.from("profiles").select("*").eq("id",context.userId).single();
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data:order,error } = await supabaseAdmin.from("payment_orders").insert({ user_id:context.userId,plan:plan.id,credits:plan.credits,amount:plan.price*100,check_until:new Date(Date.now()+PAYMENT_WINDOW_MS).toISOString() }).select("id").single();
-  if (error) throw new Error("Não foi possível criar o pedido.");
-  const response = await fetch("https://api.checkout.infinitepay.io/links", { method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ handle:settings.infinite_handle,order_nsu:order.id,items:[{quantity:1,price:plan.price*100,description:`MotionMRO ${plan.name} — ${plan.credits} créditos`}],redirect_url:`${origin.origin}/pagamento`,webhook_url:`${origin.origin}/api/public/infinitepay`,customer:{name:profile?.name,email:profile?.email,phone_number:profile?.whatsapp} }),signal:AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`InfinitePay não criou o pagamento (${response.status}).`);
-  const result = await response.json() as { url?:string };
-  if (!result.url || !result.url.startsWith("https://")) throw new Error("A InfinitePay não retornou um link válido.");
-  const { error:saveError } = await supabaseAdmin.from("payment_orders").update({checkout_url:result.url}).eq("id",order.id);
-  if (saveError) throw new Error("Não foi possível guardar o link de pagamento.");
-  const pollKey=crypto.randomUUID()+crypto.randomUUID();
-  const keyHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pollKey)))).map((b)=>b.toString(16).padStart(2,"0")).join("");
-  const {error:keyError}=await supabaseAdmin.from("payment_check_keys").insert({order_id:order.id,key_hash:keyHash});
-  if(keyError)throw new Error("Não foi possível preparar o acompanhamento de pagamento.");
-  return { url:result.url,id:order.id,pollKey };
+// No new credit checkout: current unlimited plans are granted centrally by administrators.
+export const createCheckout = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ plan: z.string().min(1).max(80), origin: z.url().max(300) })).handler(async () => {
+  throw new Error("A compra automática está desativada. Solicite a liberação do plano ao suporte.");
 });
 export const checkCheckout = createServerFn({ method:"POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ id:z.uuid(),transaction:z.string().min(1).max(150),slug:z.string().min(1).max(150) })).handler(async ({ data,context }) => {
   const { data:order } = await context.supabase.from("payment_orders").select("id").eq("id",data.id).eq("user_id",context.userId).single();
@@ -105,7 +85,7 @@ export const adminAction = createServerFn({ method:"POST" }).middleware([require
   if (data.action === "settings") {
     if(desktopSettingsLocked(process.env['MRO_DEPLOYMENT_MODE']==="desktop",{...(data.model!==undefined?{model:data.model}:{}),...(data.engine!==undefined?{engine:data.engine}:{})}))throw new Error("Modelo e renderização são definidos pela instalação.");
     if (data.renderUrl && !/^https?:\/\//.test(data.renderUrl)) throw new Error("Endereço do servidor inválido.");
-    const { error } = await supabaseAdmin.from("app_settings").update({ ...(data.sales !== undefined ? {sales_enabled:data.sales}:{}),...(data.renderUrl !== undefined ? {render_url:data.renderUrl}:{}),...(data.engine ? {render_engine:data.engine}:{}),...(data.handle ? {infinite_handle:data.handle}:{}),...(data.model ? {model:data.model}:{}),...(data.prices ? {prices:data.prices as NonNullable<Json>}:{}) }).eq("id",true);
+    const { error } = await supabaseAdmin.from("app_settings").update({ sales_enabled:false,...(data.renderUrl !== undefined ? {render_url:data.renderUrl}:{}),...(data.engine ? {render_engine:data.engine}:{}),...(data.handle ? {infinite_handle:data.handle}:{}),...(data.model ? {model:data.model}:{}),...(data.prices ? {prices:data.prices as NonNullable<Json>}:{}) }).eq("id",true);
     if (error) throw error;
     if (data.token?.trim()) { const { encryptToken } = await import("./saas.server"); const { error:failure } = await supabaseAdmin.from("private_settings").update({openai_encrypted:await encryptToken(data.token.trim())}).eq("id",true); if (failure) throw failure; }
   }

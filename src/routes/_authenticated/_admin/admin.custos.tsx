@@ -80,7 +80,7 @@ function Custos() {
       </div>
 
       <section className="mt-6 rounded-xl border border-border bg-card/70 p-5">
-        <h3 className="flex items-center gap-2 font-semibold"><TrendingUp className="h-4 w-4 text-primary" />Estimativa por vídeo (base para créditos)</h3>
+        <h3 className="flex items-center gap-2 font-semibold"><TrendingUp className="h-4 w-4 text-primary" />Estimativa de custo por vídeo</h3>
         <p className="mt-1 text-xs text-muted-foreground">Calculada pela média real dos seus projetos (custo ÷ segundos de vídeo). Quanto mais projetos, mais precisa.</p>
         <div className="mt-4 overflow-x-auto"><table className="w-full text-sm">
           <thead className="text-left font-mono text-xs uppercase text-muted-foreground"><tr><th className="py-2">Duração</th><th>Motion IA</th><th>Video Overlay</th></tr></thead>

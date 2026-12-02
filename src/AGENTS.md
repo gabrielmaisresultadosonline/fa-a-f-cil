@@ -1,0 +1,1 @@
+- Admin lists start from profiles left-joined to desktop_licenses, not installation or credit records, so site signups can receive local access before installing; shared GrantDesktopPlan calls the authenticated desktopAdmin operation.
