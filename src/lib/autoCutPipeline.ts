@@ -44,9 +44,10 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
   const ranges = planCutRanges(transcript, selected, duration);
   p.log.push({t:Date.now(),msg:`Cortes revisados antes da execução: ${transcript.length} trechos ouvidos; ${selected.length} mantidos; ${transcript.length - selected.length} descartados; ${ranges.length} cortes. Tentativas repetidas comparadas e frases preservadas.`});
   report({ fase: 'Enviando para cortar neste computador…', progresso: 0, concluidos: 0, ranges });
-  const form = new FormData(); form.append('video', source, 'original'); form.append('cuts', JSON.stringify(ranges));
-  const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: 'POST', body: form, signal });
-  const start = await response.json() as { tarefa?: string; erro?: string };
+  // Plan line + raw video, streamed to disk by the local server (same format as finalizeVideo).
+  const body = new Blob([JSON.stringify({ cuts: ranges }) + '\n', source], { type: 'application/octet-stream' });
+  const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body, signal });
+  const start = await safeJson(response) as { tarefa?: string; erro?: string };
   if (!response.ok || !start.tarefa) throw new Error(start.erro ?? 'Não foi possível iniciar os cortes.');
   const taskUrl = `${servidorUrl()}/media/autocut/${start.tarefa}`;
   const cancel = () => { void renderFetch(taskUrl, { method: 'DELETE' }).catch(() => {}); };
@@ -56,7 +57,7 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
     for (;;) {
       signal.throwIfAborted();
       const status = await renderFetch(taskUrl, { signal });
-      const data = await status.json() as { progresso: number; concluidos: number; fase: string; erro?: string; duracao?: number; durations?: number[] };
+      const data = await safeJson(status) as { progresso: number; concluidos: number; fase: string; erro?: string; duracao?: number; durations?: number[] };
       if (!status.ok || data.erro) throw new Error(data.erro ?? 'Os cortes não puderam ser concluídos.');
       report({ ...data, ranges });
       if (data.fase === 'concluido') {
@@ -74,4 +75,11 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
       await new Promise(resolve => setTimeout(resolve, 700));
     }
   } finally { signal.removeEventListener('abort', cancel); }
+}
+
+/** Empty replies (local service restarted) must surface as a clear error, never "Unexpected end of JSON input". */
+async function safeJson(response: Response): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  try { return text ? JSON.parse(text) : {}; } catch { /* below */ }
+  return { erro: `O serviço local de vídeo parou durante os cortes (código ${response.status}). Rode o ATUALIZAR e tente de novo; o original foi preservado.` };
 }
