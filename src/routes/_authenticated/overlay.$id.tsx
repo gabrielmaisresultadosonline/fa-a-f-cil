@@ -168,6 +168,7 @@ function OverlayEditor() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SfxToggle on={p.sons} onChange={async (v) => { p.sons = v; await saveOverlay(p); setP({ ...p }); }} />
+            {p.overlays.length === 0 && !busy && <Button size="sm" disabled={srv} onClick={() => void start(p)} title={p.awaitingReview ? 'Revise os cortes no editor antes de criar os overlays.' : 'Criar os overlays deste vídeo'}><Wand2 />Criar overlays</Button>}
             <span className="ml-auto font-mono text-xs text-muted-foreground">{p.overlays.filter((x) => x.html).length}/{p.overlays.length} overlays · {p.duracao.toFixed(1)}s</span>
           </div>
           <div className="flex gap-2 overflow-x-auto rounded-lg border border-border bg-card p-3">

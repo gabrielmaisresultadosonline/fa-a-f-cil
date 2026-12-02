@@ -1,4 +1,10 @@
 # Roadmap MotionMRO
+## Editor Overlay compacto e exposição
+- [x] Recolher Cortes inteligentes em cascata e compactar Adicionar áudio, Gravar áudio e YouTube local junto à prévia
+- [x] Exibir Criar overlays na prévia quando ainda não houver overlays, preservando a revisão obrigatória dos cortes
+- [x] Adicionar exposição negativa/positiva à prévia e à montagem FFmpeg, sem empilhar efeitos
+- [x] 14 testes passaram, incluindo MP4 realmente clareado/escurecido; navegador confirmou botão da prévia, cascata, áudio, YouTube e exposição em 390/1280px sem erros ou rolagem lateral; modo local simulado, sem chamadas de IA
+- [ ] Validar na instalação Windows real — depende de ATUALIZAR no PC
 ## Histórico e navegação rápida no localhost
 - [ ] Carregar listas e dashboard sem baixar vídeos/áudios de todos os projetos; reutilizar histórico por conta e atualizar após salvar
 - [ ] Manter a produção e o histórico do Overlay ao navegar entre páginas, sem cancelar cortes nem duplicar geração ao voltar

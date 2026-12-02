@@ -1,8 +1,8 @@
-import { Loader2, RotateCcw, SunMedium } from "lucide-react";
+import { Loader2, Minus, Plus, RotateCcw, SunMedium } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EFFECT_LIMITS, FILTER_LABELS, NEUTRAL_EFFECTS, VIDEO_FILTERS, isNeutral, normalizeEffects, sameEffects, type VideoEffects, type VideoFilter } from "@/lib/videoEffects";
 
-/** Brightness, contrast, saturation and color filter for the whole video; preview is live, applying bakes it locally. */
+/** Brightness, contrast, saturation, exposure and color filter; preview is live, applying bakes locally. */
 export function VideoEffectsPanel({ value, applied, disabled, applying, progress, onChange, onApply }: {
   value?: VideoEffects | undefined; applied?: VideoEffects | undefined; disabled: boolean; applying: boolean; progress: number | null;
   onChange: (next: VideoEffects) => void; onApply: () => void;
@@ -19,10 +19,18 @@ export function VideoEffectsPanel({ value, applied, disabled, applying, progress
   return (
     <section aria-label="Efeitos do vídeo" className="space-y-3 rounded-lg border border-border bg-card p-3">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><SunMedium className="h-4 w-4 text-primary" />Efeitos do vídeo</h2>
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
         {slider("brilho", "Brilho", (n) => `${n > 0 ? "+" : ""}${Math.round(n * 100)}`)}
         {slider("contraste", "Contraste", (n) => `${Math.round(n * 100)}%`)}
         {slider("saturacao", "Saturação", (n) => `${Math.round(n * 100)}%`)}
+        <div className="grid gap-1 text-xs">
+          <span className="flex justify-between"><span>Exposição</span><span className="font-mono text-muted-foreground">{v.exposicao > 0 ? "+" : ""}{v.exposicao.toFixed(2)} EV</span></span>
+          <input type="range" aria-label="Exposição" min={EFFECT_LIMITS.exposicao[0]} max={EFFECT_LIMITS.exposicao[1]} step={0.05} value={v.exposicao} disabled={disabled} onChange={(e) => onChange({ ...v, exposicao: Number(e.target.value) })} className="w-full accent-primary" />
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" size="sm" variant="outline" aria-label="Diminuir exposição" disabled={disabled || v.exposicao <= EFFECT_LIMITS.exposicao[0]} onClick={() => onChange({ ...v, exposicao: Math.max(EFFECT_LIMITS.exposicao[0], Number((v.exposicao - 0.1).toFixed(2))) })}><Minus />Menos</Button>
+            <Button type="button" size="sm" variant="outline" aria-label="Aumentar exposição" disabled={disabled || v.exposicao >= EFFECT_LIMITS.exposicao[1]} onClick={() => onChange({ ...v, exposicao: Math.min(EFFECT_LIMITS.exposicao[1], Number((v.exposicao + 0.1).toFixed(2))) })}><Plus />Mais</Button>
+          </div>
+        </div>
       </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtro de cor">
         {VIDEO_FILTERS.map((f: VideoFilter) => (

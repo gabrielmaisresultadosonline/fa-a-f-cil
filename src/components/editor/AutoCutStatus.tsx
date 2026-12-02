@@ -1,8 +1,8 @@
 import { Scissors, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { CutProgress } from '@/lib/autoCuts';
-export function AutoCutStatus({ progress, onStop }: { progress: CutProgress; onStop?: () => void }) {
-  return <section className="min-w-0 space-y-3 border-y border-border py-4" aria-live="polite">
+export function AutoCutStatus({ progress, onStop, embedded = false }: { progress: CutProgress; onStop?: () => void; embedded?: boolean }) {
+  return <section className={`min-w-0 space-y-3 ${embedded ? '' : 'border-y border-border py-4'}`} aria-live="polite">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-semibold text-primary"><Scissors className="h-4 w-4" />Cortes inteligentes</h2>{onStop && <Button variant="outline" size="sm" onClick={onStop}><Square />Interromper</Button>}</div>
     <p role="status" className="text-sm text-muted-foreground">{progress.fase} · {progress.progresso}%</p>
     <progress aria-label="Progresso dos cortes" value={progress.progresso} max={100} className="h-2 w-full accent-primary" />

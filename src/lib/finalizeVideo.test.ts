@@ -116,7 +116,7 @@ it("leaves unchanged video alone when there are no pending edits", async () => {
 it("applies a new look to the unfiltered video without touching cuts or overlays", async () => {
   const unfiltered = new Blob(["sem-efeito"]);
   const p = { ...overlay(), videoSemEfeitos: unfiltered, overlays: [{ id: "o" }] as unknown as OverlayProject["overlays"], status: "pronto" as const };
-  const e = { ...editor(), videoDirty: false, efeitosVideo: { brilho: 0.2, contraste: 1.3, saturacao: 1, filtro: "pb" as const }, efeitosAplicados: { brilho: 0.1, contraste: 1, saturacao: 1, filtro: "nenhum" as const } };
+  const e = { ...editor(), videoDirty: false, efeitosVideo: { brilho: 0.2, contraste: 1.3, saturacao: 1, exposicao: 0.5, filtro: "pb" as const }, efeitosAplicados: { brilho: 0.1, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const } };
   mocks.fetch
     .mockResolvedValueOnce(Response.json({ tarefa: "job" }))
     .mockResolvedValueOnce(Response.json({ fase: "concluido", progresso: 100, duracao: 2, durations: [2] }))
@@ -125,7 +125,7 @@ it("applies a new look to the unfiltered video without touching cuts or overlays
   const form = mocks.fetch.mock.calls[0]?.[1].body as FormData;
   expect(form.get("video")).toBeInstanceOf(Blob);
   expect((form.get("video") as Blob).size).toBe(unfiltered.size);
-  expect(JSON.parse(String(form.get("effects")))).toEqual({ brilho: 0.2, contraste: 1.3, saturacao: 1, filtro: "pb" });
+  expect(JSON.parse(String(form.get("effects")))).toEqual({ brilho: 0.2, contraste: 1.3, saturacao: 1, exposicao: 0.5, filtro: "pb" });
   expect(result.overlay.overlays).toHaveLength(1);
   expect(result.overlay.status).toBe("pronto");
   expect(result.overlay.videoSemEfeitos).toBe(unfiltered);
@@ -134,7 +134,7 @@ it("applies a new look to the unfiltered video without touching cuts or overlays
 it("removing the look restores the unfiltered video without a new render", async () => {
   const unfiltered = new Blob(["sem-efeito"]);
   const p = { ...overlay(), videoSemEfeitos: unfiltered };
-  const e = { ...editor(), videoDirty: false, efeitosVideo: { brilho: 0, contraste: 1, saturacao: 1, filtro: "nenhum" as const }, efeitosAplicados: { brilho: 0.2, contraste: 1, saturacao: 1, filtro: "nenhum" as const } };
+  const e = { ...editor(), videoDirty: false, efeitosVideo: { brilho: 0, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const }, efeitosAplicados: { brilho: 0.2, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const } };
   const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn());
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(result.overlay.video).toBe(unfiltered);

@@ -413,8 +413,36 @@ function VideoEditor() {
       <RenderStatus alvoId={id} />
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
         <div className="min-w-0 space-y-4">
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start"><div className="min-w-0"><VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} /></div>{modulo==='overlay'&&info?.localInstallation&&<VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy&&busy!=='efeitos')||busy==='efeitos'||recording||sending||originalActive} applying={busy==='efeitos'} progress={progress} onChange={efeitosVideo=>{if(!busy)setEditor({...editor,efeitosVideo});}} onApply={()=>void applyLook()}/>}</div>
-          {modulo === 'overlay' && info?.localInstallation && <section className="space-y-3 border-y border-border py-4"><Button variant="outline" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Cortes inteligentes</Button>{overlay?.cutProgress && <AutoCutStatus progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}</section>}
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
+            <div className="min-w-0 space-y-2">
+              <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
+              <section aria-label="Adicionar áudio à prévia" className="rounded-lg border border-border bg-card p-1.5">
+                <div className={`grid gap-1.5 ${info?.localInstallation ? "grid-cols-3" : "grid-cols-2"}`}>
+                  <label className="flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-1.5 py-1.5 text-center text-xs leading-tight hover:border-primary">
+                    {busy === "files" ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <AudioLines className="h-3.5 w-3.5 shrink-0 text-primary" />}<span>Adicionar áudio</span>
+                    <input type="file" accept="audio/*" multiple className="hidden" disabled={busy === "files"} onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+                  </label>
+                  <button type="button" onClick={toggleRecording} title="Gravar áudio agora" className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-1.5 py-1.5 text-center text-xs leading-tight ${recording ? "border-destructive text-destructive" : "border-border hover:border-primary"}`}>
+                    {recording ? <Square className="h-3.5 w-3.5 shrink-0 fill-current" /> : <Mic2 className="h-3.5 w-3.5 shrink-0 text-primary" />}<span>{recording ? `Parar · ${recordSeconds.toFixed(1)}s` : "Gravar áudio"}</span>
+                  </button>
+                  {info?.localInstallation && <button type="button" aria-expanded={youtubeOpen} onClick={() => setYoutubeOpen(!youtubeOpen)} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md border border-border px-1.5 py-1.5 text-center text-xs leading-tight hover:border-primary"><Youtube className="h-3.5 w-3.5 shrink-0 text-primary" /><span>YouTube local</span></button>}
+                </div>
+                {info?.localInstallation && youtubeOpen && <div className="mt-2 space-y-2 border-t border-border pt-2">
+                  <input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e => setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={`${field} py-1.5 text-xs`} />
+                  <label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e => setYoutubeConsent(e.target.checked)} />Confirmo que posso utilizar este conteúdo.</label>
+                  <div className="flex flex-wrap items-center gap-2"><Button size="sm" disabled={!youtubeLink || !youtubeConsent || busy === "youtube"} onClick={() => void addYoutube()}>{busy === "youtube" ? <Loader2 className="animate-spin" /> : <DownloadYoutubeIcon />}{busy === "youtube" ? `Baixando ${progress || 0}%` : "Baixar e adicionar"}</Button><span className="text-[11px] text-muted-foreground">Usa a internet deste computador.</span></div>
+                </div>}
+              </section>
+            </div>
+            {modulo === 'overlay' && info?.localInstallation && <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} onApply={() => void applyLook()} />}
+          </div>
+          {modulo === 'overlay' && info?.localInstallation && <details className="group border-y border-border py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium"><span className="flex items-center gap-2">{busy === 'cortes' ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Scissors className="h-4 w-4 text-primary" />}Cortes inteligentes{busy === 'cortes' && overlay?.cutProgress ? ` · ${overlay.cutProgress.progresso}%` : ''}</span><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" /></summary>
+            <div className="mt-3 space-y-3">
+              <Button variant="outline" size="sm" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Iniciar cortes inteligentes</Button>
+              {overlay?.cutProgress && <AutoCutStatus embedded progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}
+            </div>
+          </details>}
           {busy==='overlays'&&<div role="status" className="space-y-2"><p className="text-sm">{editor.videoDirty?`Aplicando edição local · ${progress??0}%`:'Criando overlays…'}</p>{editor.videoDirty&&<progress aria-label="Montagem do vídeo" max={100} value={progress??0} className="w-full"/>}<Button variant="outline" onClick={()=>cutController.current?.abort()}>Interromper</Button></div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
@@ -422,17 +450,6 @@ function VideoEditor() {
             <span className="ml-auto text-xs text-muted-foreground">As alterações são salvas automaticamente</span>
           </div>
 
-          <section className="grid gap-3 rounded-lg border border-border bg-card p-3 md:grid-cols-[1fr_1fr]">
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border px-3 py-3 text-sm hover:border-primary">
-              {busy === "files" ? <Loader2 className="h-4 w-4 animate-spin" /> : <AudioLines className="h-4 w-4 text-primary" />}Adicionar áudio
-              <input type="file" accept="audio/*" multiple className="hidden" disabled={busy === "files"} onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
-            </label>
-            <button onClick={toggleRecording} className={`flex items-center justify-center gap-2 rounded-md border px-3 py-3 text-sm ${recording ? "border-destructive text-destructive" : "border-border hover:border-primary"}`}>
-              {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic2 className="h-4 w-4 text-primary" />}{recording ? `Parar gravação · ${recordSeconds.toFixed(1)}s` : "Gravar áudio agora"}
-            </button>
-          </section>
-
-          {info?.localInstallation&&<section className="space-y-3 border-t border-border pt-3"><Button variant="outline" size="sm" onClick={()=>setYoutubeOpen(!youtubeOpen)}><Youtube/>YouTube local</Button>{youtubeOpen&&<div className="space-y-3"><input aria-label="Link do YouTube" type="url" value={youtubeLink} onChange={e=>setYoutubeLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={field}/><label className="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={youtubeConsent} onChange={e=>setYoutubeConsent(e.target.checked)}/>Confirmo que posso utilizar este conteúdo.</label><p className="text-xs text-muted-foreground">O download usa a internet deste computador.</p><Button disabled={!youtubeLink||!youtubeConsent||busy==="youtube"} onClick={()=>void addYoutube()}>{busy==="youtube"?<Loader2 className="animate-spin"/>:<DownloadYoutubeIcon/>}{busy==="youtube"?`Baixando ${progress||0}%`:"Baixar e adicionar"}</Button></div>}</section>}
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-md border border-border bg-card p-1">

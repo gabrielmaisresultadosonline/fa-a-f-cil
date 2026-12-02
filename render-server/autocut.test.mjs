@@ -51,8 +51,24 @@ test('interrupting after the first cut prevents publishing partial output', asyn
     assert.ok(await probeDuration(source) > 1.9);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+test('positive and negative exposure really brighten and darken the MP4', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'mro-exposure-'));
+  try {
+    const source = join(root, 'source.mp4');
+    await run('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=0x808080:size=160x90:rate=30:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', source], root, () => {});
+    const bytes = await readFile(source);
+    const base = { brilho: 0, contraste: 1, saturacao: 1, filtro: 'nenhum' };
+    await cutVideo(join(root, 'mais'), bytes, [{ inicio: 0, fim: 1, speed: 1 }], new AbortController().signal, () => {}, { ...base, exposicao: 1 });
+    await cutVideo(join(root, 'menos'), bytes, [{ inicio: 0, fim: 1, speed: 1 }], new AbortController().signal, () => {}, { ...base, exposicao: -1 });
+    const pixel = dir => execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, 'editado.mp4'), '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])[0];
+    const mais = pixel(join(root, 'mais')), menos = pixel(join(root, 'menos'));
+    assert.ok(mais > 200 && menos < 110 && mais > menos * 1.5, `exposure pixels: mais=${mais}, menos=${menos}`);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 test('video look validates limits and actually changes the pixels', async () => {
   assert.equal(effectsFilter({ brilho: 0, contraste: 1, saturacao: 1, filtro: 'nenhum' }), '');
+  assert.equal(effectsFilter({ brilho: 0, contraste: 1, saturacao: 1, exposicao: -0.5, filtro: 'nenhum' }), 'exposure=exposure=-0.500');
+  assert.throws(() => effectsFilter({ brilho: 0, contraste: 1, saturacao: 1, exposicao: 3, filtro: 'nenhum' }));
   assert.throws(() => effectsFilter({ brilho: 2, contraste: 1, saturacao: 1, filtro: 'nenhum' }));
   assert.throws(() => effectsFilter({ brilho: 0, contraste: 1, saturacao: 1, filtro: 'x;rm' }));
   const root = await mkdtemp(join(tmpdir(), 'mro-look-'));

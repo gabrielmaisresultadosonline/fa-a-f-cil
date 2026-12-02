@@ -26,9 +26,10 @@ const LOOKS = { nenhum: '', quente: 'colorbalance=rs=0.12:gs=0.03:bs=-0.12', fri
 /** Validated whole-video look; returns an FFmpeg filter fragment or '' when neutral. */
 export function effectsFilter(effects) {
   if (!effects) return '';
-  const brilho = Number(effects.brilho), contraste = Number(effects.contraste), saturacao = Number(effects.saturacao), filtro = String(effects.filtro ?? 'nenhum');
-  if (!Number.isFinite(brilho) || brilho < -0.5 || brilho > 0.5 || !Number.isFinite(contraste) || contraste < 0.5 || contraste > 2 || !Number.isFinite(saturacao) || saturacao < 0 || saturacao > 3 || !Object.hasOwn(LOOKS, filtro)) throw new Error('Efeitos de vídeo inválidos.');
+  const brilho = Number(effects.brilho), contraste = Number(effects.contraste), saturacao = Number(effects.saturacao), exposicao = Number(effects.exposicao ?? 0), filtro = String(effects.filtro ?? 'nenhum');
+  if (!Number.isFinite(brilho) || brilho < -0.5 || brilho > 0.5 || !Number.isFinite(contraste) || contraste < 0.5 || contraste > 2 || !Number.isFinite(saturacao) || saturacao < 0 || saturacao > 3 || !Number.isFinite(exposicao) || exposicao < -2 || exposicao > 2 || !Object.hasOwn(LOOKS, filtro)) throw new Error('Efeitos de vídeo inválidos.');
   const parts = [];
+  if (Math.abs(exposicao) > 0.001) parts.push(`exposure=exposure=${exposicao.toFixed(3)}`);
   if (Math.abs(brilho) > 0.001 || Math.abs(contraste - 1) > 0.001 || Math.abs(saturacao - 1) > 0.001) parts.push(`eq=brightness=${brilho.toFixed(3)}:contrast=${contraste.toFixed(3)}:saturation=${saturacao.toFixed(3)}`);
   if (LOOKS[filtro]) parts.push(LOOKS[filtro]);
   return parts.join(',');
