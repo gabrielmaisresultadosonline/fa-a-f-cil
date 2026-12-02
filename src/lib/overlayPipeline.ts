@@ -1,4 +1,5 @@
 import { createId } from "./uuid";
+import { mb, pipelineLog } from "./pipelineLog";
 import { callAgent } from "./ai";
 import { getCreds } from "./settings";
 import { transcribe } from "./transcribe";
@@ -22,8 +23,9 @@ function observationBrief(p: OverlayProject) {
 export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void, signal: AbortSignal = new AbortController().signal) {
   if(p.awaitingReview){onUpdate({...p});return;}
   const startedAt=Date.now();
-  const push = async (msg: string) => { p.log.push({ t: Date.now(), msg }); await saveOverlay(p); onUpdate({ ...p }); };
+  const push = async (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); await saveOverlay(p); onUpdate({ ...p }); };
   p.status = "produzindo";
+  pipelineLog(`Overlay ${p.id.slice(0, 8)}: início, vídeo ${mb(p.video.size)}, ${p.duracao.toFixed(1)}s, transcrição ${p.transcricao?.length ?? 0} trechos`);
   try {
     await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
     if (p.cortesAutomaticos) {
@@ -65,6 +67,7 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
       p.log.push({t:Date.now(),msg:'Edição interrompida. Nenhum corte incompleto foi aplicado; o original está preservado.'});
     } else {
       p.status = "erro";
+      pipelineLog(`Overlay ${p.id.slice(0, 8)}: ERRO — ${e instanceof Error ? e.message : "desconhecido"}`);
       p.log.push({t:Date.now(),msg:e instanceof Error?e.message:"Erro desconhecido"});
     }
     onUpdate({ ...p });

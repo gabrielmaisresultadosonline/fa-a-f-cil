@@ -6,10 +6,13 @@ import { servidorUrl } from './serverRender';
 import { renderFetch } from './renderAuth';
 import { cutReviewBlocks, parseCutReview, removeRedundantRetakes } from './cutReview';
 import { createId } from './uuid';
+import { mb, pipelineLog } from './pipelineLog';
 
 export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProject) => void, signal: AbortSignal) {
   const source = p.originalVideo ?? p.video;
-  const report = (progress: CutProgress) => { p.cutProgress = progress; update({ ...p }); };
+  let lastFase = '';
+  const report = (progress: CutProgress) => { if (progress.fase !== lastFase && !progress.fase.startsWith('Ouvido:')) { lastFase = progress.fase; pipelineLog(`Cortes ${p.id.slice(0, 8)}: ${progress.fase}`); } p.cutProgress = progress; update({ ...p }); };
+  pipelineLog(`Cortes ${p.id.slice(0, 8)}: início, vídeo ${mb(source.size)}`);
   report({ fase: 'Ouvindo e transcrevendo o vídeo inteiro…', progresso: 0, concluidos: 0, ranges: [] });
   const transcript = p.originalTranscricao ?? await transcribe(source, p.id, (segments) => {
     report({ fase: `Ouvido: ${segments.at(-1)?.fim.toFixed(3) ?? 0}s`, progresso: 0, concluidos: 0, ranges: segments.map(s => ({ ...s, motivo: 'Transcrito; aguardando análise.' })) });

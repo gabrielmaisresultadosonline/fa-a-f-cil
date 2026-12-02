@@ -3,13 +3,15 @@ import { randomUUID } from "node:crypto";
 // Requisitos: Node 22+, FFmpeg. yt-dlp e audio-separator habilitam música e remoção de voz.
 import http from "node:http";
 import { writeFile, mkdir, readFile, rm, stat, rename } from "node:fs/promises";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
-import { cutVideo, readCutVideo, effectsFilter } from './autocut.mjs';
+import { cutVideo, effectsFilter } from './autocut.mjs';
 import { RenderQueue, validJobId, validateManifest } from "./jobs.mjs";
+import { run as runTool } from "./audio.mjs";
 import { copyMediaIntoJob, denoiseAudio, downloadYoutube, importLocalAudio, mediaDirectory, mediaInfo, mixEditorAudio, rangeCovered, separateVocals, separationRange, streamMediaAudio } from "./audio.mjs";
 import { authenticate,assertAdministrator,assertOwner,assertMediaOwner,ownedCloudRow,retentionExpired,authorizedGeneration,assertDesktopLicense,assertActivePlan } from "./security.mjs";
 import { PaymentChecks } from "./payments.mjs";
@@ -346,6 +348,38 @@ const server = http.createServer(async (req, res) => {
       const wav = await fitNarration(Buffer.from(await audio.arrayBuffer()), project.data.config.duracao);
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' }); res.end(wav); return;
     }
+    if (req.method === 'POST' && path === '/media/client-log') {
+      // Browser-side Overlay/cut milestones land in render.log so "Logs" shows where a large video stops.
+      const body = await bodyJson(req);
+      const etapa = String(body.etapa || '').replace(/[\r\n\t]+/g, ' ').replace(/Bearer\s+\S+/gi, '').slice(0, 300);
+      if (etapa) console.log(`MRO_OVERLAY ${user.id} ${new Date().toISOString()} ${etapa}`);
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && path === '/media/extract-audio') {
+      if (process.env.MRO_DEPLOYMENT_MODE !== 'desktop') return json(res, 403, { erro: 'Extração local disponível no localhost.' });
+      await assertDesktopLicense(user.id);
+      // Large videos are streamed to disk and decoded by FFmpeg; browsers cannot decode multi-GB files in memory.
+      const id = randomUUID(), dir = join(MEDIA_DIR, `audio-${id}`);
+      const log = m => console.log(`MRO_AUDIO ${user.id} ${new Date().toISOString()} ${m} rss=${Math.round(process.memoryUsage().rss / 1048576)}MB`);
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      try {
+        let received = 0, lastMb = 0;
+        log('recebendo video');
+        const counter = async function* (source) { for await (const chunk of source) { received += chunk.length; if (received > MAX_UPLOAD) throw new Error('Vídeo acima do limite de envio.'); const mb = Math.floor(received / 268435456); if (mb > lastMb) { lastMb = mb; log(`recebido ${Math.round(received / 1048576)}MB`); } yield chunk; } };
+        await pipeline(req, counter, createWriteStream(join(dir, 'video'), { mode: 0o600 }));
+        log(`video recebido ${Math.round(received / 1048576)}MB; extraindo audio`);
+        await runTool('ffmpeg', ['-y', '-i', 'video', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'audio.wav'], dir, () => {});
+        const info = await stat(join(dir, 'audio.wav'));
+        log(`audio extraido ${Math.round(info.size / 1048576)}MB`);
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': info.size, 'Cache-Control': 'no-store' });
+        await pipeline(createReadStream(join(dir, 'audio.wav')), res);
+        log('audio enviado');
+      } catch (error) {
+        log(`falha ${String(error?.message || error).split('\n')[0].slice(0, 200)}`);
+        throw error;
+      } finally { void rm(dir, { recursive: true, force: true }); }
+      return;
+    }
     if (req.method === 'POST' && path === '/media/autocut') {
       if (process.env.MRO_DEPLOYMENT_MODE !== 'desktop') return json(res, 403, { erro: 'Cortes automáticos disponíveis no localhost.' });
       await assertDesktopLicense(user.id);
@@ -365,7 +399,7 @@ const server = http.createServer(async (req, res) => {
       const id = randomUUID(), dir = join(MEDIA_DIR, `cut-${id}`), controller = new AbortController();
       const task = { user: user.id, dir, controller, progresso: 0, concluidos: 0, fase: 'preparando', done: false };
       const cutLog = message => console.log(`MRO_CUT ${user.id} ${new Date().toISOString()} ${message}`);
-      cutLog('iniciando');
+      cutLog(`iniciando ${cuts.length} trechos, video ${Math.round(received/1048576)}MB, rss=${Math.round(process.memoryUsage().rss/1048576)}MB`);
       cutTasks.set(id, task);
       const deadline = setTimeout(() => controller.abort(), 30 * 60 * 1000); deadline.unref();
       cutVideo(dir, Buffer.from(await video.arrayBuffer()), cuts, controller.signal, progress => { Object.assign(task, progress); if(progress.fase==='cortando')cutLog(`cortando ${progress.concluidos}/${cuts.length}`); }, effects)
@@ -383,8 +417,11 @@ const server = http.createServer(async (req, res) => {
       if (task.erro) return json(res, 400, { erro: task.erro });
       if (cutMatch[2]) {
         if (!task.done) return json(res, 409, { erro: 'A edição ainda está em andamento.' });
-        const video = await readCutVideo(task.dir);
-        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': video.length, 'Cache-Control': 'no-store' }); res.end(video); return;
+        // Streamed so multi-GB results never sit whole in the capped Node heap.
+        const file = join(task.dir, 'editado.mp4'), info = await stat(file);
+        console.log(`MRO_CUT ${user.id} ${new Date().toISOString()} enviando video editado ${Math.round(info.size/1048576)}MB`);
+        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': info.size, 'Cache-Control': 'no-store' });
+        await pipeline(createReadStream(file), res); return;
       }
       return json(res, 200, { progresso: task.progresso, concluidos: task.concluidos, fase: task.fase, duracao: task.duracao, durations: task.durations });
     }

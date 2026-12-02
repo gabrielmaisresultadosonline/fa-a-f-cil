@@ -5,6 +5,7 @@ import { saveEditor, type EditorProject } from "./editor";
 import { videoAssembly, retimeVideoSpeech } from "./videoEdits";
 import { isNeutral, normalizeEffects, sameEffects, type VideoEffects } from "./videoEffects";
 import { createId } from "./uuid";
+import { mb, pipelineLog } from "./pipelineLog";
 
 interface Cut { inicio: number; fim: number; speed: number }
 interface Assembled { video: Blob; duracao: number; durations: number[] }
@@ -15,9 +16,12 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
   form.append("video", source, "video.mp4");
   form.append("cuts", JSON.stringify(cuts));
   if (effects) form.append("effects", JSON.stringify(effects));
+  pipelineLog(`Montagem: enviando vídeo ${mb(source.size)} com ${cuts.length} trechos${effects ? " e efeitos" : ""}`);
   const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: "POST", body: form, signal });
   const start = (await response.json()) as { tarefa?: string; erro?: string };
-  if (!response.ok || !start.tarefa) throw new Error(start.erro ?? "Não foi possível aplicar a edição.");
+  if (!response.ok || !start.tarefa) { pipelineLog(`Montagem: recusada (${response.status}) ${start.erro ?? ""}`); throw new Error(start.erro ?? "Não foi possível aplicar a edição."); }
+  pipelineLog("Montagem: vídeo recebido pelo servidor local; cortando");
+  let lastLogged = -1;
   const url = `${servidorUrl()}/media/autocut/${start.tarefa}`;
   const cancel = () => { void renderFetch(url, { method: "DELETE" }).catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
@@ -26,14 +30,18 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
       signal.throwIfAborted();
       const status = await renderFetch(url, { signal });
       const data = (await status.json()) as { fase: string; progresso: number; erro?: string; duracao?: number; durations?: number[] };
-      if (!status.ok || data.erro) throw new Error(data.erro ?? "Não foi possível montar o vídeo.");
+      if (!status.ok || data.erro) { pipelineLog(`Montagem: falha — ${data.erro ?? status.status}`); throw new Error(data.erro ?? "Não foi possível montar o vídeo."); }
+      const step = Math.floor(data.progresso / 25);
+      if (step !== lastLogged) { lastLogged = step; pipelineLog(`Montagem: ${data.fase} ${Math.round(data.progresso)}%`); }
       onProgress(Math.min(100, data.progresso));
       if (data.fase === "concluido") {
         if (!data.durations || data.durations.length !== cuts.length || data.durations.some((n) => !Number.isFinite(n) || n <= 0) || !data.duracao)
           throw new Error("A montagem não confirmou os tempos.");
         const output = await renderFetch(`${url}/video`, { signal });
         if (!output.ok) throw new Error("Não foi possível abrir o vídeo montado.");
+        pipelineLog("Montagem: baixando vídeo editado");
         const video = await output.blob();
+        pipelineLog(`Montagem: vídeo editado recebido ${mb(video.size)}, ${data.duracao.toFixed(1)}s`);
         signal.throwIfAborted();
         return { video, duracao: data.duracao, durations: data.durations };
       }
@@ -98,8 +106,10 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
   const { videoSemEfeitos: _previous, ...rest } = next;
   next = { ...rest, ...(withLook ? { videoSemEfeitos: base } : {}), video, videoRevision: createId() };
   updated = { ...updated, efeitosAplicados: look, ...(next.videoRevision ? { videoRevision: next.videoRevision } : {}) };
+  pipelineLog(`Salvando vídeo editado ${mb(video.size)}`);
   await saveOverlay(next);
   await saveEditor(updated);
+  pipelineLog("Vídeo editado salvo");
   onProgress(100);
   return { editor: updated, overlay: next };
 }

@@ -24,6 +24,7 @@ import { getProject, type Project } from "@/lib/projects";
 import { getOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
 import { compactVideo, deleteVideo, speedVideo, splitVideo, videoClips, videoParts, videoPoint } from '@/lib/videoEdits';
 import { finalizeVideo } from '@/lib/finalizeVideo';
+import { pipelineLog } from '@/lib/pipelineLog';
 import { VideoEffectsPanel } from '@/components/editor/VideoEffectsPanel';
 import { sameEffects } from '@/lib/videoEffects';
 import { enfileirar } from "@/lib/queue";
@@ -340,6 +341,7 @@ function VideoEditor() {
     try{
       controller.signal.addEventListener('abort',()=>void stopOverlayProduction(id),{once:true});
       await startOverlayProduction(overlay,async (input,update,signal)=>{
+        pipelineLog(`Criar overlays: início (${id.slice(0,8)})`);
         await saveEditor(editor);
         const completed=await finalizeVideo(editor,input,signal,value=>{if(mounted.current)setProgress(value);});
         if(mounted.current){setEditor(completed.editor);setTime(0);setRun(r=>r+1);}
@@ -353,7 +355,7 @@ function VideoEditor() {
           toast.success('Overlays criados sobre o vídeo revisado.');
         }
       });
-    }catch(e){toast.error(e instanceof Error?e.message:'Não foi possível criar overlays.');}
+    }catch(e){pipelineLog(`Criar overlays: ERRO — ${e instanceof Error?e.message:'desconhecido'}`);toast.error(e instanceof Error?e.message:'Não foi possível criar overlays.');}
     finally{cutController.current=null;setBusy('');setProgress(null);}
   }
 

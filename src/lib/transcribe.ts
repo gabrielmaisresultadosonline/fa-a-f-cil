@@ -1,5 +1,9 @@
 import type { Segmento } from "./overlays";
 import { transcribeAudio } from "./transcribe.functions";
+import { isDesktopInstallation } from "./desktopEntry";
+import { renderFetch } from "./renderAuth";
+import { servidorUrl } from "./serverRender";
+import { mb, pipelineLog } from "./pipelineLog";
 
 function encodeWav(data: Float32Array, rate: number) {
   const buf = new ArrayBuffer(44 + data.length * 2); const v = new DataView(buf);
@@ -21,8 +25,27 @@ export async function extractWav(video: Blob) {
   return encodeWav((await off.startRendering()).getChannelData(0), rate);
 }
 
+/** Desktop: FFmpeg on the local render server extracts audio from disk, so multi-GB videos never decode in browser memory. */
+async function extractWavLocal(video: Blob, signal?: AbortSignal) {
+  const response = await renderFetch(`${servidorUrl()}/media/extract-audio`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: video, ...(signal ? { signal } : {}) });
+  if (!response.ok) {
+    const erro = await response.json().then((d: { erro?: string }) => d.erro).catch(() => undefined);
+    throw new Error(erro ?? `Não foi possível extrair o áudio do vídeo (código ${response.status}).`);
+  }
+  return response.blob();
+}
+
 export async function transcribe(video: Blob, projectId: string, onSegments?: (segments: Segmento[]) => void, signal?: AbortSignal): Promise<Segmento[]> {
-  const wav = await extractWav(video);
+  const started = Date.now();
+  pipelineLog(`Transcrição: extraindo áudio de vídeo ${mb(video.size)}`);
+  let wav: Blob;
+  try {
+    wav = isDesktopInstallation() ? await extractWavLocal(video, signal) : await extractWav(video);
+  } catch (e) {
+    pipelineLog(`Transcrição: falha ao extrair áudio — ${e instanceof Error ? e.message.split("\n")[0] : "erro"}`);
+    throw e;
+  }
+  pipelineLog(`Transcrição: áudio pronto ${mb(wav.size)} em ${Math.round((Date.now() - started) / 1000)}s`);
   const bytes = new Uint8Array(await wav.arrayBuffer());
   const pcm = bytes.subarray(44), chunkBytes = 16000 * 2 * 60; // one-minute chunks: bounded requests and visible listening progress
   const result: Segmento[] = [];
@@ -34,10 +57,13 @@ export async function transcribe(video: Blob, projectId: string, onSegments?: (s
     const fd = new FormData(); fd.append('file', new Blob([header, data], { type: 'audio/wav' }), 'audio.wav'); fd.append('projectId', projectId);
     if (onSegments) fd.append('words', 'true');
     const offset = start / 32000;
-    const segments = await transcribeAudio({ data: fd });
+    const total = Math.ceil(pcm.length / chunkBytes), part = start / chunkBytes + 1;
+    pipelineLog(`Transcrição: enviando minuto ${part}/${total}`);
+    const segments = await transcribeAudio({ data: fd }).catch((e: unknown) => { pipelineLog(`Transcrição: falha no minuto ${part}/${total} — ${e instanceof Error ? e.message : "erro"}`); throw e; });
     signal?.throwIfAborted();
     result.push(...segments.map(s => ({ ...s, inicio: s.inicio + offset, fim: s.fim + offset })));
     onSegments?.([...result]);
   }
+  pipelineLog(`Transcrição concluída: ${result.length} trechos em ${Math.round((Date.now() - started) / 1000)}s`);
   return result;
 }
