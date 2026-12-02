@@ -17,6 +17,7 @@ import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { getOrCreateEditor } from '@/lib/editor';
 import { useAutoContinue } from '@/hooks/use-auto-continue';
 import { AutoContinueControl } from '@/components/motion/AutoContinueControl';
+import { activeOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
 
 export const Route = createFileRoute("/_authenticated/overlay/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -58,7 +59,7 @@ function OverlayEditor() {
   const [scale, setScale] = useState(0.4);
   const started = useRef(false);
   const running = useRef(false);
-  const cutController = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
   const video = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -69,19 +70,28 @@ function OverlayEditor() {
     const element=video.current;
     return () => { if(element?.getAttribute('src')===next){element.pause();element.removeAttribute('src');element.load();}URL.revokeObjectURL(next); };
   }, [p?.video]);
-  useEffect(() => () => cutController.current?.abort(), []);
+  useEffect(() => {
+    mounted.current = true;
+    let off: (() => void) | undefined;
+    void watchOverlay(id, (next, producing) => { if(mounted.current){setP(next);setBusy(producing);} }).then(unsubscribe => { if(mounted.current) off=unsubscribe; else unsubscribe(); }).catch(()=>{});
+    return () => { mounted.current=false;off?.(); };
+  }, [id]);
 
-  async function start(proj: OverlayProject) { if(running.current)return;running.current=true;setBusy(true); const controller = new AbortController(); cutController.current = controller; try { await runOverlayPipeline(proj, setP, controller.signal); if(proj.awaitingReview&&!controller.signal.aborted){await getOrCreateEditor('overlay',proj.id,true);await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!controller.signal.aborted&&!proj.awaitingReview){proj.status='erro';setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;cutController.current = null; setBusy(false); } }
+  async function start(proj: OverlayProject) { if(running.current)return;running.current=true;setBusy(true); try { await startOverlayProduction(proj, runOverlayPipeline); if(proj.awaitingReview&&mounted.current){await getOrCreateEditor('overlay',proj.id,true);if(mounted.current)await navigate({to:'/editor/$modulo/$id',params:{modulo:'overlay',id:proj.id}});} } catch(error) { if(!proj.awaitingReview){proj.status='erro';if(mounted.current)setP({...proj});}toast.error(error instanceof Error?error.message:'Não foi possível continuar os cortes. O original foi preservado.'); } finally { running.current=false;if(mounted.current)setBusy(false); } }
   const retry = useAutoContinue({ id, status: p?.status, busy, awaitingReview: p?.awaitingReview, run: attempt => {
     if (!p) return;
     p.log.push({ t: Date.now(), msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
     void start(p);
   } });
   useEffect(() => {
+    let active = true;
     getOverlay(id).then((proj) => {
+      if(!active)return;
       setP(proj);
+      void activeOverlay(id).then(entry=>{if(active)setBusy(entry?.busy??false);});
       if (proj && iniciar && !started.current && proj.status === "rascunho") { started.current = true; void start(proj); }
     }).catch(error=>{setP(null);toast.error(error instanceof Error?error.message:'Não foi possível abrir o projeto.');});
+    return () => { active=false; };
   }, [id, iniciar]);
 
   useEffect(() => {
@@ -141,7 +151,7 @@ function OverlayEditor() {
       {retry.local && <div className="mb-4 max-w-lg"><AutoContinueControl {...retry}/></div>}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <section className="flex min-w-0 flex-col gap-3">
-          {p.cutProgress && <AutoCutStatus progress={p.cutProgress} {...(busy && p.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}
+          {p.cutProgress && <AutoCutStatus progress={p.cutProgress} {...(busy && p.cortesAutomaticos ? { onStop: () => void stopOverlayProduction(id) } : {})} />}
           <div ref={box} className="grid h-[60vh] min-h-[320px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines">
             <div ref={stage} style={{ width: p.largura * scale, height: p.altura * scale }} className="relative overflow-hidden bg-background">
               <video ref={video} src={url} controls playsInline className="absolute inset-0 h-full w-full object-cover"

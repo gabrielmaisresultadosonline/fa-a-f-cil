@@ -11,6 +11,7 @@ import { MusicTrimmer } from "@/components/editor/MusicTrimmer";
 import { AudioStudioPanel } from "@/components/editor/AudioStudioPanel";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { runOverlayPipeline } from '@/lib/overlayPipeline';
+import { startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
 import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
 import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, restoreClipOriginal, reapplyTreatment, untreatedSource, attachClipMedia, clipUrl, type EditorClip, type EditorModule, type EditorProject } from "@/lib/editor";
@@ -79,6 +80,7 @@ function VideoEditor() {
   const recordTimelineRef = useRef(0);
   const editorRef = useRef<EditorProject | null>(null);
   const cutController = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
   const timeRef = useRef(0);
   editorRef.current = editor; timeRef.current = time;
   const originalActive = !!editor?.tracks.some(t => t.originalVideo && !t.oculto);
@@ -148,7 +150,13 @@ function VideoEditor() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => () => { cutController.current?.abort(); audioRef.current?.stop(); recorderRef.current?.stream.getTracks().forEach((t) => t.stop()); }, []);
+  useEffect(() => { mounted.current=true;return () => { mounted.current=false;audioRef.current?.stop(); recorderRef.current?.stream.getTracks().forEach((t) => t.stop()); }; }, []);
+  useEffect(() => {
+    if(modulo!=='overlay')return;
+    let active=true;let off:(()=>void)|undefined;
+    void watchOverlay(id,(next,producing)=>{if(active){setOverlay(next);setBusy(producing?(next.cortesAutomaticos?'cortes':'overlays'):'');}}).then(unsubscribe=>{if(active)off=unsubscribe;else unsubscribe();}).catch(()=>{});
+    return()=>{active=false;off?.();};
+  },[id,modulo]);
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => setRecordSeconds((Date.now() - recordStartedRef.current) / 1000), 250);
@@ -307,7 +315,8 @@ function VideoEditor() {
     try {
       const next: OverlayProject = { ...overlay, cortesAutomaticos: true };
       await saveEditor(editorRef.current ?? editor);
-      await runOverlayPipeline(next, setOverlay, controller.signal);
+      controller.signal.addEventListener('abort',()=>void stopOverlayProduction(id),{once:true});
+      await startOverlayProduction(next,runOverlayPipeline);
       // Rebuild only once a complete edited video exists; interruption never applies partial cuts.
       if (next.video !== overlay.video) {
         const rebuilt = await getOrCreateEditor('overlay', id, true);
@@ -323,18 +332,21 @@ function VideoEditor() {
     if(!overlay||!editor||busy)return;pause();setBusy('overlays');setProgress(0);
     const controller=new AbortController();cutController.current=controller;
     try{
-      await saveEditor(editor);
-      const completed=await finalizeVideo(editor,overlay,controller.signal,setProgress);
-      setEditor(completed.editor);setOverlay(completed.overlay);setTime(0);setRun(r=>r+1);
-      const next={...completed.overlay,awaitingReview:false,cortesAutomaticos:false};
-      await saveOverlay(next);await runOverlayPipeline(next,setOverlay,controller.signal);
-      if(next.status==='erro')throw new Error(next.log.at(-1)?.msg??'Não foi possível criar overlays.');
-      if(next.status==='pronto'){
-        const generated=await getOrCreateEditor('overlay',id,true);
-        const synced={...completed.editor,tracks:completed.editor.tracks.map(t=>t.tipo==='efeitos'?generated.tracks.find(g=>g.tipo==='efeitos')??t:t)};
-        await saveEditor(synced);setEditor(synced);
-        toast.success('Overlays criados sobre o vídeo revisado.');
-      }
+      controller.signal.addEventListener('abort',()=>void stopOverlayProduction(id),{once:true});
+      await startOverlayProduction(overlay,async (input,update,signal)=>{
+        await saveEditor(editor);
+        const completed=await finalizeVideo(editor,input,signal,value=>{if(mounted.current)setProgress(value);});
+        if(mounted.current){setEditor(completed.editor);setTime(0);setRun(r=>r+1);}
+        Object.assign(input,completed.overlay,{awaitingReview:false,cortesAutomaticos:false});
+        await saveOverlay(input);await runOverlayPipeline(input,update,signal);
+        if(input.status==='erro')throw new Error(input.log.at(-1)?.msg??'Não foi possível criar overlays.');
+        if(input.status==='pronto'){
+          const generated=await getOrCreateEditor('overlay',id,true);
+          const synced={...completed.editor,tracks:completed.editor.tracks.map(t=>t.tipo==='efeitos'?generated.tracks.find(g=>g.tipo==='efeitos')??t:t)};
+          await saveEditor(synced);if(mounted.current)setEditor(synced);
+          toast.success('Overlays criados sobre o vídeo revisado.');
+        }
+      });
     }catch(e){toast.error(e instanceof Error?e.message:'Não foi possível criar overlays.');}
     finally{cutController.current=null;setBusy('');setProgress(null);}
   }

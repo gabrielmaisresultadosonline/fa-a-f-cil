@@ -1,6 +1,7 @@
-import { saveCloud, getCloud, deleteCloud, listCloud } from "./cloudRepository";
+import { saveCloud, getCloud, deleteCloud, listCloudMetadata } from "./cloudRepository";
 import type { Som } from "./sfx";
 import { prepareSceneHtml } from "./sceneLayout";
+import { activeMotion } from './motionProduction';
 
 export type AgentKey = "diretor" | "roteirista" | "desenvolvedor" | "locutor" | "validador";
 export type AgentStatus = "aguardando" | "executando" | "concluido" | "erro";
@@ -66,13 +67,14 @@ export async function saveProject(p: Project) {
   await saveCloud("motion",p.id,p.config.nome,p);
 }
 export async function getProject(id: string) {
+  const active=await activeMotion(id);if(active)return {...active.value};
   return getCloud<Project>("motion",id);
 }
 export async function deleteProject(id: string) {
   await deleteCloud("motion",id);
 }
 export async function listProjects() {
-  return listCloud<Project>("motion");
+  return listCloudMetadata<Project>("motion");
 }
 
 export const FORMATOS = [

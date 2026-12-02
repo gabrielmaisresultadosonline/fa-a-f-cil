@@ -1,4 +1,5 @@
-import { saveCloud, getCloud, deleteCloud, listCloud } from "./cloudRepository";
+import { saveCloud, getCloud, deleteCloud, listCloudMetadata } from "./cloudRepository";
+import { activeOverlay } from './overlayProduction';
 import type { Som } from "./sfx";
 
 export interface Segmento { inicio: number; fim: number; texto: string }
@@ -17,8 +18,9 @@ export interface OverlayProject {
   status: "rascunho" | "produzindo" | "pronto" | "erro"; log: { t: number; msg: string }[];
 }
 export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number) => void) { p.atualizadoEm = Date.now(); await saveCloud("overlay",p.id,p.nome,p,onUpload); }
-export async function getOverlay(id: string) { return getCloud<OverlayProject>("overlay",id); }
+export async function getOverlay(id: string) { const active = await activeOverlay(id); return active ? { ...active.value } : getCloud<OverlayProject>("overlay",id); }
 export async function deleteOverlay(id: string) { await deleteCloud("overlay",id); }
 export async function listOverlays() {
-  return listCloud<OverlayProject>("overlay");
+  return listCloudMetadata<OverlaySummary>("overlay");
 }
+export type OverlaySummary = Pick<OverlayProject, 'id' | 'nome' | 'atualizadoEm' | 'criadoEm' | 'duracao' | 'status' | 'overlays' | 'generationDurationMs'>;

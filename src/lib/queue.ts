@@ -1,6 +1,6 @@
 import { resolveRenderBase } from "./settings";
 import { createId } from "./uuid";
-import { saveCloud, getCloud, deleteCloud, listCloud } from "./cloudRepository";
+import { saveCloud, getCloud, deleteCloud, listCloud, listCloudMetadata } from "./cloudRepository";
 import { getOverlay } from "./overlays";
 import { getProject } from "./projects";
 import { enviarJob, prepararEditor, prepararMotion, prepararOverlay, serverRequest, servidorUrl, type Engine, type ServerJob } from "./serverRender";
@@ -28,6 +28,7 @@ export async function removeJob(id: string) {
 export async function listJobs() {
   return (await listCloud<Job>("job")).sort((a,b)=>a.criadoEm-b.criadoEm);
 }
+export async function listJobMetadata() { return (await listCloudMetadata<Job>('job')).sort((a,b)=>a.criadoEm-b.criadoEm); }
 export async function enfileirar(j: Pick<Job, "modulo" | "alvoId" | "nome" | "engine" | "editorId">) {
   const job: Job = { ...j, id: createId(), status: "enviando", criadoEm: Date.now(), servidor: servidorUrl(), progresso: 0, envio: 0, etapa: "Preparando vídeo e áudio" };
   await saveJob(job);
@@ -92,7 +93,7 @@ export async function processarFila() {
   if (syncing) return;
   syncing = true;
   try {
-    const jobs = await listJobs();
+    const jobs = await listJobMetadata();
     await Promise.all(jobs.filter((j) => !uploads.has(j.id) && j.servidor && !j.resultado && (j.status === "enviando" || j.status === "na fila" || j.status === "renderizando" || j.conexao)).map(async (j) => {
       if (!j.servidor) return;
       try {
@@ -112,8 +113,8 @@ let timer: ReturnType<typeof setInterval> | undefined;
 export function acompanharFila() {
   observers++;
   if (!timer) {
-    void recuperarEnvios().then(processarFila);
-    timer = setInterval(() => { void processarFila(); }, 2000);
+    void recuperarEnvios().then(processarFila).catch(()=>{});
+    timer = setInterval(() => { void processarFila().catch(()=>{}); }, 2000);
     window.addEventListener("focus", atualizar);
     window.addEventListener("online", atualizar);
   }
@@ -124,7 +125,7 @@ export function acompanharFila() {
 }
 const atualizar = () => { void processarFila(); };
 async function recuperarEnvios() {
-  for (const job of await listJobs()) {
+  for (const job of await listJobMetadata()) {
     if (uploads.has(job.id)) continue;
     if (!job.servidor && (job.status === "na fila" || job.status === "renderizando")) {
       await saveJob({ ...job, status: "erro", erro: "Este trabalho pertence à fila antiga. Tente de novo para enviá-lo à fila em segundo plano.", etapa: "Atualização da fila necessária" });

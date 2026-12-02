@@ -16,6 +16,7 @@ vi.mock("./cloudRepository",()=>({
   saveCloud:async (_kind:string,id:string,_name:string,value:unknown)=>{mocks.storage.set(id,value);},
   getCloud:async (_kind:string,id:string)=>mocks.storage.get(id)??null,
   listCloud:async()=>[...mocks.storage.values()],
+  listCloudMetadata:async()=>[...mocks.storage.values()],
   deleteCloud:async (_kind:string,id:string)=>{mocks.storage.delete(id);},
 }));
 vi.mock("./overlays", () => ({ getOverlay: mocks.getOverlay }));

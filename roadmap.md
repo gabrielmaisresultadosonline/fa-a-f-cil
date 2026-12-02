@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Histórico e navegação rápida no localhost
+- [ ] Carregar listas e dashboard sem baixar vídeos/áudios de todos os projetos; reutilizar histórico por conta e atualizar após salvar
+- [ ] Manter a produção e o histórico do Overlay ao navegar entre páginas, sem cancelar cortes nem duplicar geração ao voltar
+- [ ] Verificar testes, navegação conectada e troca de página durante produção; Windows real depende de ATUALIZAR no PC
 ## Retomada automática opcional no localhost
 - [x] Opção em Perfil e nas telas Motion/Overlay; continuar etapas pendentes após erro, com espera progressiva, logs, cancelamento e bloqueio de tentativas simultâneas, sem ultrapassar revisão manual dos cortes
 - [x] 23 testes passaram; conta temporária conferiu falhas controladas, retomadas repetidas, desligamento, término e leitura do resultado salvo em Motion/Overlay; 887/390px sem erros ou rolagem lateral. Geração e modo desktop simulados, dados privados salvos/lidos realmente

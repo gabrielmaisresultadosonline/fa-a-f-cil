@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/motion/AppShell";
 import { JobDownload, JobProgress, JobRetry } from "@/components/motion/RenderStatus";
 import { Button } from "@/components/ui/button";
-import { listJobs, onQueue, removeJob, type Job } from "@/lib/queue";
+import { listJobMetadata, onQueue, removeJob, type Job } from "@/lib/queue";
 
 export const Route = createFileRoute("/_authenticated/fila")({
   head: () => ({ meta: [
@@ -25,7 +25,7 @@ const COR = { enviando: "text-primary", "na fila": "text-muted-foreground", rend
 function Fila() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [agora, setAgora] = useState(Date.now());
-  useEffect(() => { const up = () => listJobs().then(setJobs); up(); const t = setInterval(() => setAgora(Date.now()), 1000); const off = onQueue(up); return () => { clearInterval(t); off(); }; }, []);
+  useEffect(() => { const up = () => listJobMetadata().then(setJobs).catch(()=>{}); void up(); const t = setInterval(() => setAgora(Date.now()), 1000); const off = onQueue(up); return () => { clearInterval(t); off(); }; }, []);
   const dur = (j: Job) => { const s = Math.round(((j.fim ?? agora) - (j.inicio ?? agora)) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   return (
     <AppShell title="Fila de renderização">

@@ -1,17 +1,25 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { historyOwner, motionHistory, overlayHistory } from '@/lib/historyQueries';
 import { Sparkles, Layers, Plus, Film, ListVideo, ArrowRight, Volume2, Video, Clapperboard } from "lucide-react";
 import { StudioBalance } from "@/components/motion/StudioBalance";
 import { AppShell } from "@/components/motion/AppShell";
-import { AGENTES, listProjects, type Project } from "@/lib/projects";
-import { listOverlays, type OverlayProject } from "@/lib/overlays";
-import { listJobs, onQueue, type Job } from "@/lib/queue";
+import { AGENTES } from "@/lib/projects";
+import { listJobMetadata, onQueue, type Job } from "@/lib/queue";
 import { isDesktopInstallation } from "@/lib/desktopEntry";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { CustomerPortal } from "@/components/motion/CustomerPortal";
 
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
+  loader: async ({context}) => {
+    const owner=await historyOwner();
+    if(isDesktopInstallation()){void context.queryClient.prefetchQuery(motionHistory(owner));void context.queryClient.prefetchQuery(overlayHistory(owner));}
+    return {owner};
+  },
+  errorComponent: ({ error }) => <AppShell title="Dashboard"><p role="alert">{error instanceof Error ? error.message : 'Não foi possível carregar o histórico.'}</p></AppShell>,
+  notFoundComponent: () => <AppShell title="Dashboard"><p>Página não encontrada.</p></AppShell>,
   head: () => ({ meta: [
     { title: "Dashboard — MotionMRO" },
     { name: "description", content: "Estúdio de vídeo com IA: motion graphics, overlays, editor de áudio por camadas, fila de renderização e custos." },
@@ -28,17 +36,17 @@ const STATUS: Record<string, string> = { pronto: "bg-success/15 text-success", p
 function Dashboard() {
   const { info, loading } = useAccount();
   if (!isDesktopInstallation() && !info?.admin) return loading ? null : <CustomerPortal />;
-  return <Studio />;
+  return <Suspense fallback={<AppShell title="Dashboard"><Link to="/overlay" className="text-primary">Video Overlay IA</Link><p role="status" className="mt-4 text-muted-foreground">Carregando histórico…</p></AppShell>}><Studio /></Suspense>;
 }
 
 function Studio() {
-  const [motion, setMotion] = useState<Project[]>([]);
-  const [ovs, setOvs] = useState<OverlayProject[]>([]);
+  const { owner } = Route.useLoaderData();
+  const { data: motion } = useSuspenseQuery(motionHistory(owner));
+  const { data: ovs } = useSuspenseQuery(overlayHistory(owner));
   const [jobs, setJobs] = useState<Job[]>([]);
   
   useEffect(() => {
-    listProjects().then(setMotion); listOverlays().then(setOvs);
-    const up = () => listJobs().then(setJobs); up(); return onQueue(up);
+    const up = () => listJobMetadata().then(setJobs).catch(()=>{}); void up(); return onQueue(up);
   }, []);
 
   const ativos = jobs.filter((j) => j.status === "enviando" || j.status === "na fila" || j.status === "renderizando");

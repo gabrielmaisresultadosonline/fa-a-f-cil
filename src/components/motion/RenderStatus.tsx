@@ -3,7 +3,8 @@ import { Download, Loader2, RotateCcw, ListVideo, CheckCircle2, AlertTriangle } 
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { downloadJobUrl, listJobs, onQueue, retryJob, type Job } from "@/lib/queue";
+import { downloadJobUrl, listJobMetadata, onQueue, retryJob, type Job } from "@/lib/queue";
+import { getCloud } from '@/lib/cloudRepository';
 import { download } from "@/lib/recorder";
 import { renderDownload } from "@/lib/renderAuth";
 
@@ -21,7 +22,7 @@ export function JobProgress({ job }: { job: Job }) {
 export function JobDownload({ job }: { job: Job }) {
   const href = downloadJobUrl(job);
   if (href) return <Button size="sm" onClick={()=>void renderDownload(href,`${job.nome}.mp4`).catch((e)=>toast.error(e.message))}><Download />Salvar / baixar MP4</Button>;
-  if (job.resultado) return <Button size="sm" onClick={() => { if (job.resultado) download(job.resultado, `${job.nome.replace(/\W+/g, "_")}.mp4`); }}><Download />Baixar MP4</Button>;
+  if (job.resultado) return <Button size="sm" onClick={()=>void getCloud<Job>('job',job.id).then(saved=>{if(saved?.resultado instanceof Blob)download(saved.resultado,`${job.nome.replace(/\W+/g,'_')}.mp4`);else throw new Error('Vídeo não encontrado.');}).catch(error=>toast.error(error instanceof Error?error.message:'Não foi possível baixar.'))}><Download />Baixar MP4</Button>;
   return null;
 }
 
@@ -38,7 +39,7 @@ export function JobRetry({ job }: { job: Job }) {
 export function RenderStatus({ alvoId }: { alvoId: string }) {
   const [job, setJob] = useState<Job>();
   useEffect(() => {
-    const update = () => listJobs().then((jobs) => setJob(jobs.filter((j) => j.alvoId === alvoId).at(-1)));
+    const update = () => listJobMetadata().then((jobs) => setJob(jobs.filter((j) => j.alvoId === alvoId).at(-1))).catch(()=>{});
     void update(); const off = onQueue(update); return off;
   }, [alvoId]);
   if (!job) return null;

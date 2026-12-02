@@ -14,7 +14,7 @@ import { credits, imageBrief, insertImages, type MotionImage } from './imageSear
 
 const meta = (p: Project, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.config.nome, modulo: "motion", etapa });
 
-export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
+export async function runPipeline(p: Project, onUpdate: (p: Project) => void, signal: AbortSignal = new AbortController().signal) {
   const startedAt=Date.now();
   const c = p.config;
   const push = async (agente: string, msg: string) => {
@@ -26,14 +26,17 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
   const base = { largura: c.largura, altura: c.altura };
   p.status = "produzindo";
   try {
+    signal.throwIfAborted();
     if (c.voz && !p.narracaoOriginal && !(await voiceOptions()).configured) throw new Error('Configure o token ElevenLabs e a voz em Administração antes de gerar a narração.');
     await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(c.duracao)}});
     if (!p.direcao) {
+      signal.throwIfAborted();
       p.agentes.diretor = "executando"; await push("Diretor Criativo", "Interpretando a ideia…");
       const r = await callAgent({ ...base, agente: "diretor", contexto: brief }, meta(p, "Diretor Criativo"));
       p.direcao = r.text; p.agentes.diretor = "concluido"; await push("Diretor Criativo", "Direção criativa definida.");
     }
     if (!p.cenas.length) {
+      signal.throwIfAborted();
       p.agentes.roteirista = "executando"; await push("Roteirista", "Escrevendo o roteiro…");
       const r = await callAgent({ ...base, agente: "roteirista", contexto: `${brief}\n\nDIREÇÃO CRIATIVA:\n${p.direcao}` }, meta(p, "Roteirista"));
       const parsed = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { cenas: Omit<Scene, "id">[]; narracaoCompleta?: string };
@@ -45,6 +48,7 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
       p.agentes.roteirista = "concluido"; await push("Roteirista", `Roteiro com ${p.cenas.length} cenas.`);
     }
     if (c.voz && !p.narracaoAudio) {
+      signal.throwIfAborted();
       p.agentes.locutor = 'executando';
       if (!p.narracaoOriginal) {
         // Always write the final spoken script from the user's words, timed per scene, before paid synthesis.
@@ -66,6 +70,7 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
     }
     p.agentes.desenvolvedor = "executando";
     for (let i = 0; i < p.cenas.length; i++) {
+      signal.throwIfAborted();
       const cena = p.cenas[i];
       if (!cena) continue;
       if (cena.html) continue;
@@ -77,6 +82,7 @@ export async function runPipeline(p: Project, onUpdate: (p: Project) => void) {
     const totalSeconds=p.cenas.reduce((sum,scene)=>sum+scene.duracao,0);
     if(Math.abs(totalSeconds-c.duracao)>0.01)throw new Error("A duração final não corresponde ao pedido autorizado.");
     for (const scene of p.cenas) {
+      signal.throwIfAborted();
       if (!scene.html) throw new Error("Cena sem código. Continue a produção.");
       const issues = await validateSceneLayout(scene.html, c.largura, c.altura);
       if (issues.length) throw new Error(`Cena ${scene.titulo}: ${issues.join(" ")}`);

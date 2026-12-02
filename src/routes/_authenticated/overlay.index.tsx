@@ -1,15 +1,23 @@
 import { createId } from "@/lib/uuid";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
+import { historyOwner, overlayHistory } from '@/lib/historyQueries';
 import { Loader2, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/motion/AppShell";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/motion/AccountProvider";
 
-import { deleteOverlay, listOverlays, saveOverlay, type OverlayProject } from "@/lib/overlays";
+import { deleteOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
 
 export const Route = createFileRoute("/_authenticated/overlay/")({
+  loader: async ({ context }) => { const owner = await historyOwner(); await context.queryClient.ensureQueryData(overlayHistory(owner)); return { owner }; },
+  pendingMs: 100,
+  pendingMinMs: 0,
+  pendingComponent: () => <AppShell title="Video Overlay IA"><p role="status" className="text-muted-foreground">Carregando histórico…</p></AppShell>,
+  errorComponent: ({ error }) => <AppShell title="Video Overlay IA"><p role="alert" className="text-destructive">{error instanceof Error ? error.message : 'Não foi possível carregar o histórico.'}</p></AppShell>,
+  notFoundComponent: () => <AppShell title="Video Overlay IA"><p>Histórico não encontrado.</p></AppShell>,
   head: () => ({ meta: [
     { title: "Video Overlay IA — MotionMRO" },
     { name: "description", content: "Envie um vídeo e a IA entende a fala e cria overlays animados sincronizados." },
@@ -29,6 +37,9 @@ function meta(file: File) {
 }
 
 function OverlayHome() {
+  const { owner } = Route.useLoaderData();
+  const { data: lista } = useSuspenseQuery(overlayHistory(owner));
+  const queryClient = useQueryClient();
   const nav = useNavigate();
   const {info}=useAccount();
   const [duration,setDuration]=useState(0);
@@ -38,10 +49,8 @@ function OverlayHome() {
   const [sons, setSons] = useState(true);
   const [imagens, setImagens] = useState(false);
   const [cortes, setCortes] = useState(false);
-  const [lista, setLista] = useState<OverlayProject[]>([]);
   const [upload, setUpload] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState("");
-  useEffect(() => { listOverlays().then(setLista); }, []);
   async function criar() {
     if (!file || upload !== null) return;
     setUpload(0);
@@ -94,7 +103,7 @@ function OverlayHome() {
           {lista.map((o) => (
             <div key={o.id} className="flex items-center gap-2 rounded-md border border-border p-2 text-sm">
               <Link to="/overlay/$id" params={{ id: o.id }} className="min-w-0 flex-1 truncate hover:text-primary">{o.nome}<span className="block text-xs text-muted-foreground">{o.overlays.length} overlays · {o.status}</span></Link>
-              <button aria-label="Excluir" onClick={async () => { await deleteOverlay(o.id); setLista(await listOverlays()); }} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+              <Button variant="ghost" size="icon" aria-label={`Excluir ${o.nome}`} onClick={async () => { try { await deleteOverlay(o.id); await queryClient.invalidateQueries({queryKey: overlayHistory(owner).queryKey}); } catch(error) { toast.error(error instanceof Error?error.message:'Não foi possível excluir.'); } }} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
         </aside>

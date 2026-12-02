@@ -3,6 +3,9 @@ import { useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { accountInfo } from "@/lib/saas.functions";
 import { setPublicSettings, type Precos } from "@/lib/settings";
+import { REPOSITORY_CHANGED } from '@/lib/cloudRepository';
+import { clearOverlayProductions } from '@/lib/overlayProduction';
+import { clearMotionProductions } from '@/lib/motionProduction';
 
 type Info = Awaited<ReturnType<typeof accountInfo>>;
 type AccountState = { info:Info|null; loading:boolean; sales:boolean; refresh:()=>Promise<void>; signOut:()=>Promise<void> };
@@ -19,11 +22,17 @@ export function AccountProvider({ children }: { children:ReactNode }) {
     } catch { setInfo(null); } finally { setLoading(false); }
   },[]);
   useEffect(()=>{ void refresh(); },[refresh]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const changed = () => { clearTimeout(timer); timer=setTimeout(()=>{void router.options.context.queryClient.invalidateQueries({queryKey:['project-history']});},200); };
+    window.addEventListener(REPOSITORY_CHANGED,changed);
+    return () => {clearTimeout(timer);window.removeEventListener(REPOSITORY_CHANGED,changed);};
+  }, [router]);
   // One identity subscriber for the whole app; never refetch protected state on sign-out.
   useEffect(()=>{
     const { data:{subscription} }=supabase.auth.onAuthStateChange((event)=>{
       if (!["SIGNED_IN","SIGNED_OUT","USER_UPDATED"].includes(event)) return;
-      if (event === "SIGNED_OUT") { setInfo(null); setLoading(false); void router.invalidate(); return; }
+      if (event === "SIGNED_OUT") { clearOverlayProductions();clearMotionProductions();router.options.context.queryClient.clear();setInfo(null); setLoading(false); void router.invalidate(); return; }
       // Supabase callback must not await additional auth calls inside its lock.
       setTimeout(()=>{ void refresh(); void router.invalidate(); void router.options.context.queryClient.invalidateQueries(); },0);
     });

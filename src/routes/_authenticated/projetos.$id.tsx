@@ -17,6 +17,7 @@ import { useAccount } from "@/components/motion/AccountProvider";
 import { canRegenerateScene, REGEN_BLOCKED_MESSAGE } from "@/lib/access";
 import { useAutoContinue } from '@/hooks/use-auto-continue';
 import { AutoContinueControl } from '@/components/motion/AutoContinueControl';
+import { activeMotion, startMotionProduction, watchMotion } from '@/lib/motionProduction';
 
 export const Route = createFileRoute("/_authenticated/projetos/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -58,13 +59,18 @@ function Editor() {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    try { await runPipeline(proj, setP); }
+    try { await startMotionProduction(proj, runPipeline); }
     catch (error) {
       proj.status = 'erro';
       setP({ ...proj });
       toast.error(error instanceof Error ? error.message : 'Não foi possível continuar.');
     } finally { running.current = false; setBusy(false); }
   }, []);
+  useEffect(() => {
+    let active=true;let off:(()=>void)|undefined;
+    void watchMotion(id,(next,producing)=>{if(active){setP(next);setBusy(producing);}}).then(unsubscribe=>{if(active)off=unsubscribe;else unsubscribe();}).catch(()=>{});
+    return()=>{active=false;off?.();};
+  },[id]);
   const retry = useAutoContinue({ id, status: p?.status, busy, run: attempt => {
     if (!p) return;
     p.log.push({ t: Date.now(), agente: 'Orquestrador', msg: `Retomada automática ${attempt}: continuando as etapas pendentes.` });
@@ -74,6 +80,7 @@ function Editor() {
   useEffect(() => {
     getProject(id).then((proj) => {
       setP(proj);
+      void activeMotion(id).then(entry=>setBusy(entry?.busy??false));
       if (proj && iniciar && !started.current && proj.status === "rascunho") { started.current = true; start(proj); }
     });
   }, [id, iniciar, start]);

@@ -2,13 +2,11 @@ import { createId } from "./uuid";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { uploadSignedBlob } from "./assetUpload";
+import { repositoryOwner as owner } from './repositoryOwner';
 
 type Kind = "motion" | "overlay" | "editor" | "job";
-async function owner() {
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) throw new Error("Entre na sua conta para acessar seus projetos.");
-  return data.user.id;
-}
+export const REPOSITORY_CHANGED = 'motionmro:repository-changed';
+function changed(kind: Kind) { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(REPOSITORY_CHANGED, { detail: kind })); }
 // Every blob is private and owned by the same account as its project.
 async function pack(value: unknown, prefix: string, onUpload?: (percent: number) => void): Promise<Json> {
   if (value instanceof Blob) {
@@ -67,6 +65,7 @@ export async function saveCloud(kind: Kind, id: string, name: string, value: unk
     const data = await packCached(value, `${userId}/${id}`, onUpload);
     const { error } = await supabase.from("customer_projects").upsert({ id, kind, name, data: data as NonNullable<Json>, user_id: userId, updated_at: new Date().toISOString() });
     if (error) throw error;
+    changed(kind);
   });
   writes.set(id, task);
   try { await task; } finally { if (writes.get(id) === task) writes.delete(id); }
@@ -83,8 +82,16 @@ export async function listCloud<T>(kind: Kind): Promise<T[]> {
   if (error) throw error;
   return Promise.all((data ?? []).map(async (row) => await unpack(row.data) as T));
 }
+// Histories need JSON only, not the private media referenced by that JSON.
+export async function listCloudMetadata<T>(kind: Kind): Promise<T[]> {
+  const userId = await owner();
+  const { data, error } = await supabase.from('customer_projects').select('data').eq('kind', kind).eq('user_id', userId).order('updated_at', { ascending: false }).limit(100);
+  if (error) throw error;
+  return (data ?? []).map(row => row.data as T);
+}
 export async function deleteCloud(kind: Kind, id: string) {
   const userId = await owner();
   const { error } = await supabase.from("customer_projects").delete().eq("id", id).eq("kind", kind).eq("user_id", userId);
   if (error) throw error;
+  changed(kind);
 }
