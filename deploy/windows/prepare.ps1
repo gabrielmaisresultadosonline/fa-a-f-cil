@@ -95,15 +95,47 @@ function Write-WindowsSecurityDiagnostics {
     $status = Get-MpComputerStatus -ErrorAction Stop
     Write-PreparationLog "Defender ativo: $($status.AntivirusEnabled). Nenhuma exclusão será criada."
   } catch { Write-PreparationLog 'Estado do Defender indisponível; nenhuma proteção foi alterada.' }
+  $blocked = $false
   foreach ($channel in @('Microsoft-Windows-Windows Defender/Operational','Microsoft-Windows-CodeIntegrity/Operational','Microsoft-Windows-AppLocker/EXE and DLL')) {
     try {
       $events = Get-WinEvent -FilterHashtable @{ LogName=$channel; StartTime=(Get-Date).AddHours(-1) } -MaxEvents 50 -ErrorAction Stop
       foreach ($event in $events) {
-        if ($event.Message -like '*MotionMRO*') { Write-PreparationLog "Possível bloqueio de segurança: $channel, evento $($event.Id), $($event.TimeCreated)." }
+        if ($event.Message -like '*MotionMRO*') { if ($event.Id -in 3033,3077,3089) { $blocked = $true }; Write-PreparationLog "Possível bloqueio de segurança: $channel, evento $($event.Id), $($event.TimeCreated)." }
       }
     } catch { }
   }
-  Write-PreparationLog 'SmartScreen/Smart App Control e políticas da empresa permanecem ativos. Bloqueios exigem aprovação específica do arquivo pelo responsável pelo computador; nunca desative a proteção global.'
+  Write-PreparationLog 'O instalador nunca altera SmartScreen, Smart App Control ou políticas da empresa.'
+  Write-SmartAppControlGuide $blocked
+}
+function Get-SmartAppControlState {
+  try {
+    $v = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction Stop).VerifiedAndReputablePolicyState
+    switch ([int]$v) { 1 { 'ligado' } 2 { 'avaliacao' } default { 'desligado' } }
+  } catch { 'desconhecido' }
+}
+function Write-SmartAppControlGuide([bool]$Blocked) {
+  $state = Get-SmartAppControlState
+  if (-not $Blocked -and $state -ne 'ligado') { return }
+  $lines = @(
+    '',
+    '================ AÇÃO NECESSÁRIA: Smart App Control ================',
+    "Estado do Smart App Control neste computador: $state.",
+    'O Windows está bloqueando programas de vídeo do MotionMRO (como o FFmpeg) por não terem assinatura digital.',
+    'Para instalar, o responsável pelo computador precisa desligar o Smart App Control:',
+    '  1. Abra Iniciar > Segurança do Windows.',
+    '  2. Clique em "Controle de aplicativos e do navegador".',
+    '  3. Clique em "Configurações do Smart App Control".',
+    '  4. Escolha "Desligado" e confirme.',
+    '  5. Execute INSTALAR novamente (o que já foi baixado será reaproveitado).',
+    'Atenção: o Windows não permite religar o Smart App Control depois, a menos que o Windows seja reinstalado. O antivírus Defender continua ativo.',
+    'Em computador de empresa, peça ao setor de TI para liberar a pasta do MotionMRO.',
+    '===================================================================='
+  )
+  foreach ($l in $lines) {
+    Write-Host $l -ForegroundColor Yellow
+    if ($script:PreparationLog) { Add-Content -LiteralPath $script:PreparationLog -Value ("$(Get-Date -Format o) $l") -Encoding UTF8 }
+  }
+  if ($Blocked) { try { Start-Process 'windowsdefender://appbrowser' -ErrorAction Stop } catch { } }
 }
 function Save-TrustCatalog {
   if ($script:TrustFile) { $script:TrustCatalog | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $script:TrustFile -Encoding UTF8 }
