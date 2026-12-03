@@ -58,6 +58,14 @@ test('REST API serves the client SDK like PostgREST', { skip: !target && 'REST_T
     const intruder = await ub.from('customer_projects').insert({ id: crypto.randomUUID(), user_id: a, kind: 'overlay', name: 'x', data: {} });
     assert.ok(intruder.error, 'RLS must refuse writing for another owner');
 
+    // Project saves are repeated user upserts: the second save must replace the stored JSON.
+    const pid = crypto.randomUUID();
+    const s1 = await ua.from('customer_projects').upsert({ id: pid, kind: 'overlay', name: 'P', data: { overlays: [] }, user_id: a, updated_at: new Date().toISOString() });
+    assert.equal(s1.error, null);
+    const s2 = await ua.from('customer_projects').upsert({ id: pid, kind: 'overlay', name: 'P', data: { overlays: [{ id: 'o1' }], status: 'pronto' }, user_id: a, updated_at: new Date().toISOString() });
+    assert.equal(s2.error, null);
+    const saved = await ua.from('customer_projects').select('data').eq('id', pid).eq('kind', 'overlay').eq('user_id', a).maybeSingle();
+    assert.equal(saved.data.data.overlays.length, 1);
     // Embeds through foreign keys, upsert, RPC and delete.
     const emb = await svc.from('customer_projects').select('id,profiles(id)').eq('user_id', a).limit(1).single();
     assert.equal(emb.error, null, JSON.stringify(emb.error)); assert.equal(emb.data.profiles.id, a);
@@ -72,7 +80,7 @@ test('REST API serves the client SDK like PostgREST', { skip: !target && 'REST_T
     const del = await ua.from('customer_projects').delete().eq('id', ins.data.id);
     assert.equal(del.error, null); assert.equal(del.status, 204);
     const after = await ua.from('customer_projects').select('id', { count: 'exact', head: true });
-    assert.equal(after.count, 1);
+    assert.equal(after.count, 2);
     const bad = await ua.from('customer_projects').select('nope');
     assert.equal(bad.error.code, '42703');
   } finally { server.close(); await sql.end(); }

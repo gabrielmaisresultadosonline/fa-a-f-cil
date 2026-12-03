@@ -66,3 +66,4 @@ use the editor.
 - Intelligent Overlay cuts select complete transcript segments, render sequential local FFmpeg parts with owner-scoped cancellable tasks, preserve the original blob, and retime transcription before overlay generation; only completed output replaces the video, preventing partial edits and mismatched overlays.
 - Original video tracks are comparison-only and excluded from export audio; rebuilding after cuts reuses the saved editor ID so preview and exports use the same completed video.
 - Color effects: live preview only; finalizeVideo bakes them just before render.
+- Cuts applied after overlays exist retime them (retimeOverlays) instead of discarding them, and editor loads never replace a live snapshot holding more overlays, because created overlays must never be lost.

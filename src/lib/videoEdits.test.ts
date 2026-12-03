@@ -124,3 +124,13 @@ describe("Revisão local de vídeo", () => {
     expect(() => speedVideo(project(), ["1"], NaN)).toThrow();
   });
 });
+
+describe("overlays survive later cuts", async () => {
+  const { retimeOverlays } = await import("./videoEdits");
+  it("moves kept overlays to the new timeline and drops ones whose stretch was cut", () => {
+    const overlays = [{ id: "a", inicio: 2, fim: 4 }, { id: "b", inicio: 11, fim: 13 }, { id: "c", inicio: 21, fim: 23 }];
+    // Keep 0-10s and 20-30s; 10-20s is removed.
+    const kept = retimeOverlays(overlays, [{ offset: 0, duration: 10, speed: 1 }, { offset: 20, duration: 10, speed: 1 }]);
+    expect(kept.map((o) => [o.id, o.inicio, o.fim])).toEqual([["a", 2, 4], ["c", 11, 13]]);
+  });
+});

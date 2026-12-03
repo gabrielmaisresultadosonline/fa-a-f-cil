@@ -105,7 +105,7 @@ function VideoEditor() {
     (async () => [await getOrCreateEditor(modulo, id, false, report), modulo === "motion" ? await getProject(id, report) : await getOverlay(id, report)] as const)().then(([project, source]) => {
       if (!active) return;
       setEditor(project); setSelectedTrack(project.tracks[0]?.id);
-      if (modulo === "motion") setMotion(source as Project); else setOverlay(source as OverlayProject);
+      if (modulo === "motion") setMotion(source as Project); else { const loaded=source as OverlayProject|null; setOverlay(current=>current&&loaded&&current.id===loaded.id&&current.overlays.length>loaded.overlays.length?current:loaded); }
       setPx(Math.max(5, Math.min(20, 850 / project.duracao)));
     }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "Não foi possível abrir o editor"); });
     return () => { active = false; };
@@ -426,7 +426,7 @@ function VideoEditor() {
             <Button variant="outline" size="sm" disabled={!selected} onClick={removeSelected} className="text-destructive"><Trash2 />Remover</Button>
             <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">Zoom<input aria-label="Zoom da linha do tempo" type="range" min={4} max={80} value={px} onChange={(e) => setPx(Number(e.target.value))} className="w-24 accent-primary" /></label>
           </div>
-          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClip={selectClip} onSelectTrack={setSelectedTrack} onSeek={seek} onChange={changeFromTimeline} peaks={peaks} disabled={!!busy||originalActive} {...(modulo==='overlay'&&overlay?.status==='pronto'?{overlays:overlay.overlays,onRemoveOverlay:removeOverlay}:{})} />
+          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClip={selectClip} onSelectTrack={setSelectedTrack} onSeek={seek} onChange={changeFromTimeline} peaks={peaks} disabled={!!busy||originalActive} {...(modulo==='overlay'&&overlay&&(overlay.status==='pronto'||overlay.overlays.some(o=>o.html))?{overlays:overlay.overlays,onRemoveOverlay:removeOverlay}:{})} />
           {modulo==='overlay'&&<div className="flex flex-wrap gap-3">{videoClips(editor).map(c=><label key={c.id} className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar ${c.nome}`} disabled={!!busy||originalActive} checked={selectedClips.includes(c.id)} onChange={()=>selectClip(c.id,true)}/>{c.nome}</label>)}</div>}
           <p className="text-xs text-muted-foreground">Com Seleção, arraste o clipe para mover e suas bordas para aparar. Com Corte, clique no ponto desejado para dividir. Para excluir, selecione e clique em Remover ou pressione Delete/Backspace. Espaço reproduz e pausa.</p>
         </div>

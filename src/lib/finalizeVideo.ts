@@ -2,7 +2,7 @@ import { renderFetch } from "./renderAuth";
 import { servidorUrl } from "./serverRender";
 import { saveOverlay, type OverlayProject } from "./overlays";
 import { saveEditor, type EditorProject } from "./editor";
-import { videoAssembly, retimeVideoSpeech } from "./videoEdits";
+import { videoAssembly, retimeVideoSpeech, retimeOverlays } from "./videoEdits";
 import { isNeutral, normalizeEffects, sameEffects, type VideoEffects } from "./videoEffects";
 import { createId } from "./uuid";
 import { mb, pipelineLog } from "./pipelineLog";
@@ -83,10 +83,14 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
       originalTranscricao: p.originalTranscricao ?? p.transcricao ?? [],
       duracao: cut.duracao,
       transcricao: retimeVideoSpeech(p.transcricao ?? [], parts, cut.durations),
-      overlays: [],
+      // Overlays already created are never discarded: they follow the new timeline.
+      ...(() => {
+        const kept = retimeOverlays(p.overlays, parts, cut.durations);
+        return p.status === "pronto" && kept.length
+          ? { overlays: kept, awaitingReview: false, status: "pronto" as const }
+          : { overlays: [], awaitingReview: true, status: "rascunho" as const };
+      })(),
       cutRanges: [],
-      awaitingReview: true,
-      status: "rascunho",
     };
     let index = 0, elapsed = 0;
     updated = {

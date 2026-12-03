@@ -169,3 +169,16 @@ export function retimeVideoSpeech(
   }
   return result;
 }
+
+/** Keeps already-created overlays after a cut: each one follows the kept part it overlaps most; overlays whose speech was cut out are dropped. */
+export function retimeOverlays<T extends { inicio: number; fim: number }>(overlays: T[], parts: VideoPart[], durations?: number[]): T[] {
+  const starts: number[] = []; let elapsed = 0;
+  for (const [i, p] of parts.entries()) { starts.push(elapsed); elapsed += durations?.[i] ?? partLength(p); }
+  return overlays.flatMap((o) => {
+    let best = -1, overlap = 0;
+    parts.forEach((p, i) => { const n = Math.min(o.fim, p.offset + p.duration) - Math.max(o.inicio, p.offset); if (n > overlap) { overlap = n; best = i; } });
+    if (best < 0 || overlap < 0.3) return [];
+    const p = parts[best]!, a = Math.max(o.inicio, p.offset), b = Math.min(o.fim, p.offset + p.duration);
+    return [{ ...o, inicio: starts[best]! + (a - p.offset) / p.speed, fim: starts[best]! + (b - p.offset) / p.speed }];
+  });
+}
