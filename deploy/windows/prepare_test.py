@@ -92,6 +92,21 @@ Register-TrustedFile '{exe}'
             self.assertIn('HashMismatch', result.stderr)
             self.assertNotIn('Invalid signature was unblocked', result.stderr)
 
+    def test_unknown_signature_status_on_verified_script_is_accepted(self):
+        for status in ['UnknownError', 'NotSupportedFileFormat', 'THROW']:
+            with tempfile.TemporaryDirectory() as directory:
+                cmd = Path(directory) / 'corepack.cmd'
+                cmd.write_text('@echo off')
+                sig = "throw 'service down'" if status == 'THROW' else f"[pscustomobject]@{{Status='{status}'}}"
+                result = self.run_ps(f"""
+$script:TrustRoot = '{directory}'
+function Get-AuthenticodeSignature {{ param($LiteralPath,$ErrorAction); {sig} }}
+function Unblock-File {{ param($LiteralPath,$ErrorAction) }}
+Register-TrustedFile '{cmd}'
+if (-not $script:TrustCatalog.ContainsKey([IO.Path]::GetFullPath('{cmd}'))) {{ throw 'Not registered' }}
+""")
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_paths_outside_tools_and_symlinks_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -128,8 +128,12 @@ function Copy-TrustedExecutable([string]$Source, [string]$Dest) {
 }
 function Register-TrustedFile([string]$File) {
   Assert-TrustedPath $File $script:TrustRoot
-  $signature = Get-AuthenticodeSignature -LiteralPath $File
-  if ($signature.Status -notin @('Valid','NotSigned')) { throw "Assinatura rejeitada ($($signature.Status)): $File" }
+  # The archive's SHA256 was already verified against the official value. Some Windows builds return
+  # UnknownError/NotSupportedFileFormat for scripts (.cmd/.bat) or throw when the signature service is
+  # unavailable; only a signature that is present and broken or distrusted blocks installation.
+  $status = 'UnknownError'
+  try { $status = [string](Get-AuthenticodeSignature -LiteralPath $File -ErrorAction Stop).Status } catch { $status = 'UnknownError' }
+  if ($status -in @('HashMismatch','NotTrusted')) { throw "Assinatura rejeitada ($status): $File" }
   $script:TrustCatalog[[IO.Path]::GetFullPath($File)] = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash
   # Unsigned upstream tools are allowed only from a SHA256-verified official archive.
   Unblock-File -LiteralPath $File -ErrorAction Stop
