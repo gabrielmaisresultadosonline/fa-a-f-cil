@@ -21,7 +21,8 @@ import { finalizeVideo } from '@/lib/finalizeVideo';
 import { sameEffects } from '@/lib/videoEffects';
 import { createOverlaysFromEditor } from '@/lib/createOverlaysFromEditor';
 import { useAutoContinue } from '@/hooks/use-auto-continue';
-import { activeOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
+import { activeOverlay, preferredOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
+import { OverlayCreationStatus } from '@/components/editor/OverlayCreationStatus';
 
 export const Route = createFileRoute("/_authenticated/overlay/$id")({
   validateSearch: z.object({ iniciar: z.boolean().optional() }),
@@ -46,28 +47,6 @@ function camera(kind: string | undefined, dur: number): CSSProperties {
     case "pan-direita": return { transform: "scale(1.12) translateX(-4%)", transition: t(dur) };
     default: return { transform: "scale(1)", transition: t(0.8) };
   }
-}
-
-function LiveLog({ log }: { log: OverlayProject['log'] }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  const recent = log.slice(-8).reverse();
-  const last = recent[0];
-  const first = log.slice().reverse().find((l) => /Iniciando a criação|Verificando sua conta/.test(l.msg)) ?? last;
-  const fmt = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  const hora = (t: number) => new Date(t).toLocaleTimeString('pt-BR');
-  return (
-    <div role="status" aria-live="polite" aria-label="Acompanhamento em tempo real" className="space-y-2 rounded-lg border border-primary/40 bg-card p-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
-        <span className="flex min-w-0 items-center gap-2 font-semibold"><Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" /><span className="truncate">{last?.msg ?? 'Iniciando…'}</span></span>
-        <span className="font-mono text-xs text-muted-foreground">{first ? fmt(now - first.t) : '0:00'}</span>
-      </div>
-      {last && <p className="text-xs text-muted-foreground">Etapa atual há {fmt(now - last.t)}</p>}
-      <ol className="max-h-40 space-y-1 overflow-auto font-mono text-xs">
-        {recent.map((l, i) => <li key={`${l.t}-${i}`} className={i === 0 ? 'text-foreground' : 'text-muted-foreground'}><span className="text-primary">{hora(l.t)}</span> {l.msg}</li>)}
-      </ol>
-    </div>
-  );
 }
 
 function OverlayEditor() {
@@ -117,8 +96,8 @@ function OverlayEditor() {
     getOverlay(id, prog => { if (active) setLoadProgress(prog); }).then((proj) => {
       if(!active)return;
       // A running production (started here or in the editor) is newer than the saved copy that just finished loading.
-      void activeOverlay(id).then(entry=>{if(!active)return;setP(entry?.busy?{...entry.value}:proj);setBusy(entry?.busy??false);});
-      setP(current=>current&&current.id===proj?.id&&current.overlays.length>(proj?.overlays.length??0)?current:proj);
+      void activeOverlay(id).then(entry=>{if(!active)return;setP(preferredOverlay(proj,entry?.value));setBusy(entry?.busy??false);});
+      setP(current=>preferredOverlay(proj,current));
       if (proj && iniciar && !started.current && proj.status === "rascunho") { started.current = true; void start(proj); }
     }).catch(error=>{setP(null);toast.error(error instanceof Error?error.message:'Não foi possível abrir o projeto.');});
     return () => { active=false; };
@@ -191,7 +170,7 @@ function OverlayEditor() {
           {p.cutProgress && <AutoCutStatus progress={p.cutProgress} {...(busy && p.cortesAutomaticos ? { onStop: () => void stopOverlayProduction(id) } : {})} />}
           <div ref={box} className="grid h-[60vh] min-h-[320px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines">
             <div ref={stage} style={{ width: p.largura * scale, height: p.altura * scale }} className="relative overflow-hidden bg-background">
-              <video ref={video} src={url} controls playsInline className="absolute inset-0 h-full w-full object-cover"
+              <video ref={video} src={url || undefined} controls playsInline className="absolute inset-0 h-full w-full object-cover"
                 style={camera(cur?.camera, cur ? cur.fim - cur.inicio : 0)} />
               {cur?.html && (
                 <iframe key={cur.id} title="overlay" srcDoc={prepareSceneHtml(cur.html, p.largura, p.altura)} sandbox="allow-scripts" className="pointer-events-none absolute left-0 top-0"
@@ -204,7 +183,7 @@ function OverlayEditor() {
             {p.overlays.length === 0 && !busy && <Button size="sm" disabled={srv} onClick={() => void start(p)} title='Criar os overlays deste vídeo'><Wand2 />Criar overlays</Button>}
             <span className="ml-auto font-mono text-xs text-muted-foreground">{p.overlays.filter((x) => x.html).length}/{p.overlays.length} overlays · {p.duracao.toFixed(1)}s</span>
           </div>
-          {busy && !p.cutProgress && <LiveLog log={p.log} />}
+          {busy && !p.cutProgress && <OverlayCreationStatus project={p} onStop={() => void stopOverlayProduction(id)} />}
           <div className="flex gap-2 overflow-x-auto rounded-lg border border-border bg-card p-3">
             {p.overlays.length === 0 && <span className="text-sm text-muted-foreground">{busy ? "A IA está ouvindo o vídeo…" : "Sem overlays ainda."}</span>}
             {p.overlays.map((x, i) => (

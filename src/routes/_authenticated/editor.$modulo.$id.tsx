@@ -13,7 +13,7 @@ import { MusicTrimmer } from "@/components/editor/MusicTrimmer";
 import { AudioStudioPanel } from "@/components/editor/AudioStudioPanel";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { runOverlayPipeline } from '@/lib/overlayPipeline';
-import { startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
+import { preferredOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
 import { peaksFromBuffer } from "@/lib/waveform";
 import { Button } from "@/components/ui/button";
 import { addClip, deleteClip, findClip, getOrCreateEditor, saveEditor, setClipWindow, splitClip, updateClip, updateTrack, vocalsRemovedFor, replaceClipAudio, restoreClipOriginal, reapplyTreatment, untreatedSource, attachClipMedia, clipUrl, type EditorClip, type EditorModule, type EditorProject } from "@/lib/editor";
@@ -28,6 +28,7 @@ import { createOverlaysFromEditor } from '@/lib/createOverlaysFromEditor';
 import { pipelineLog } from '@/lib/pipelineLog';
 import { VideoEffectsPanel } from '@/components/editor/VideoEffectsPanel';
 import { EditorToolPanel } from '@/components/editor/EditorToolPanel';
+import { OverlayCreationStatus } from '@/components/editor/OverlayCreationStatus';
 import { sameEffects } from '@/lib/videoEffects';
 import { enfileirar } from "@/lib/queue";
 import { servidorUrl } from "@/lib/serverRender";
@@ -105,7 +106,7 @@ function VideoEditor() {
     (async () => [await getOrCreateEditor(modulo, id, false, report), modulo === "motion" ? await getProject(id, report) : await getOverlay(id, report)] as const)().then(([project, source]) => {
       if (!active) return;
       setEditor(project); setSelectedTrack(project.tracks[0]?.id);
-      if (modulo === "motion") setMotion(source as Project); else { const loaded=source as OverlayProject|null; setOverlay(current=>current&&loaded&&current.id===loaded.id&&current.overlays.length>loaded.overlays.length?current:loaded); }
+      if (modulo === "motion") setMotion(source as Project); else { const loaded=source as OverlayProject|null; setOverlay(current=>preferredOverlay(loaded,current?.id===loaded?.id?current:null)); }
       setPx(Math.max(5, Math.min(20, 850 / project.duracao)));
     }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "Não foi possível abrir o editor"); });
     return () => { active = false; };
@@ -166,6 +167,7 @@ function VideoEditor() {
     void watchOverlay(id,(next,producing)=>{if(active){setOverlay(next);setBusy(b=>producing?(next.cortesAutomaticos?'cortes':'overlays'):(b==='cortes'||b==='overlays'?'':b));}}).then(unsubscribe=>{if(active)off=unsubscribe;else unsubscribe();}).catch(()=>{});
     return()=>{active=false;off?.();};
   },[id,modulo]);
+  useEffect(() => { if (modulo === 'overlay' && busy === 'overlays') setOpenTool('overlays'); }, [busy, modulo]);
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => setRecordSeconds((Date.now() - recordStartedRef.current) / 1000), 250);
@@ -338,7 +340,7 @@ function VideoEditor() {
   }
 
   async function createOverlays(){
-    if(!overlay||!editor||busy)return;pause();setBusy('overlays');setProgress(0);
+    if(!overlay||!editor||busy)return;pause();setOpenTool('overlays');setBusy('overlays');setProgress(0);
     const controller=new AbortController();cutController.current=controller;
     try{
       controller.signal.addEventListener('abort',()=>void stopOverlayProduction(id),{once:true});
@@ -410,7 +412,6 @@ function VideoEditor() {
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
           <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
-          {busy==='overlays'&&<div role="status" className="space-y-2"><p className="text-sm">{editor.videoDirty?`Aplicando edição local · ${progress??0}%`:'Criando overlays…'}</p>{editor.videoDirty&&<progress aria-label="Montagem do vídeo" max={100} value={progress??0} className="w-full"/>}<Button variant="outline" onClick={()=>cutController.current?.abort()}>Interromper</Button></div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
             <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {playbackDuration.toFixed(2)}s</span>
@@ -442,6 +443,13 @@ function VideoEditor() {
               {selected && <Button variant="outline" size="sm" className="mt-4 w-full text-destructive" onClick={removeSelected}><Trash2 />Remover este clipe</Button>}
             </div>}
           </EditorToolPanel>
+
+          {modulo === 'overlay' && overlay && (overlay.status !== 'pronto' || busy === 'overlays') && <EditorToolPanel id="overlays" title="Criar overlays" icon={Wand2} open={openTool==='overlays'} onOpen={setOpenTool} status={busy==='overlays'?<span className="flex items-center gap-1 font-mono text-[10px] text-primary"><Loader2 className="h-3 w-3 animate-spin" />{overlay.overlays.filter(item=>item.html).length}/{overlay.overlays.length}</span>:undefined}>
+            {busy === 'overlays' ? <OverlayCreationStatus project={overlay} progress={progress} finalizing={!!editor.videoDirty} onStop={() => cutController.current?.abort()} /> : <div className="space-y-3">
+              <p className="text-xs leading-relaxed text-muted-foreground">A IA ouve o vídeo, planeja os destaques e salva cada animação. Os mesmos overlays aparecem aqui e na prévia.</p>
+              <Button className="w-full" disabled={recording||sending||originalActive} onClick={()=>void createOverlays()}><Wand2 />{overlay.status==='erro'?'Continuar criação':'Criar overlays'}</Button>
+            </div>}
+          </EditorToolPanel>}
 
           {modulo === 'overlay' && info?.localInstallation && <EditorToolPanel id="efeitos" title="Efeitos de vídeo" icon={SunMedium} open={openTool==='efeitos'} onOpen={setOpenTool} status={busy==='efeitos'?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
             <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} />

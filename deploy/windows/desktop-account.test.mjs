@@ -25,6 +25,13 @@ test('returning to an account reuses that account installation', async () => {
   assert.equal(session.installationId, 'a-id');
 });
 
+test('a reinstalled copy on the same machine adopts the canonical installation returned by the VPS', async () => {
+  const session = { installationId: 'new-local-id', installations: {} };
+  await loginWithInstallation(session, 'cliente@example.com', async () => ({ userId: 'user-a', installationId: 'existing-central-id' }), () => 'unused');
+  assert.equal(session.installationId, 'existing-central-id');
+  assert.equal(session.installations['cliente@example.com'], 'existing-central-id');
+});
+
 test('other central refusals are not retried', async () => {
   let calls = 0;
   await assert.rejects(loginWithInstallation({}, 'a@x.com', async () => { calls++; throw new Error('E-mail ou senha inválidos.'); }, () => 'n'), /senha/);

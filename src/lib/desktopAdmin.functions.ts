@@ -13,7 +13,8 @@ async function saveLicense(admin:AdminClient,userId:string,plan:(typeof desktopP
   return admin.from("desktop_licenses").upsert(base);
 }
 export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(z.object({
-  action:z.enum(["read","license","publish","detail","plan","create","control","forceUpdate","clearUpdate"]),page:z.number().int().min(0).max(100000).default(0),
+  action:z.enum(["read","license","publish","detail","plan","create","control","forceUpdate","clearUpdate","machineLimit","resetMachine"]),page:z.number().int().min(0).max(100000).default(0),
+  maxInstallations:z.number().int().min(1).max(10).optional(),
   userId:z.uuid().optional(),id:z.uuid().optional(),enabled:z.boolean().optional(),
   status:z.enum(["active","paused","cancelled"]).optional(),reason:z.string().trim().max(2000).optional(),message:z.string().trim().max(2000).optional(),
   plan:z.enum(desktopPlans).optional(),name:z.string().trim().min(2).max(120).optional(),email:z.email().max(254).optional(),password:z.string().min(8).max(200).optional(),
@@ -22,6 +23,16 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
   if(roleError||!admin)throw new Error("Acesso exclusivo da administração.");
   if(process.env['MRO_DEPLOYMENT_MODE']==="desktop")throw new Error("Gerencie os clientes no domínio principal.");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  if(data.action==="machineLimit"){
+    if(!data.userId||!data.maxInstallations)throw new Error("Escolha de 1 a 10 máquinas.");
+    const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,max_installations:data.maxInstallations});
+    if(error)throw new Error("Não foi possível salvar o limite de máquinas.");
+  }
+  if(data.action==="resetMachine"){
+    if(!data.id)throw new Error("Instalação inválida.");
+    const {error}=await supabaseAdmin.from("desktop_installations").update({revoked_at:new Date().toISOString(),secret_hash:null,machine_fingerprint:null,bound_at:null}).eq("id",data.id);
+    if(error)throw new Error("Não foi possível resetar esta máquina.");
+  }
   if(data.action==="control"){
     if(!data.userId)throw new Error("Cliente inválido.");
     const {error}=await supabaseAdmin.from("desktop_licenses").upsert({user_id:data.userId,...(data.status?{access_status:data.status,enabled:data.status==="active",block_reason:data.reason||""}:{}),...(data.message!==undefined?{message:data.message,message_id:crypto.randomUUID(),message_at:new Date().toISOString()}: {})});
@@ -76,7 +87,7 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
   ]);
   if(customers.error||generations.error)throw new Error("Não foi possível carregar os clientes.");
   const ids=customers.data.map(p=>p.id);
-  const installations=ids.length?await context.supabase.from("desktop_installations").select("*").in("user_id",ids).order("last_seen",{ascending:false}).limit(200):{data:[],error:null};
+  const installations=ids.length?await context.supabase.from("desktop_installations").select("id,user_id,version,last_seen,created_at,studio_seen_at,machine_name,os_name,os_version,first_ip,last_ip,bound_at,last_login_at,revoked_at").in("user_id",ids).order("last_seen",{ascending:false}).limit(200):{data:[],error:null};
   if(installations.error)throw new Error("Não foi possível carregar as instalações.");
   const licenses=customers.data.map(p=>desktopCustomerLicense(p,p.desktop_licenses));
   const {serverVersion}=await import("./appVersion.server");

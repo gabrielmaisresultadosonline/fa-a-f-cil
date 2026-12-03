@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { desktopRequestInput } from "./desktopPolicy";
+import { desktopInstallationError, desktopRequestInput } from "./desktopPolicy";
 import { desktopControl } from "./desktopControl";
 import { desktopStorageUrl } from "./desktopStorage";
 import { updateRequired } from "./appVersion";
@@ -44,10 +44,24 @@ async function licensed(token: string, allowBlocked = false) {
   const {data:profile}=await scoped.from("profiles").select("name").eq("id",userId).single();
   return {control,userId,plan:license.data?.plan_type||account.data?.plan||"none",licenseExpiresAt:license.data?.expires_at||null,name:profile?.name||data.user.email?.split("@")[0]||"",client};
 }
-async function installation(id:string,userId:string) {
+type IdentityInput = { installationKey?:string|undefined;machineFingerprint?:string|undefined;machineName?:string|undefined;osName?:string|undefined;osVersion?:string|undefined };
+type InstallationIdentity = { key:string;fingerprint:string;machineName:string;osName:string;osVersion:string };
+function identity(input:IdentityInput):InstallationIdentity|null {
+  if(!input.installationKey||!input.machineFingerprint||!input.machineName||!input.osName||!input.osVersion)return null;
+  return {key:input.installationKey,fingerprint:input.machineFingerprint,machineName:input.machineName,osName:input.osName,osVersion:input.osVersion};
+}
+async function secretHash(value:string) {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+function requestIp(request:Request) {
+  return (request.headers.get("cf-connecting-ip")||request.headers.get("x-forwarded-for")?.split(",")[0]||"").trim().slice(0,80)||null;
+}
+async function installation(id:string,userId:string,device:InstallationIdentity|null) {
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
-  const {data,error}=await supabaseAdmin.from("desktop_installations").select("user_id").eq("id",id).single();
-  if(error||data?.user_id!==userId)throw new Error("Instalação não vinculada à sua conta.");
+  const {data,error}=await supabaseAdmin.rpc("verify_desktop_installation",{p_installation_id:id,p_user_id:userId,p_secret_hash:device?await secretHash(device.key):"",p_machine_fingerprint:device?.fingerprint??""});
+  if(error)throw new Error(error.message);
+  if(data!==true)throw new Error("installation_unknown");
 }
 export async function desktopApi(request:Request) {
   try {
@@ -58,7 +72,8 @@ export async function desktopApi(request:Request) {
     if(d.action==="refresh") {
       const client=publicClient();const {data,error}=await client.auth.refreshSession({refresh_token:d.refreshToken});
       if(error||!data.session)throw new Error("Entre novamente na sua conta.");
-      await licensed(data.session.access_token,true);
+      const account=await licensed(data.session.access_token,true);
+      if(d.installationId)await installation(d.installationId,account.userId,identity(d));
       return Response.json({accessToken:data.session.access_token,refreshToken:data.session.refresh_token,expiresAt:data.session.expires_at},{headers:{"Cache-Control":"no-store"}});
     }
     let token=request.headers.get("authorization")?.replace(/^Bearer /,"")||"";
@@ -71,20 +86,36 @@ export async function desktopApi(request:Request) {
     const {userId,plan,licenseExpiresAt,name,control}=await licensed(token,d.action==="check");
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     if(d.action==="login") {
-      const old=await supabaseAdmin.from("desktop_installations").select("user_id").eq("id",d.installationId).maybeSingle();
-      if(old.error)throw new Error("Não foi possível consultar a instalação no servidor. Atualize a VPS e tente novamente.");
-      if(old.data&&old.data.user_id!==userId)throw new Error("Esta instalação pertence a outro cliente.");
+      const device=identity(d);
       const l=await supabaseAdmin.from("desktop_licenses").upsert({user_id:userId},{onConflict:"user_id",ignoreDuplicates:true});
-      const i=await supabaseAdmin.from("desktop_installations").upsert({id:d.installationId,user_id:userId,version:d.version,last_seen:new Date().toISOString()},{onConflict:"id",ignoreDuplicates:true});
-      if(l.error||i.error)throw new Error("Não foi possível vincular a instalação.");
-      await installation(d.installationId,userId);
-      const seen=await supabaseAdmin.from("desktop_installations").update({version:d.version,last_seen:new Date().toISOString()}).eq("id",d.installationId).eq("user_id",userId);
+      if(l.error)throw new Error("Não foi possível vincular a instalação.");
+      let canonicalId=d.installationId;
+      if(device){
+        const bound=await supabaseAdmin.rpc("bind_desktop_installation",{
+          p_installation_id:d.installationId,p_user_id:userId,p_version:d.version,
+          p_secret_hash:await secretHash(device.key),p_machine_fingerprint:device.fingerprint,
+          p_machine_name:device.machineName,p_os_name:device.osName,p_os_version:device.osVersion,
+          p_ip:requestIp(request)??"",p_user_agent:(request.headers.get("user-agent")||"").slice(0,300),
+        });
+        const boundId:string|null=bound.data;
+        if(bound.error||!boundId)throw new Error(bound.error?.message||"Não foi possível vincular a instalação.");
+        canonicalId=boundId;
+      }else{
+        // Compatibility until that PC runs ATUALIZAR; its next updated login binds the existing row.
+        const old=await supabaseAdmin.from("desktop_installations").select("user_id").eq("id",d.installationId).maybeSingle();
+        if(old.error)throw new Error("Não foi possível consultar a instalação no servidor. Atualize a VPS e tente novamente.");
+        if(old.data&&old.data.user_id!==userId)throw new Error("installation_owner");
+        const i=await supabaseAdmin.from("desktop_installations").upsert({id:d.installationId,user_id:userId,version:d.version,last_seen:new Date().toISOString()},{onConflict:"id",ignoreDuplicates:true});
+        if(i.error)throw new Error("Não foi possível vincular a instalação.");
+      }
+      await installation(canonicalId,userId,device);
+      const seen=await supabaseAdmin.from("desktop_installations").update({version:d.version,last_seen:new Date().toISOString()}).eq("id",canonicalId).eq("user_id",userId);
       if(seen.error)throw new Error("Não foi possível atualizar a instalação.");
-      return Response.json({...session,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({...session,installationId:canonicalId,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
     }
-    await installation(d.installationId,userId);
+    await installation(d.installationId,userId,identity(d));
     if(d.action==="check") {
-      const {error}=await supabaseAdmin.from("desktop_installations").update({last_seen:new Date().toISOString(),...(d.studioActive?{studio_seen_at:new Date().toISOString()}:{}),version:d.version}).eq("id",d.installationId).eq("user_id",userId);
+      const {error}=await supabaseAdmin.from("desktop_installations").update({last_seen:new Date().toISOString(),last_ip:requestIp(request),...(d.studioActive?{studio_seen_at:new Date().toISOString()}:{}),version:d.version}).eq("id",d.installationId).eq("user_id",userId);
       if(error)throw new Error("Não foi possível confirmar a instalação.");
       // Forced updates block the studio (and every bridge request) until ATUALIZAR installs the required version.
       const policy=await supabaseAdmin.from("desktop_update_policy").select("required_version,message").maybeSingle();
@@ -123,5 +154,9 @@ export async function desktopApi(request:Request) {
     if(save)throw new Error("Não foi possível confirmar o MP4.");
     if(row.video_path&&row.video_path!==path)await supabaseAdmin.storage.from("customer-assets").remove([row.video_path]);
     return Response.json({ok:true});
-  }catch(e){return Response.json({erro:e instanceof Error&&e.name!=="ZodError"?e.message:"Pedido inválido."},{status:403,headers:{"Cache-Control":"no-store"}});}
+  }catch(e){
+    const raw=e instanceof Error&&e.name!=="ZodError"?e.message:"Pedido inválido.";
+    const failure=desktopInstallationError(raw);
+    return Response.json({erro:failure.message,codigo:failure.code},{status:403,headers:{"Cache-Control":"no-store"}});
+  }
 }

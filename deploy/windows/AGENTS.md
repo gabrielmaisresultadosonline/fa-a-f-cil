@@ -2,6 +2,7 @@
 - Never ship postgrest.exe or other unsigned helper binaries for required services: Smart App Control blocks them; rest.mjs implements the PostgREST subset the SDK uses (per-request role/claims transaction so RLS holds) and rest.test.mjs covers it against real migrations (REST_TEST_PG).
 - The native gateway accepts browsers only via the same-origin bridge (:8085), enforces owner-prefixed storage paths like the hosted RLS policy, and strips PG* env vars so other PostgreSQL installs cannot redirect it.
 - Central customer authentication issues local sessions only after verifying the central paid license; paid local calls revalidate centrally and fail closed when offline.
+- Each account's localhost installations are machine-bound by desktop-device.mjs's hashed Windows MachineGuid plus a random encrypted local key; central SQL atomically enforces the admin-set 1–10 machine limit, records OS/IP, treats IP changes as non-blocking, and resets by revocation without deleting generations.
 - Desktop builds redirect home/registration to the protected dashboard and show login without local signup/reset links; the bridge redirects these entry URLs too, so installer shortcuts never open sales pages.
 - Never ship environment files, repository metadata, customer files, provider credentials or browser sessions in installer archives.
 - Local sync projects only bounded HTML descriptors and completed MP4s into owner-scoped central records; publication requires separate client consent and admin moderation.

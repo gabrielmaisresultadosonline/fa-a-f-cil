@@ -1,5 +1,5 @@
 import { saveCloud, getCloud, deleteCloud, listCloudMetadata, type LoadProgress } from "./cloudRepository";
-import { activeOverlay } from './overlayProduction';
+import { activeOverlay, forgetOverlay, rememberOverlay } from './overlayProduction';
 import type { Som } from "./sfx";
 
 export interface Segmento { inicio: number; fim: number; texto: string }
@@ -19,9 +19,14 @@ export interface OverlayProject {
   cutProgress?: import('./autoCuts').CutProgress;
   status: "rascunho" | "produzindo" | "pronto" | "erro"; log: { t: number; msg: string }[];
 }
-export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number) => void) { p.atualizadoEm = Date.now(); await saveCloud("overlay",p.id,p.nome,p,onUpload); }
+export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number) => void) {
+  p.atualizadoEm = Date.now();
+  await saveCloud("overlay",p.id,p.nome,p,onUpload);
+  // A completed save is authoritative even after the production task leaves its busy state.
+  await rememberOverlay(p).catch(() => {});
+}
 export async function getOverlay(id: string, onProgress?: (p: LoadProgress) => void) { const active = await activeOverlay(id); return active ? { ...active.value } : getCloud<OverlayProject>("overlay",id,onProgress); }
-export async function deleteOverlay(id: string) { await deleteCloud("overlay",id); }
+export async function deleteOverlay(id: string) { await deleteCloud("overlay",id); await forgetOverlay(id).catch(() => {}); }
 export async function listOverlays() {
   return listCloudMetadata<OverlaySummary>("overlay");
 }

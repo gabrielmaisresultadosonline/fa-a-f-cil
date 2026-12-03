@@ -120,6 +120,13 @@
       "when": 1796251602198,
       "tag": "0016_desktop_examples_always_allowed",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796336344275,
+      "tag": "0017_desktop_machine_installation_limits",
+      "breakpoints": true
     }
   ]
 }

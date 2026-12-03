@@ -21,6 +21,14 @@ describe('produção independente da página',()=>{
     expect(execute).toHaveBeenCalledTimes(1);expect(secondPage).toHaveBeenCalled();
     expect(value.log).toEqual(['Ouvindo','Pronto']);expect(registry.get('owner:video')).toBeUndefined();
   });
+  it('mantém o resultado mais recente depois de concluir quando a sincronização entre telas está ativa',async()=>{
+    const registry=new ProductionRegistry<{overlays:string[]}>(true);
+    const value={overlays:['primeiro']};
+    await registry.run('owner:video',value,async(_value,update)=>update({overlays:['primeiro','segundo']}));
+    expect(registry.get('owner:video')).toMatchObject({busy:false,value:{overlays:['primeiro','segundo']}});
+    registry.remember('owner:video',{overlays:['primeiro']});
+    expect(registry.get('owner:video')?.value.overlays).toEqual(['primeiro']);
+  });
   it('interrompe apenas por comando explícito, isolado por conta',async()=>{
     const registry=new ProductionRegistry<string>();const signals:AbortSignal[]=[];
     const execute=async (_value:string,_update:(value:string)=>void,signal:AbortSignal)=>{signals.push(signal);await new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}));};

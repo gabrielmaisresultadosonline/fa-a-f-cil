@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPublishDesktop, desktopAllowed, desktopCustomerLicense, desktopDaysLeft, desktopExpiry, desktopGenerationInput, desktopOffers, DESKTOP_SELF_PURCHASE } from "./desktopPolicy";
+import { canPublishDesktop, desktopAllowed, desktopCustomerLicense, desktopDaysLeft, desktopExpiry, desktopGenerationInput, desktopInstallationError, desktopOffers, desktopRequestInput, DESKTOP_SELF_PURCHASE } from "./desktopPolicy";
 describe("Acesso local de clientes", () => {
   const now = Date.parse("2026-11-30T12:00:00Z");
   const signup = { id: "10000000-0000-4000-8000-000000000001", name: "Cliente cadastrado", email: "cliente@example.test", created_at: "2026-11-30T12:00:00Z" };
@@ -10,7 +10,7 @@ describe("Acesso local de clientes", () => {
     expect(desktopAllowed(customer.plan_type, customer.expires_at, customer.enabled, false, now)).toBe(false);
   });
   it("plano liberado pelo admin usa o mesmo cadastro sem exigir saldo de créditos", () => {
-    const customer = desktopCustomerLicense(signup, { user_id: signup.id, enabled: true, plan_type: "mensal", expires_at: desktopExpiry("mensal", now), access_status: "active", block_reason: "", message: "", message_id: null, message_at: null, created_at: signup.created_at });
+    const customer = desktopCustomerLicense(signup, { user_id: signup.id, enabled: true, plan_type: "mensal", expires_at: desktopExpiry("mensal", now), access_status: "active", block_reason: "", message: "", message_id: null, message_at: null, max_installations: 1, created_at: signup.created_at });
     expect(customer.user_id).toBe(signup.id);
     expect(desktopAllowed(customer.plan_type, customer.expires_at, customer.enabled, false, now)).toBe(true);
     expect(customer).not.toHaveProperty("credits");
@@ -49,6 +49,19 @@ describe("Acesso local de clientes", () => {
     expect(canPublishDesktop(false, "private/video.mp4")).toBe(false);
     expect(canPublishDesktop(true, null)).toBe(false);
     expect(canPublishDesktop(true, "private/video.mp4")).toBe(true);
+  });
+  it("aceita a identidade nova sem tornar clientes antigos incompatíveis", () => {
+    const base = { action:"login" as const, email:"cliente@example.test", password:"12345678", installationId:"10000000-0000-4000-8000-000000000001", version:"20261203" };
+    expect(desktopRequestInput.parse(base).action).toBe("login");
+    const bound = desktopRequestInput.parse({ ...base, installationKey:"a".repeat(43), machineFingerprint:"b".repeat(64), machineName:"PC-1", osName:"Windows 11", osVersion:"10.0.22631" });
+    expect(bound.action).toBe("login");
+  });
+  it("limite atingido informa quantas máquinas a conta pode usar", () => {
+    expect(desktopInstallationError("installation_limit:3")).toMatchObject({ code:"installation_limit", message:expect.stringContaining("limite de 3 máquinas") });
+  });
+  it("outra máquina e reset têm recusas diferentes e acionáveis", () => {
+    expect(desktopInstallationError("installation_machine").code).toBe("installation_machine");
+    expect(desktopInstallationError("installation_revoked").code).toBe("installation_revoked");
   });
   it("envio omite tokens e cookies e mantém a autorização permanente de exemplos", () => {
     const base = { installationId:"10000000-0000-4000-8000-000000000001", projectId:"10000000-0000-4000-8000-000000000002", name:"Teste", kind:"motion", width:1080, height:1920, duration:30, token:"private", cookies:"private", items:[] };

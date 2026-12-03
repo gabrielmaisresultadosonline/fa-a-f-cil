@@ -12,6 +12,7 @@ import { pipeline } from 'node:stream/promises';
 import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, waitUntilReady, LoginStageError } from './desktop-account.mjs';
 import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, safeCutLog, ownedMediaBytes } from './native/diagnostics.mjs';
 import { isRefreshRequest, proxyFailure, failureCode, singleFlight } from './native/session-proxy.mjs';
+import { desktopDevice } from './desktop-device.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -32,7 +33,15 @@ await persist();
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function body(req){let s='';for await(const b of req){s+=b;if(s.length>10000)throw new Error('Pedido inválido.');}return JSON.parse(s||'{}');}
 async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error(`Operação local recusada (${r.status}).`);return r.status===204?null:r.json();}
-async function central(data,token=session.accessToken){let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});}catch(e){console.error(`[CENTRAL] ação=${data.action} causa=${failureCode(e)}`);throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo,status:r.status>=500?503:403});return j;}
+const devicePromise=desktopDevice().catch(e=>{throw Object.assign(new Error(e instanceof Error?e.message:'Não foi possível identificar este computador.'),{codigo:'machine_identity'});});
+function installationKey(id){session.installationKeys??={};if(!session.installationKeys[id])session.installationKeys[id]=randomBytes(32).toString('base64url');return session.installationKeys[id];}
+async function central(data,token=session.accessToken){
+  const payload={...data};const id=data.installationId||session.installationId;
+  if(id){const device=await devicePromise;Object.assign(payload,{installationId:id,installationKey:installationKey(id),...device});}
+  let r;try{r=await fetch(origin+'/api/public/desktop',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});}catch(e){console.error(`[CENTRAL] ação=${data.action} causa=${failureCode(e)}`);throw Object.assign(new Error('motionmro.com.br indisponível.'),{codigo:'central_unreachable'});}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||'Acesso MotionMRO indisponível.'),{codigo:j.codigo,status:r.status>=500?503:403});
+  if(data.action==='login'&&j.installationId&&j.installationId!==data.installationId)session.installationKeys[j.installationId]=installationKey(data.installationId);
+  return j;
+}
 // Serialize refresh-token rotation, login and durable session updates.
 let chain=Promise.resolve();
 const CONTROL_GRACE_MS=10*60*1000;let lastControl=null;

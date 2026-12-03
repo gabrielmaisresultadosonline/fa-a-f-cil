@@ -24,8 +24,9 @@ export async function loginWithInstallation(session, email, attempt, newId = ran
     accepted = await attempt(id);
   }
   const switched = Boolean(session.userId && session.userId !== accepted.userId);
-  session.installations = { ...(session.installations || {}), [key]: id };
-  session.installationId = id;
+  const canonicalId = accepted.installationId || id;
+  session.installations = { ...(session.installations || {}), [key]: canonicalId };
+  session.installationId = canonicalId;
   // Example publication remains authorized when another accepted account uses this PC.
   if (switched) session.allowPublic = true;
   return { accepted, switched };
@@ -41,6 +42,7 @@ export class LoginStageError extends Error {
  * (or its absence) to a clear message instead of a generic local refusal.
  */
 export function centralLoginError(e) {
+  if (e?.codigo === 'machine_identity') return new LoginStageError(e?.message || 'Não foi possível identificar este computador.', 403, 'local');
   if (e?.codigo === 'central_unreachable') return new LoginStageError('Não foi possível conectar a https://motionmro.com.br para validar sua conta. Confira a internet e tente novamente.', 502, 'central');
   return new LoginStageError(`motionmro.com.br recusou o acesso: ${e?.message || 'acesso não confirmado.'}`, 401, 'central');
 }

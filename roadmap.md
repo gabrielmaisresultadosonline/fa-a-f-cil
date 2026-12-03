@@ -1,4 +1,15 @@
 # Roadmap MotionMRO
+## Andamento e sincronização dos overlays
+- [x] Mostrar etapas animadas e progresso real dentro de Criar overlays no editor, mantendo apenas essa cascata aberta
+- [x] Garantir que overlays criados na prévia ou no editor apareçam imediatamente nos dois, inclusive na camada própria, sem leitura antiga apagar progresso
+- [x] 44 testes focados passaram; navegador com projeto/vídeo reais e produção controlada confirmou prévia → editor → prévia, animação, camada e 390px sem erros ou rolagem lateral, sem chamadas de IA
+- [ ] Validar criação com IA real no Windows — depende de update-vps.sh, ATUALIZAR no PC e token do cliente
+## Instalações vinculadas por cliente
+- [x] Identificar cada máquina com instalação e segredo próprios; registrar sistema, IP e último acesso na VPS sem bloquear troca de IP na mesma máquina
+- [x] Recusar login em máquina nova quando o limite for atingido, sem aceitar identificação ou quantidade enviada pelo cliente como autorização
+- [x] Admin define de 1 a 10 instalações por cliente, vê máquinas e pode resetar vínculos sem apagar gerações; instalações antigas são vinculadas no próximo login atualizado
+- [x] Oito regras passaram em PostgreSQL real: primeira máquina, IP novo, cópia em outro PC, limite 1/3, reinstalação, reset, propriedade, revogação e concorrência; Admin alterou 1→3 e resetou pela UI
+- [ ] Validar identificação MachineGuid e login no Windows real — depende de update-vps.sh e ATUALIZAR no PC
 ## Overlays sem reprovação automática
 - [x] Remover aprovação visual e segunda geração automática do Overlay; salvar cada animação e continuar a lista, mantendo revisão posterior no editor e proteção de enquadramento
 - [x] 13 testes passaram: conclusão dos 20 overlays sem bloqueio visual, preservação dos já salvos, retomada sem duplicação e regeneração sem nova chamada automática; código verificado sem erros

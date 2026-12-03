@@ -162,27 +162,60 @@ export type Database = {
       }
       desktop_installations: {
         Row: {
+          bound_at: string | null
           created_at: string
+          first_ip: string | null
           id: string
+          last_ip: string | null
+          last_login_at: string | null
           last_seen: string
+          machine_fingerprint: string | null
+          machine_name: string
+          os_name: string
+          os_version: string
+          revoked_at: string | null
+          secret_hash: string | null
           studio_seen_at: string | null
+          user_agent: string
           user_id: string
           version: string
         }
         ComputedFields: never
         Insert: {
+          bound_at?: string | null
           created_at?: string
+          first_ip?: string | null
           id: string
+          last_ip?: string | null
+          last_login_at?: string | null
           last_seen?: string
+          machine_fingerprint?: string | null
+          machine_name?: string
+          os_name?: string
+          os_version?: string
+          revoked_at?: string | null
+          secret_hash?: string | null
           studio_seen_at?: string | null
+          user_agent?: string
           user_id: string
           version: string
         }
         Update: {
+          bound_at?: string | null
           created_at?: string
+          first_ip?: string | null
           id?: string
+          last_ip?: string | null
+          last_login_at?: string | null
           last_seen?: string
+          machine_fingerprint?: string | null
+          machine_name?: string
+          os_name?: string
+          os_version?: string
+          revoked_at?: string | null
+          secret_hash?: string | null
           studio_seen_at?: string | null
+          user_agent?: string
           user_id?: string
           version?: string
         }
@@ -203,6 +236,7 @@ export type Database = {
           created_at: string
           enabled: boolean
           expires_at: string | null
+          max_installations: number
           message: string
           message_at: string | null
           message_id: string | null
@@ -216,6 +250,7 @@ export type Database = {
           created_at?: string
           enabled?: boolean
           expires_at?: string | null
+          max_installations?: number
           message?: string
           message_at?: string | null
           message_id?: string | null
@@ -228,6 +263,7 @@ export type Database = {
           created_at?: string
           enabled?: boolean
           expires_at?: string | null
+          max_installations?: number
           message?: string
           message_at?: string | null
           message_id?: string | null
@@ -664,6 +700,21 @@ export type Database = {
         Returns: number
       }
       admin_summary: { Args: Record<PropertyKey, never>; Returns: Json }
+      bind_desktop_installation: {
+        Args: {
+          p_installation_id: string
+          p_ip: string
+          p_machine_fingerprint: string
+          p_machine_name: string
+          p_os_name: string
+          p_os_version: string
+          p_secret_hash: string
+          p_user_agent: string
+          p_user_id: string
+          p_version: string
+        }
+        Returns: string
+      }
       claim_trial: {
         Args: { p_code: string; p_ip: string; p_user: string }
         Returns: undefined
@@ -714,6 +765,15 @@ export type Database = {
           >
         }
         Returns: number
+      }
+      verify_desktop_installation: {
+        Args: {
+          p_installation_id: string
+          p_machine_fingerprint: string
+          p_secret_hash: string
+          p_user_id: string
+        }
+        Returns: boolean
       }
     }
     Enums: {
