@@ -27,4 +27,10 @@ describe("sincronização entre prévia e editor", () => {
     const live = project(200, ["novo"]);
     expect(preferredOverlay(project(200, []), live)?.overlays[0]?.id).toBe("novo");
   });
+  it("o estado mais novo mantém as animações já prontas na outra cópia", () => {
+    const older = project(100, ["a", "b"]);
+    const newer = project(200, ["a", "b"]);
+    newer.overlays = newer.overlays.map(o => o.id === "b" ? { ...o, html: "" } : o);
+    expect(preferredOverlay(newer, older)?.overlays.map(o => o.html)).toEqual(["pronto", "pronto"]);
+  });
 });

@@ -1,4 +1,5 @@
-import { saveCloud, getCloud, deleteCloud, listCloudMetadata, type LoadProgress } from "./cloudRepository";
+import { saveCloud, getCloud, getCloudJson, deleteCloud, listCloudMetadata, type LoadProgress } from "./cloudRepository";
+import { adoptFinished } from "./overlayMerge";
 import { activeOverlay, forgetOverlay, rememberOverlay } from './overlayProduction';
 import type { Som } from "./sfx";
 
@@ -19,7 +20,19 @@ export interface OverlayProject {
   cutProgress?: import('./autoCuts').CutProgress;
   status: "rascunho" | "produzindo" | "pronto" | "erro"; log: { t: number; msg: string }[];
 }
+/** Fills pending overlays (in place) with animations another screen, tab or production already saved. */
+export async function adoptSavedOverlays(p: OverlayProject) {
+  if (!p.overlays.some(item => !item.html)) return;
+  const [live, saved] = await Promise.all([
+    activeOverlay(p.id).then(entry => entry?.value).catch(() => undefined),
+    getCloudJson<Pick<OverlayProject, 'overlays'>>("overlay", p.id).catch(() => null),
+  ]);
+  const merged = adoptFinished(p.overlays, live?.overlays, saved?.overlays);
+  if (merged !== p.overlays) p.overlays = merged;
+}
 export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number) => void) {
+  // A stale copy may never overwrite finished animations with an empty slot.
+  await adoptSavedOverlays(p);
   p.atualizadoEm = Date.now();
   await saveCloud("overlay",p.id,p.nome,p,onUpload);
   // A completed save is authoritative even after the production task leaves its busy state.

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverlayProject } from "./overlays";
 
-const mocks = vi.hoisted(() => ({ saveCloud: vi.fn(), getCloud: vi.fn(), deleteCloud: vi.fn(), active: vi.fn(), remember: vi.fn(), forget: vi.fn() }));
-vi.mock("./cloudRepository", () => ({ saveCloud: mocks.saveCloud, getCloud: mocks.getCloud, deleteCloud: mocks.deleteCloud, listCloudMetadata: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saveCloud: vi.fn(), getCloud: vi.fn(), getCloudJson: vi.fn(), deleteCloud: vi.fn(), active: vi.fn(), remember: vi.fn(), forget: vi.fn() }));
+vi.mock("./cloudRepository", () => ({ saveCloud: mocks.saveCloud, getCloud: mocks.getCloud, getCloudJson: mocks.getCloudJson, deleteCloud: mocks.deleteCloud, listCloudMetadata: vi.fn() }));
 vi.mock("./overlayProduction", () => ({ activeOverlay: mocks.active, rememberOverlay: mocks.remember, forgetOverlay: mocks.forget }));
 import { deleteOverlay, getOverlay, saveOverlay } from "./overlays";
 
@@ -23,6 +23,16 @@ describe("persistência compartilhada do Overlay", () => {
     mocks.active.mockResolvedValue({ value: p, busy: false });
     expect((await getOverlay(p.id))?.status).toBe("pronto");
     expect(mocks.getCloud).not.toHaveBeenCalled();
+  });
+  it("uma cópia antiga nunca salva por cima de overlays já animados", async () => {
+    const p = project();
+    const pending = { id: "a", inicio: 0, fim: 2, tipo: "titulo", texto: "A", posicao: "centro", descricao: "", camera: "punch" };
+    p.overlays = [pending, { ...pending, id: "b" }];
+    mocks.active.mockResolvedValue(undefined);
+    mocks.getCloudJson.mockResolvedValue({ overlays: [{ ...pending, html: "pronto-a" }, { ...pending, id: "excluido", html: "x" }] });
+    await saveOverlay(p);
+    expect(p.overlays.map(o => [o.id, o.html])).toEqual([["a", "pronto-a"], ["b", undefined]]);
+    expect(mocks.saveCloud).toHaveBeenCalledWith("overlay", p.id, p.nome, expect.objectContaining({ overlays: p.overlays }), undefined);
   });
   it("excluir o projeto também remove sua cópia viva depois da exclusão confirmada", async () => {
     await deleteOverlay("10000000-0000-4000-8000-000000000001");

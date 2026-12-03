@@ -132,6 +132,13 @@ export async function listCloud<T>(kind: Kind): Promise<T[]> {
   if (error) throw error;
   return Promise.all((data ?? []).map(async (row) => await unpack(row.data) as T));
 }
+/** One project's saved JSON without downloading its private media (assets stay as path markers). */
+export async function getCloudJson<T>(kind: Kind, id: string): Promise<T | null> {
+  const userId = await owner();
+  const { data, error } = await supabase.from('customer_projects').select('data').eq('id', id).eq('kind', kind).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return (data?.data as T | undefined) ?? null;
+}
 // Histories need JSON only, not the private media referenced by that JSON.
 export async function listCloudMetadata<T>(kind: Kind): Promise<T[]> {
   const userId = await owner();

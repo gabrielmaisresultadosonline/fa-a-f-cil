@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverlayProject } from "./overlays";
 
-const mocks = vi.hoisted(() => ({ callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn(), autoCut: vi.fn() }));
+const mocks = vi.hoisted(() => ({ adopt: vi.fn(), callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn(), autoCut: vi.fn() }));
 vi.mock('./autoCutPipeline', () => ({ autoCutOverlay: mocks.autoCut }));
 vi.mock("./ai", () => ({ callAgent: mocks.callAgent }));
-vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay }));
+vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay, adoptSavedOverlays: mocks.adopt }));
 vi.mock("./images.functions", () => ({ findImages: vi.fn() }));
 vi.mock("./transcribe", () => ({ transcribe: mocks.transcribe }));
 vi.mock("./settings", () => ({ getCreds: vi.fn(), getPrecos: vi.fn() }));
@@ -39,6 +39,17 @@ describe("Overlay generation integration", () => {
     expect(mocks.validateSceneLayout).not.toHaveBeenCalled();
     await runOverlayPipeline(p,vi.fn());expect(mocks.callAgent).toHaveBeenCalledTimes(19);
     expect(mocks.autoCut).not.toHaveBeenCalled();expect(mocks.transcribe).not.toHaveBeenCalled();
+  });
+  it('não anima de novo overlays que outra tela já salvou durante a criação', async () => {
+    const p=project();const first=p.overlays[0];if(!first)throw new Error('Overlay ausente');
+    p.status='erro';
+    for(let i=1;i<5;i++)p.overlays.push({...first,id:`pending-${i}`,inicio:i,fim:i+1,html:''});
+    // The saved copy (editor or an earlier run) already finished overlays 1 to 3.
+    mocks.adopt.mockImplementation(async (input: OverlayProject) => { input.overlays = input.overlays.map(o => ['pending-1','pending-2','pending-3'].includes(o.id) ? { ...o, html: 'salvo' } : o); });
+    await runOverlayPipeline(p,vi.fn());
+    expect(mocks.callAgent).toHaveBeenCalledTimes(1);
+    expect(p.overlays.map(o=>o.html)).toEqual(['original','salvo','salvo','salvo','generated']);
+    expect(p.status).toBe('pronto');
   });
   it('reports the original cut error even when saving its warning also loses the session', async () => {
     const p=project();p.cortesAutomaticos=true;const original=p.video,update=vi.fn();

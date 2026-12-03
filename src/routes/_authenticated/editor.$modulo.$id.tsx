@@ -405,7 +405,7 @@ function VideoEditor() {
   return (
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
-      {modulo==='overlay'&&overlay?.status!=='pronto'&&<Button onClick={()=>void createOverlays()} disabled={!!busy||recording||sending||originalActive}><Wand2/>{busy==='overlays'?'Criando…':'Criar overlays'}</Button>}
+      {modulo==='overlay'&&overlay&&(busy==='overlays'||(overlay.status!=='pronto'&&overlay.overlays.length===0))&&<Button onClick={()=>{if(busy==='overlays')setOpenTool('overlays');else void createOverlays();}} disabled={(!!busy&&busy!=='overlays')||recording||sending||originalActive}>{busy==='overlays'?<Loader2 className="animate-spin"/>:<Wand2/>}{busy==='overlays'?`Criando ${overlay.overlays.filter(o=>o.html).length}/${overlay.overlays.length||'…'}`:'Criar overlays'}</Button>}
       <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{busy === 'efeitos' ? `Aplicando efeitos · ${Math.round(progress ?? 0)}%` : sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
@@ -447,7 +447,8 @@ function VideoEditor() {
           {modulo === 'overlay' && overlay && (overlay.status !== 'pronto' || busy === 'overlays') && <EditorToolPanel id="overlays" title="Criar overlays" icon={Wand2} open={openTool==='overlays'} onOpen={setOpenTool} status={busy==='overlays'?<span className="flex items-center gap-1 font-mono text-[10px] text-primary"><Loader2 className="h-3 w-3 animate-spin" />{overlay.overlays.filter(item=>item.html).length}/{overlay.overlays.length}</span>:undefined}>
             {busy === 'overlays' ? <OverlayCreationStatus project={overlay} progress={progress} finalizing={!!editor.videoDirty} onStop={() => cutController.current?.abort()} /> : <div className="space-y-3">
               <p className="text-xs leading-relaxed text-muted-foreground">A IA ouve o vídeo, planeja os destaques e salva cada animação. Os mesmos overlays aparecem aqui e na prévia.</p>
-              <Button className="w-full" disabled={recording||sending||originalActive} onClick={()=>void createOverlays()}><Wand2 />{overlay.status==='erro'?'Continuar criação':'Criar overlays'}</Button>
+              <Button className="w-full" disabled={recording||sending||originalActive} onClick={()=>void createOverlays()}><Wand2 />{overlay.overlays.some(o=>o.html)?`Continuar (faltam ${overlay.overlays.filter(o=>!o.html).length})`:overlay.status==='erro'?'Continuar criação':'Criar overlays'}</Button>
+              {overlay.overlays.some(o=>o.html)&&<p className="text-[11px] text-muted-foreground">Os overlays já prontos são mantidos; só os que faltam são criados.</p>}
             </div>}
           </EditorToolPanel>}
 

@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { OverlayProject } from './overlays';
 import { ProductionRegistry } from './productionRegistry';
+import { adoptFinished } from './overlayMerge';
 
 const productions = new ProductionRegistry<OverlayProject>(true);
 
@@ -8,7 +9,9 @@ const productions = new ProductionRegistry<OverlayProject>(true);
 export function preferredOverlay(saved: OverlayProject | null, live: OverlayProject | null | undefined) {
   if (!live) return saved;
   if (!saved) return { ...live };
-  return live.atualizadoEm >= saved.atualizadoEm ? { ...live } : saved;
+  const [newer, older] = live.atualizadoEm >= saved.atualizadoEm ? [live, saved] : [saved, live];
+  // The newer snapshot decides which overlays exist; finished animations from the older one are kept.
+  return { ...newer, overlays: adoptFinished(newer.overlays, older.overlays) };
 }
 const key = (owner: string, id: string) => `${owner}:${id}`;
 async function sessionOwner() {

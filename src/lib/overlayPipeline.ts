@@ -3,7 +3,7 @@ import { mb, pipelineLog } from "./pipelineLog";
 import { callAgent } from "./ai";
 import { transcribe } from "./transcribe";
 import { autoCutOverlay } from './autoCutPipeline';
-import { saveOverlay, type Overlay, type OverlayProject } from "./overlays";
+import { adoptSavedOverlays, saveOverlay, type Overlay, type OverlayProject } from "./overlays";
 import { type CustoMeta } from "./costs";
 import { prepareSceneHtml } from "./sceneLayout";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
@@ -54,8 +54,11 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
     }
     for (let i = 0; i < p.overlays.length; i++) {
       signal.throwIfAborted();
+      // Never animate again what another screen or an earlier run already saved.
+      await adoptSavedOverlays(p);
       const overlay=p.overlays[i];if(!overlay||overlay.html)continue;
       await push(`Animando overlay ${i + 1}/${p.overlays.length}: ${overlay.texto}`);
+      if(p.overlays[i]?.html)continue;
       await generateOverlay(p, i,undefined,true);
     }
     p.generationDurationMs=Math.max(0,Date.now()-startedAt);

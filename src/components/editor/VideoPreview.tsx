@@ -80,13 +80,16 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
     return <div className="h-[42vh] min-h-[260px] sm:h-[50vh]"><ScenePlayer key={run} scenes={scenes} width={editor.largura} height={editor.altura} start={index} startOffset={Math.max(0, time - elapsed)} playing={playing} noLoop /></div>;
   }
   if (!overlay) return <div className="grid h-[42vh] place-items-center rounded-lg border border-border bg-stage text-sm text-muted-foreground">Prévia indisponível</div>;
-  const current = original || editor.videoDirty ? undefined : overlay.overlays.find((o) => time >= o.inicio && time < o.fim && o.html);
+  const atCursor = original ? undefined : overlay.overlays.find((o) => time >= o.inicio && time < o.fim);
+  const current = editor.videoDirty || !atCursor?.html ? undefined : atCursor;
+  const notice = !atCursor ? "" : editor.videoDirty ? "Overlays aparecem de novo quando a edição do vídeo for aplicada" : !atCursor.html ? "Este overlay ainda está sendo criado" : "";
   return (
     <div ref={box} onDoubleClick={toggleFull} className={`relative grid place-items-center overflow-hidden bg-stage ${full ? "h-screen w-screen bg-black" : "h-[42vh] min-h-[260px] rounded-lg grid-lines sm:h-[50vh]"}`}>
       <div className="relative overflow-hidden bg-background shadow-glow" style={{ width: editor.largura * scale, height: editor.altura * scale }}>
         <video ref={videoRef} src={url || undefined} controls={!!original} controlsList="nofullscreen" disablePictureInPicture playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={{ ...camera(current?.camera, current ? current.fim - current.inicio : 0), ...(look ? { filter: look } : {}) }} />
         {current?.html && <iframe key={`${current.id}-${run}`} title="Overlay da prévia" srcDoc={prepareSceneHtml(current.html, editor.largura, editor.altura)} sandbox="allow-scripts" className="pointer-events-none absolute left-0 top-0" style={{ width: editor.largura, height: editor.altura, transform: `scale(${scale})`, transformOrigin: "0 0", border: 0, background: "transparent", colorScheme: "normal" }} />}
       </div>
+      {notice && <p role="status" className="pointer-events-none absolute bottom-2 left-1/2 z-10 max-w-[90%] -translate-x-1/2 rounded-md bg-background/80 px-3 py-1 text-center text-xs text-muted-foreground backdrop-blur-sm">{notice}</p>}
       <button type="button" onClick={toggleFull} aria-label={full ? "Sair da tela cheia" : "Tela cheia com overlays"} title={full ? "Sair da tela cheia" : "Tela cheia com overlays"} className="absolute right-2 top-2 z-10 grid size-9 place-items-center rounded-md bg-background/70 text-foreground backdrop-blur-sm hover:bg-background">{full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}</button>
     </div>
   );

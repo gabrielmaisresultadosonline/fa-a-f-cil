@@ -132,7 +132,7 @@ it("applies a new look without changing the timeline revision or saved overlays"
     .mockResolvedValueOnce(Response.json({ tarefa: "job" }))
     .mockResolvedValueOnce(Response.json({ fase: "concluido", progresso: 100, duracao: 2, durations: [2] }))
     .mockResolvedValueOnce(new Response("styled"));
-  const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn());
+  const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn(), { bakeEffects: true });
   const plan = await sentPlan();
   expect(plan.effects).toEqual({ brilho: 0.2, contraste: 1.3, saturacao: 1, exposicao: 0.5, filtro: "pb" });
   expect(result.overlay.overlays).toBe(p.overlays);
@@ -150,11 +150,22 @@ it("removing the look restores the unfiltered video without a new render", async
   const unfiltered = new Blob(["sem-efeito"]);
   const p = { ...overlay(), videoSemEfeitos: unfiltered, videoRevision: "revisao-dos-cortes", overlays: [{ id: "o", html: "<html>pronto</html>" }] as unknown as OverlayProject["overlays"] };
   const e = { ...editor(), videoDirty: false, videoRevision: "revisao-dos-cortes", efeitosVideo: { brilho: 0, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const }, efeitosAplicados: { brilho: 0.2, contraste: 1, saturacao: 1, exposicao: 0, filtro: "nenhum" as const } };
-  const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn());
+  const result = await finalizeVideo(e, p, new AbortController().signal, vi.fn(), { bakeEffects: true });
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(result.overlay.video).toBe(unfiltered);
   expect(result.overlay.videoSemEfeitos).toBeUndefined();
   expect(result.overlay.overlays).toBe(p.overlays);
   expect(result.overlay.videoRevision).toBe("revisao-dos-cortes");
   expect(result.editor.videoRevision).toBe("revisao-dos-cortes");
+});
+it("a cut made while overlays are still being created keeps the finished ones", async () => {
+  const base = { tipo: "titulo", texto: "A", posicao: "centro", descricao: "", camera: "punch" };
+  const p = { ...overlay(), status: "erro" as const, overlays: [{ ...base, id: "pronto", inicio: 0, fim: 1, html: "<html>ok</html>" }, { ...base, id: "pendente", inicio: 1, fim: 2 }] };
+  mocks.fetch
+    .mockResolvedValueOnce(Response.json({ tarefa: "job" }))
+    .mockResolvedValueOnce(Response.json({ fase: "concluido", progresso: 100, duracao: 1, durations: [1] }))
+    .mockResolvedValueOnce(new Response("cut"));
+  const result = await finalizeVideo(editor(), p, new AbortController().signal, vi.fn());
+  expect(result.overlay.overlays.map((o) => [o.id, o.html])).toEqual([["pronto", "<html>ok</html>"], ["pendente", undefined]]);
+  expect(result.overlay.awaitingReview).toBe(false);
 });

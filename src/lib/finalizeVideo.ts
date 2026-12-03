@@ -86,9 +86,10 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
       // Overlays already created are never discarded: they follow the new timeline.
       ...(() => {
         const kept = retimeOverlays(p.overlays, parts, cut.durations);
-        return p.status === "pronto" && kept.length
-          ? { overlays: kept, awaitingReview: false, status: "pronto" as const }
-          : { overlays: [], awaitingReview: true, status: "rascunho" as const };
+        if (p.status === "pronto" && kept.length) return { overlays: kept, awaitingReview: false, status: "pronto" as const };
+        // Partially created overlays also survive; generation later continues only the pending ones.
+        if (kept.some((o) => o.html)) return { overlays: kept, awaitingReview: false, status: "rascunho" as const };
+        return { overlays: [], awaitingReview: true, status: "rascunho" as const };
       })(),
       cutRanges: [],
     };
