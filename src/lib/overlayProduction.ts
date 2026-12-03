@@ -10,6 +10,8 @@ export function preferredOverlay(saved: OverlayProject | null, live: OverlayProj
   if (!live) return saved;
   if (!saved) return { ...live };
   const [newer, older] = live.atualizadoEm >= saved.atualizadoEm ? [live, saved] : [saved, live];
+  // An empty newer list is a stale/partial read, never a deletion of finished animations.
+  if (!newer.overlays.length && older.overlays.some(o => o.html)) return { ...newer, overlays: older.overlays };
   // The newer snapshot decides which overlays exist; finished animations from the older one are kept.
   return { ...newer, overlays: adoptFinished(newer.overlays, older.overlays) };
 }

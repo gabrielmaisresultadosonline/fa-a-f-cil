@@ -61,7 +61,7 @@ function OverlayHome() {
     if(Math.ceil(m.d)>max){toast.error("Duração máxima de 600 segundos por vídeo.");return;}
     const p: OverlayProject = { id: createId(), nome: nome || file.name, criadoEm: Date.now(), atualizadoEm: Date.now(), video: file,
       largura: m.w, altura: m.h, duracao: m.d, sons, imagens, cortesAutomaticos: !!info?.localInstallation && cortes, observacoes: observacoes.trim(), overlays: [], status: "rascunho", log: [] };
-    await saveOverlay(p, setUpload);
+    await saveOverlay(p, setUpload, { motivo: 'novo projeto enviado' });
     await nav({ to: "/overlay/$id", params: { id: p.id }, search: { iniciar: true } });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível enviar o vídeo. Tente novamente.";

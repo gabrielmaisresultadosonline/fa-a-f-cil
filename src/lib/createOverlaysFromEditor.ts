@@ -11,7 +11,7 @@ export async function createOverlaysFromEditor(editor: EditorProject, input: Ove
   const completed = await finalizeVideo(editor, input, signal, n => hooks.onProgress?.(n));
   hooks.onFinalized?.(completed.editor);
   Object.assign(input, completed.overlay, { awaitingReview: false, cortesAutomaticos: false });
-  await saveOverlay(input); await runOverlayPipeline(input, update, signal);
+  await saveOverlay(input, undefined, { motivo: "criar overlays a partir do editor" }); await runOverlayPipeline(input, update, signal);
   if (input.status === 'erro') throw new Error(input.log.at(-1)?.msg ?? 'Não foi possível criar overlays.');
   if (input.status !== 'pronto') return null;
   const generated = await getOrCreateEditor('overlay', input.id, true);

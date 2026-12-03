@@ -4,7 +4,7 @@ import type { OverlayProject } from "./overlays";
 const mocks = vi.hoisted(() => ({ adopt: vi.fn(), callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn(), autoCut: vi.fn() }));
 vi.mock('./autoCutPipeline', () => ({ autoCutOverlay: mocks.autoCut }));
 vi.mock("./ai", () => ({ callAgent: mocks.callAgent }));
-vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay, adoptSavedOverlays: mocks.adopt }));
+vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay, adoptSavedOverlays: mocks.adopt, restoreStoredOverlays: async () => false, overlayCount: (l: { html?: string }[]) => `${l.filter(o => o.html).length}/${l.length}` }));
 vi.mock("./images.functions", () => ({ findImages: vi.fn() }));
 vi.mock("./transcribe", () => ({ transcribe: mocks.transcribe }));
 vi.mock("./settings", () => ({ getCreds: vi.fn(), getPrecos: vi.fn() }));
@@ -151,7 +151,7 @@ describe("Overlay generation integration", () => {
       expect(request.contexto).toContain("Usar verde e branco e títulos fortes.");
       expect(request.contexto).not.toContain(p.nome);
     }
-    expect(mocks.saveOverlay).toHaveBeenLastCalledWith(expect.objectContaining({ observacoes: "Usar verde e branco e títulos fortes." }));
+    expect(mocks.saveOverlay).toHaveBeenLastCalledWith(expect.objectContaining({ observacoes: "Usar verde e branco e títulos fortes." }), undefined, expect.anything());
   });
 
   it("keeps original observations and adjustments without automatic layout repair", async () => {

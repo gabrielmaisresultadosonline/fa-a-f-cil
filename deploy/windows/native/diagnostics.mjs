@@ -76,6 +76,18 @@ export async function safeCutLog(state, userId) {
     return b.toString().split(/\r?\n/).filter(line => line.startsWith(`MRO_CUT ${userId} `)).map(line => line.slice(`MRO_CUT ${userId} `.length)).filter(line => /^\d{4}-[\dT:.Z-]+ (iniciando|cortando \d+\/\d+|concluido|falha (interrompido|processamento|autenticacao|conexao)( [A-Z][A-Z0-9_]{1,50})?)$/.test(line)).slice(-100);
   } finally { await h.close(); }
 }
+/** Overlay creation/save/load milestones posted by the studio (MRO_OVERLAY), owner-tagged, newest last. */
+export async function safeOverlayLog(state, userId) {
+  const h = await open(join(state, 'logs', 'render.log'), 'r').catch(() => null);
+  if (!h) return [];
+  try {
+    const s = await h.stat(), length = Math.min(524288, s.size), b = Buffer.alloc(length);
+    await h.read(b, 0, length, Math.max(0, s.size - length));
+    const prefix = `MRO_OVERLAY ${userId} `;
+    return b.toString().split(/\r?\n/).filter(line => line.startsWith(prefix)).map(line => line.slice(prefix.length))
+      .filter(line => /^\d{4}-\d\d-\d\dT[\d:.]+Z \S/.test(line) && !/(token|cookie|bearer|authorization|apikey|sk-[A-Za-z0-9])/i.test(line)).slice(-400);
+  } finally { await h.close(); }
+}
 export async function safeYoutubeLog(state, userId) {
   // Read a bounded tail, then accept only controlled diagnostics tagged for this owner.
   const h = await open(join(state, 'logs', 'render.log'), 'r').catch(() => null);

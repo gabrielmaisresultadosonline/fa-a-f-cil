@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 export type DesktopProfile = { expiresAt: string | null; plan: string; name: string; generated: number; rendered: number; generationMs: number | null; renderMs: number | null; storageBytes: number; reclaimableBytes: number; freeBytes: number | null };
-export type DesktopLogs = { entries: { time: string; operation: string; status: number; elapsedMs: number; detail?: string }[]; services: Record<string,string>; youtube: string[]; cuts?: string[] };
+export type DesktopLogs = { entries: { time: string; operation: string; status: number; elapsedMs: number; detail?: string }[]; services: Record<string,string>; youtube: string[]; cuts?: string[]; overlays?: string[] };
 export async function desktopRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Entre novamente.");

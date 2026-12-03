@@ -1,6 +1,6 @@
 import { renderFetch } from "./renderAuth";
 import { servidorUrl } from "./serverRender";
-import { saveOverlay, type OverlayProject } from "./overlays";
+import { adoptSavedOverlays, overlayCount, restoreStoredOverlays, saveOverlay, type OverlayProject } from "./overlays";
 import { saveEditor, type EditorProject } from "./editor";
 import { videoAssembly, retimeVideoSpeech, retimeOverlays } from "./videoEdits";
 import { isNeutral, normalizeEffects, sameEffects, type VideoEffects } from "./videoEffects";
@@ -72,6 +72,11 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
   let next: OverlayProject = { ...p };
   let updated: EditorProject = { ...editor };
   if (cutPending) {
+    // The editor may hold an older copy: retime the freshest list (live or saved), never an empty/stale one.
+    const fresh: OverlayProject = { ...p, overlays: p.overlays };
+    await restoreStoredOverlays(fresh); await adoptSavedOverlays(fresh);
+    pipelineLog(`Overlay ${p.id.slice(0, 8)}: corte no editor · overlays antes do corte ${overlayCount(fresh.overlays)} (editor tinha ${overlayCount(p.overlays)})`);
+    p = { ...p, overlays: fresh.overlays };
     const parts = videoAssembly(editor);
     if (!parts.length) throw new Error("Não há trechos de vídeo.");
     const cut = await assemble(base, parts.map((part) => ({ inicio: part.offset, fim: part.offset + part.duration, speed: part.speed })), undefined, signal, (n) => onProgress(Math.min(cutShare, (n * cutShare) / 100)));
@@ -121,7 +126,7 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
   next = { ...rest, ...(withLook ? { videoSemEfeitos: base } : {}), video, ...(cutPending ? { videoRevision: createId() } : {}) };
   updated = { ...updated, efeitosAplicados: look, ...(next.videoRevision ? { videoRevision: next.videoRevision } : {}) };
   pipelineLog(`Salvando vídeo editado ${mb(video.size)}${cutPending ? " com nova linha do tempo" : "; overlays preservados"}`);
-  await saveOverlay(next);
+  await saveOverlay(next, undefined, cutPending ? { motivo: "vídeo cortado no editor", remover: "corte" } : { motivo: "efeitos de cor aplicados" });
   await saveEditor(updated);
   pipelineLog("Vídeo editado salvo");
   onProgress(100);

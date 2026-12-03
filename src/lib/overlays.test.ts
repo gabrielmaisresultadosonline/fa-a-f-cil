@@ -30,9 +30,35 @@ describe("persistência compartilhada do Overlay", () => {
     p.overlays = [pending, { ...pending, id: "b" }];
     mocks.active.mockResolvedValue(undefined);
     mocks.getCloudJson.mockResolvedValue({ overlays: [{ ...pending, html: "pronto-a" }, { ...pending, id: "excluido", html: "x" }] });
-    await saveOverlay(p);
+    await saveOverlay(p, undefined, { remover: ["excluido"] });
     expect(p.overlays.map(o => [o.id, o.html])).toEqual([["a", "pronto-a"], ["b", undefined]]);
     expect(mocks.saveCloud).toHaveBeenCalledWith("overlay", p.id, p.nome, expect.objectContaining({ overlays: p.overlays }), undefined);
+  });
+  it("uma lista vazia ou replanejada nunca apaga os overlays prontos já salvos", async () => {
+    const p = project();
+    const item = { id: "a", inicio: 0, fim: 2, tipo: "titulo", texto: "A", posicao: "centro", descricao: "", camera: "punch" };
+    const saved = Array.from({ length: 19 }, (_, i) => ({ ...item, id: `s${i}`, html: `h${i}` }));
+    mocks.active.mockResolvedValue(undefined);
+    mocks.getCloudJson.mockResolvedValue({ overlays: saved });
+    p.overlays = [];
+    await saveOverlay(p);
+    expect(p.overlays.filter(o => o.html)).toHaveLength(19);
+    p.overlays = Array.from({ length: 20 }, (_, i) => ({ ...item, id: `n${i}`, ...(i === 0 ? { html: "novo" } : {}) }));
+    await saveOverlay(p);
+    expect(p.overlays.map(o => o.id)).toEqual(saved.map(o => o.id));
+    expect(p.overlays.every(o => o.html)).toBe(true);
+  });
+  it("exclusão explícita e corte real podem remover overlays prontos", async () => {
+    const p = project();
+    const item = { id: "a", inicio: 0, fim: 2, tipo: "titulo", texto: "A", posicao: "centro", descricao: "", camera: "punch", html: "x" };
+    mocks.active.mockResolvedValue(undefined);
+    mocks.getCloudJson.mockResolvedValue({ overlays: [item, { ...item, id: "b" }] });
+    p.overlays = [item];
+    await saveOverlay(p, undefined, { remover: ["b"] });
+    expect(p.overlays.map(o => o.id)).toEqual(["a"]);
+    p.overlays = [];
+    await saveOverlay(p, undefined, { remover: "corte" });
+    expect(p.overlays).toEqual([]);
   });
   it("excluir o projeto também remove sua cópia viva depois da exclusão confirmada", async () => {
     await deleteOverlay("10000000-0000-4000-8000-000000000001");

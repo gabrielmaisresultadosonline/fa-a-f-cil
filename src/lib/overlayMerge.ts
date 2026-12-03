@@ -25,3 +25,27 @@ export const pendingOverlays = (items: Overlay[]) => items.filter(item => !item.
 /** Every planned overlay already has its animation (and no cut review is pending): nothing is left to create. */
 export const allOverlaysFinished = (p: { overlays: Overlay[]; awaitingReview?: boolean | undefined; cortesAutomaticos?: boolean | undefined }) =>
   p.overlays.length > 0 && !p.awaitingReview && !p.cortesAutomaticos && p.overlays.every(item => !!item.html);
+
+const finishedCount = (items: Overlay[]) => items.filter(item => !!item.html).length;
+
+export interface FinishedGuard { overlays: Overlay[]; lost: Overlay[]; restored: boolean }
+
+/**
+ * A save may only drop finished overlays the customer deleted (ids in `allowed`) or that a real cut removed ("corte").
+ * When a save would keep fewer finished overlays than an already stored list (stale copy, empty list, unexpected
+ * re-plan with new ids), the stored list wins and pending slots adopt any html the new list produced.
+ */
+export function protectFinished(next: Overlay[], stored: (Overlay[] | undefined)[], allowed: "corte" | string[] = []): FinishedGuard {
+  if (allowed === "corte") return { overlays: next, lost: [], restored: false };
+  const allow = new Set(allowed);
+  const ids = new Set(next.map(item => item.id));
+  let best: Overlay[] | undefined, lost: Overlay[] = [];
+  for (const list of stored) {
+    const kept = (list ?? []).filter(item => !allow.has(item.id));
+    const missing = kept.filter(item => item.html && !ids.has(item.id));
+    if (missing.length && (!best || finishedCount(kept) > finishedCount(best))) { best = kept; lost = missing; }
+  }
+  if (!best) return { overlays: next, lost: [], restored: false };
+  if (finishedCount(next) >= finishedCount(best)) return { overlays: next, lost, restored: false };
+  return { overlays: adoptFinished(best, next, ...stored), lost, restored: true };
+}

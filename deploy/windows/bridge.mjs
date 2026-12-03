@@ -10,7 +10,7 @@ import { nativeStatus, PORTS } from './native/common.mjs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, waitUntilReady, LoginStageError } from './desktop-account.mjs';
-import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, safeCutLog, ownedMediaBytes } from './native/diagnostics.mjs';
+import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, safeCutLog, safeOverlayLog, ownedMediaBytes } from './native/diagnostics.mjs';
 import { isRefreshRequest, proxyFailure, failureCode, singleFlight } from './native/session-proxy.mjs';
 import { desktopDevice } from './desktop-device.mjs';
 
@@ -185,7 +185,7 @@ const bridgeServer=http.createServer(async(req,res)=>{
       }
       if(req.method!=='GET')return json(res,405,{erro:'Operação indisponível.'});
       if(u.pathname==='/desktop/license'){const l=await access(userId);return json(res,200,{licenseExpiresAt:l.licenseExpiresAt||null,name:l.name||'',plan:l.plan});}
-      if(u.pathname==='/desktop/logs')return json(res,200,{entries:events.get(userId)||[],services:await localParts(),youtube:await safeYoutubeLog(state,userId),cuts:await safeCutLog(state,userId)});
+      if(u.pathname==='/desktop/logs')return json(res,200,{entries:events.get(userId)||[],services:await localParts(),youtube:await safeYoutubeLog(state,userId),cuts:await safeCutLog(state,userId),overlays:await safeOverlayLog(state,userId)});
       const license=await access(userId),projects=[];
       for(let offset=0;;offset+=100){
         const page=await local(`/rest/v1/customer_projects?user_id=eq.${userId}&kind=in.(motion,overlay)&select=data&order=id&limit=100&offset=${offset}`);

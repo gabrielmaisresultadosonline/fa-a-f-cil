@@ -3,7 +3,7 @@ import { mb, pipelineLog } from "./pipelineLog";
 import { callAgent } from "./ai";
 import { transcribe } from "./transcribe";
 import { autoCutOverlay } from './autoCutPipeline';
-import { adoptSavedOverlays, saveOverlay, type Overlay, type OverlayProject } from "./overlays";
+import { adoptSavedOverlays, overlayCount, restoreStoredOverlays, saveOverlay, type Overlay, type OverlayProject } from "./overlays";
 import { allOverlaysFinished } from "./overlayMerge";
 import { type CustoMeta } from "./costs";
 import { prepareSceneHtml } from "./sceneLayout";
@@ -22,9 +22,11 @@ function observationBrief(p: OverlayProject) {
 export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: OverlayProject) => void, signal: AbortSignal = new AbortController().signal) {
   if(p.awaitingReview){onUpdate({...p});return;}
   const startedAt=Date.now();
-  const push = async (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); await saveOverlay(p); };
+  const push = async (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); await saveOverlay(p, undefined, { motivo: `etapa: ${msg.slice(0, 60)}` }); };
   const say = (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); };
   // A resumed run whose overlays are all animated (e.g. status left as "erro" after the last save) only confirms them.
+  pipelineLog(`Overlay ${p.id.slice(0, 8)}: criação chamada · ${overlayCount(p.overlays)} · status ${p.status}`);
+  await restoreStoredOverlays(p);
   await adoptSavedOverlays(p);
   if (allOverlaysFinished(p)) {
     p.status = "pronto";
@@ -49,8 +51,11 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
       p.transcricao = await transcribe(p.video, p.id);
       await push(`Transcrição pronta: ${p.transcricao.length} trechos.`);
     }
+    // Never plan again while a list (with finished animations) is stored for this project.
+    if (!p.overlays.length) await restoreStoredOverlays(p);
     if (!p.overlays.length) {
       signal.throwIfAborted();
+      pipelineLog(`Overlay ${p.id.slice(0, 8)}: nenhum overlay salvo — planejando do zero`);
       await push("Planejando overlays, câmera e sons…");
       const ctx = `Vídeo: ${p.largura}x${p.altura}, ${p.duracao.toFixed(1)}s.\nEfeitos sonoros: ${p.sons ? "SIM" : "não"}.\nImagens reais: ${p.imagens ? 'SIM — em overlays que ganham força com uma referência real, preencha "buscaImagem" com 2 a 5 palavras do que está sendo falado naquele trecho (pessoa, lugar, objeto ou acontecimento citado); prefira imagens do Brasil incluindo "Brasil" ou o lugar brasileiro quando combinar; senão ""' : 'não'}.\n\nTRANSCRIÇÃO:\n${p.transcricao.map((s) => `[${s.inicio}-${s.fim}] ${s.texto}`).join("\n")}${observationBrief(p)}`;
       const r = await callAgent({ agente: "overlay_plano", contexto: ctx, largura: p.largura, altura: p.altura }, meta(p, "Planejamento de overlays"));
@@ -82,7 +87,7 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
       p.log.push({t:Date.now(),msg:e instanceof Error?e.message:"Erro desconhecido"});
     }
     onUpdate({ ...p });
-    try { await saveOverlay(p); }
+    try { await saveOverlay(p, undefined, { motivo: `falha/interrupção: ${p.log.at(-1)?.msg.slice(0, 80) ?? ''}` }); }
     catch { p.log.push({t:Date.now(),msg:'Não foi possível salvar o aviso. O vídeo original permanece preservado; verifique Sessão local e Cortes automáticos em Logs.'});onUpdate({ ...p }); }
   }
 }
@@ -103,7 +108,7 @@ export async function generateOverlay(p: OverlayProject, i: number, ajuste?: str
   const r = await callAgent({ agente: "overlay_dev", contexto: ctx, largura: p.largura, altura: p.altura }, meta(p, `Overlay ${i + 1}`));
   const html = prepareSceneHtml(insertImages(r.text, images), p.largura, p.altura);
   onProgress?.({ percent: 90, stage: "Salvando overlay…" });
-  o.html = html; o.imagens = credits(images.filter(im => html.includes(im.src))); p.overlays[i] = o; await saveOverlay(p);
+  o.html = html; o.imagens = credits(images.filter(im => html.includes(im.src))); p.overlays[i] = o; await saveOverlay(p, undefined, { motivo: `overlay ${i + 1} ${ajuste ? 'regenerado' : 'animado'}` });
   if(!inPipeline && p.status==="pronto")await completeGeneration({data:{projectId:p.id}});
   onProgress?.({ percent: 100, stage: "Overlay atualizado" });
 }

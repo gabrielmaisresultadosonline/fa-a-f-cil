@@ -5,7 +5,7 @@ import type { OverlayProject } from "./overlays";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), saveOverlay: vi.fn(), saveEditor: vi.fn() }));
 vi.mock("./renderAuth", () => ({ renderFetch: mocks.fetch }));
 vi.mock("./serverRender", () => ({ servidorUrl: () => "/render" }));
-vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay }));
+vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay, adoptSavedOverlays: async () => {}, restoreStoredOverlays: async () => false, overlayCount: (l: { html?: string }[]) => `${l.filter(o => o.html).length}/${l.length}` }));
 vi.mock("./editor", () => ({ saveEditor: mocks.saveEditor }));
 const editor = (): EditorProject => ({
   id: "e",
@@ -143,7 +143,7 @@ it("applies a new look without changing the timeline revision or saved overlays"
   expect(result.editor.tracks).toBe(e.tracks);
   expect(result.overlay.videoSemEfeitos).toBe(unfiltered);
   expect(result.editor.efeitosAplicados).toEqual(e.efeitosVideo);
-  expect(mocks.saveOverlay).toHaveBeenCalledWith(expect.objectContaining({ overlays: p.overlays, videoRevision: "revisao-dos-cortes" }));
+  expect(mocks.saveOverlay).toHaveBeenCalledWith(expect.objectContaining({ overlays: p.overlays, videoRevision: "revisao-dos-cortes" }), undefined, expect.anything());
   expect(mocks.saveEditor).toHaveBeenCalledWith(expect.objectContaining({ tracks: e.tracks, videoRevision: "revisao-dos-cortes" }));
 });
 it("removing the look restores the unfiltered video without a new render", async () => {

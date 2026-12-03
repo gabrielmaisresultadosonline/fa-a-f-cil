@@ -73,7 +73,7 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
           // Finished overlays follow the cut timeline; only pending slots are dropped and later recreated.
           overlays:retimeOverlays(p.overlays.filter(o=>o.html),timedRanges.map(r=>({offset:r.inicio,duration:r.fim-r.inicio,speed:1})),data.durations) };
         // Commit the complete saved output before replacing the preview or its original blob.
-        await saveOverlay(completed); Object.assign(p,completed); update({ ...p }); return;
+        await saveOverlay(completed, undefined, { motivo: "cortes inteligentes concluídos", remover: "corte" }); Object.assign(p,completed); update({ ...p }); return;
       }
       await new Promise(resolve => setTimeout(resolve, 700));
     }

@@ -359,7 +359,7 @@ function VideoEditor() {
     if (!overlay || busy) return;
     const next: OverlayProject = { ...overlay, overlays: overlay.overlays.filter(o => o.id !== overlayId) };
     setOverlay(next);
-    try { await saveOverlay(next); toast.success('Overlay excluído. A renderização usará só os overlays que ficaram.'); }
+    try { await saveOverlay(next, undefined, { motivo: 'overlay excluído no editor', remover: [overlayId] }); toast.success('Overlay excluído. A renderização usará só os overlays que ficaram.'); }
     catch (e) { setOverlay(overlay); toast.error(e instanceof Error ? e.message : 'Não foi possível excluir o overlay.'); }
   }
 
@@ -373,7 +373,7 @@ function VideoEditor() {
       let source = overlay;
       if (modulo === 'overlay' && overlay && overlay.status !== 'pronto' && allOverlaysFinished(overlay)) {
         source = { ...overlay, status: 'pronto' };
-        await saveOverlay(source);
+        await saveOverlay(source, undefined, { motivo: 'confirmar pronto antes de renderizar' });
         if (mounted.current) setOverlay(source);
       }
       // Effects are previewed live; they are baked into the video only now, right before rendering.
