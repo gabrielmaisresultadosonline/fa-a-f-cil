@@ -54,9 +54,9 @@ use the editor.
 - Windows: see deploy/windows/AGENTS.md (native, central licensing, private sync, opt-in local YouTube).
 - Desktop profile and diagnostics use the authenticated loopback bridge and owner-scoped measurements; cleanup deletes only synchronized completed MP4s, preserving projects, credentials and running jobs.
 - Admin-supplied YouTube sessions stay AES-GCM encrypted in the render server's private state; authenticated role checks protect status/upload/toggle/delete, status never returns secrets, and new uploads require HTTPS or local transport. Disabling overrides legacy environment cookies for future downloads.
-- Overlay uploads report real byte progress and AI starts only after storage and project confirmation.
+- Overlay uploads show real byte progress; AI starts after storage confirms.
 - Persist optional Overlay observations separately from generated style and forward them to planning, animation and repair, so creative preferences survive regeneration.
-- Regeneration percentages reflect milestones, not elapsed time; report 100 only after saving and finalization.
+- Regeneration % follows milestones; 100 only after saving.
 - Showcase: render server keeps completed MP4s and serves one only while showcase_videos lists it visible; admins alone hide/delete, so moderated videos are never served.
 - Central desktop control is server-decided: paused/cancelled/expired licenses block every bridge request, and the client gate only displays the reason. Tutorials live on the VPS renderer; public routes serve only published catalog files.
 - Versions are UTC commit time + short commit (update-vps.sh writes the VPS one to the state dir; package.py and ATUALIZAR stamp deploy/windows/VERSION from the pinned commit); forced updates store a minimum version in service-only desktop_update_policy and the central check blocks older installations, so code and reported version can never diverge.
@@ -65,4 +65,4 @@ use the editor.
 - MRO Audio Studio IA: Economy = RNNoise via FFmpeg arnndn (model pinned by SHA in install.ps1, RNNOISE_MODEL), Quality = DeepFilterNet3 with --atten-lim; UI intensity steps map to calibrated params in denoiseParams, treatment always restarts from clip.original (never chained), loudness is compensated upward only, so the voice stays natural and A/B is fair.
 - Intelligent Overlay cuts select complete transcript segments, render sequential local FFmpeg parts with owner-scoped cancellable tasks, preserve the original blob, and retime transcription before overlay generation; only completed output replaces the video, preventing partial edits and mismatched overlays.
 - Original video tracks are comparison-only and excluded from export audio; rebuilding after cuts reuses the saved editor ID so preview and exports use the same completed video.
-- Video color effects are live-preview only while editing and overlay creation; finalizeVideo bakes them (bakeEffects) only right before enqueueing a render, so editing never re-encodes the video.
+- Color effects: live preview only; finalizeVideo bakes them just before render.
