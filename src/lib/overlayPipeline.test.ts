@@ -28,13 +28,16 @@ beforeEach(() => {
 });
 
 describe("Overlay generation integration", () => {
-  it('retoma somente o overlay pendente após falha de validação sem repetir cortes ou plano', async () => {
+  it('completa os 20 overlays sem aprovação visual e preserva o overlay já salvo', async () => {
     const p=project();const first=p.overlays[0];if(!first)throw new Error('Overlay ausente');
-    p.overlays.push({...first,id:'pending',inicio:4,fim:6,html:''});
-    mocks.validateSceneLayout.mockResolvedValueOnce(['Nenhum conteúdo visível no quadro.']).mockResolvedValueOnce(['Nenhum conteúdo visível no quadro.']);
-    await runOverlayPipeline(p,vi.fn());expect(p.status).toBe('erro');expect(first.html).toBe('original');
+    for(let i=1;i<20;i++)p.overlays.push({...first,id:`pending-${i}`,inicio:i,fim:i+1,html:''});
+    mocks.validateSceneLayout.mockResolvedValue(['Nenhum conteúdo visível no quadro.']);
     await runOverlayPipeline(p,vi.fn());expect(p.status).toBe('pronto');expect(first.html).toBe('original');
-    expect(p.overlays[1]?.html).toBe('generated');expect(mocks.callAgent).toHaveBeenCalledTimes(3);
+    expect(p.overlays).toHaveLength(20);
+    expect(p.overlays.slice(1).every(o=>o.html==='generated')).toBe(true);
+    expect(mocks.callAgent).toHaveBeenCalledTimes(19);
+    expect(mocks.validateSceneLayout).not.toHaveBeenCalled();
+    await runOverlayPipeline(p,vi.fn());expect(mocks.callAgent).toHaveBeenCalledTimes(19);
     expect(mocks.autoCut).not.toHaveBeenCalled();expect(mocks.transcribe).not.toHaveBeenCalled();
   });
   it('reports the original cut error even when saving its warning also loses the session', async () => {
@@ -71,7 +74,7 @@ describe("Overlay generation integration", () => {
     await runOverlayPipeline(p, vi.fn(), controller.signal);
     expect(p.video).toBe(original); expect(p.status).toBe('rascunho'); expect(mocks.callAgent).not.toHaveBeenCalled();
   });
-  it("regenerates legacy highlights with the new direction and saves only after approval", async () => {
+  it("regenerates legacy highlights with the new direction and saves for customer review", async () => {
     const p = project();
     await generateOverlay(p, 0);
     const call = mocks.callAgent.mock.calls[0]?.[0] as { contexto: string } | undefined;
@@ -82,13 +85,13 @@ describe("Overlay generation integration", () => {
     expect(mocks.saveOverlay).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps an existing approved overlay unchanged if regeneration fails twice", async () => {
-    mocks.validateSceneLayout.mockResolvedValue(["Texto fora do quadro"]);
+  it("keeps an existing overlay unchanged if the provider fails", async () => {
+    mocks.callAgent.mockRejectedValueOnce(new Error('Conexão indisponível'));
     const p = project();
-    await expect(generateOverlay(p, 0)).rejects.toThrow("não aprovado");
+    await expect(generateOverlay(p, 0)).rejects.toThrow("Conexão indisponível");
     expect(p.overlays[0]).toMatchObject({ posicao: "inferior", modo: "texto", html: "original" });
     expect(mocks.saveOverlay).not.toHaveBeenCalled();
-    expect(mocks.callAgent).toHaveBeenCalledTimes(2);
+    expect(mocks.callAgent).toHaveBeenCalledTimes(1);
   });
 
   it("does not regenerate saved HTML merely by resuming an already completed project", async () => {
@@ -134,12 +137,13 @@ describe("Overlay generation integration", () => {
     expect(mocks.saveOverlay).toHaveBeenLastCalledWith(expect.objectContaining({ observacoes: "Usar verde e branco e títulos fortes." }));
   });
 
-  it("keeps original observations in regeneration and layout repair alongside the new adjustment", async () => {
+  it("keeps original observations and adjustments without automatic layout repair", async () => {
     const p = project();
     p.observacoes = "Usar verde e branco.";
     mocks.validateSceneLayout.mockResolvedValueOnce(["Texto fora do quadro"]).mockResolvedValueOnce([]);
     await generateOverlay(p, 0, "Título maior");
-    expect(mocks.callAgent).toHaveBeenCalledTimes(2);
+    expect(mocks.callAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.validateSceneLayout).not.toHaveBeenCalled();
     for (const call of mocks.callAgent.mock.calls) {
       const request = call[0] as { contexto: string };
       expect(request.contexto).toContain("Usar verde e branco.");
@@ -153,18 +157,22 @@ describe("Overlay generation integration", () => {
     mocks.saveOverlay.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSave = resolve; }));
     const promise = generateOverlay(project(), 0, undefined, false, progress);
     await vi.waitFor(() => expect(progress).toHaveBeenLastCalledWith({ percent: 90, stage: "Salvando overlay…" }));
-    expect(progress.mock.calls.map((call) => call[0].percent)).toEqual([0, 15, 65, 90]);
+    expect(progress.mock.calls.map((call) => call[0].percent)).toEqual([0, 15, 90]);
     if (!finishSave) throw new Error("Save not started");
     finishSave();
     await promise;
     expect(progress).toHaveBeenLastCalledWith({ percent: 100, stage: "Overlay atualizado" });
   });
 
-  it("reports repair stages without reaching 100 when validation fails", async () => {
+  it("saves regeneration without visual rejection or extra provider calls", async () => {
     const progress = vi.fn();
     mocks.validateSceneLayout.mockResolvedValue(["Texto fora do quadro"]);
-    await expect(generateOverlay(project(), 0, undefined, false, progress)).rejects.toThrow("não aprovado");
-    expect(progress.mock.calls.map((call) => call[0].percent)).toEqual([0, 15, 65, 75, 85]);
-    expect(mocks.saveOverlay).not.toHaveBeenCalled();
+    const p=project();
+    await generateOverlay(p, 0, undefined, false, progress);
+    expect(progress.mock.calls.map((call) => call[0].percent)).toEqual([0, 15, 90, 100]);
+    expect(p.overlays[0]?.html).toBe('generated');
+    expect(mocks.saveOverlay).toHaveBeenCalledOnce();
+    expect(mocks.callAgent).toHaveBeenCalledOnce();
+    expect(mocks.validateSceneLayout).not.toHaveBeenCalled();
   });
 });

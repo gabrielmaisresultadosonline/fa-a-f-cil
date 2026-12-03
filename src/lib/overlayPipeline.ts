@@ -1,13 +1,11 @@
 import { createId } from "./uuid";
 import { mb, pipelineLog } from "./pipelineLog";
 import { callAgent } from "./ai";
-import { getCreds } from "./settings";
 import { transcribe } from "./transcribe";
 import { autoCutOverlay } from './autoCutPipeline';
 import { saveOverlay, type Overlay, type OverlayProject } from "./overlays";
-import { logCusto, type CustoMeta } from "./costs";
-import { getPrecos } from "./settings";
-import { prepareSceneHtml, validateSceneLayout } from "./sceneLayout";
+import { type CustoMeta } from "./costs";
+import { prepareSceneHtml } from "./sceneLayout";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
 import { centerOverlay, directOverlayPlan } from "./overlayDirection";
 import { findImages } from './images.functions';
@@ -89,21 +87,12 @@ export async function generateOverlay(p: OverlayProject, i: number, ajuste?: str
   let images: MotionImage[] = [];
   if (p.imagens && o.buscaImagem?.trim()) { onProgress?.({ percent: 5, stage: 'Pesquisando imagens…' }); images = (await findImages({ data: { projectId: p.id, query: o.buscaImagem.trim().slice(0, 120), largura: p.largura, altura: p.altura, max: 2 } })).images; if (!images.length && /\b(brasil|brazil)\b/i.test(o.buscaImagem ?? "")) images = (await findImages({ data: { projectId: p.id, query: (o.buscaImagem ?? "").replace(/\b(brasil|brazil)(eir[oa]s?)?\b/gi, '').trim().slice(0, 120) || (o.buscaImagem ?? "").trim().slice(0, 120), largura: p.largura, altura: p.altura, max: 2 } })).images; }
   const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}ESTILO: ${p.estilo}\n\nOVERLAY (duração ${(o.fim - o.inicio).toFixed(2)}s):\n${JSON.stringify({ ...o, html: undefined, htmlRejeitado: undefined, imagens: undefined }, null, 2)}${observationBrief(p)}${ajuste ? `\n\nAJUSTE PEDIDO: ${ajuste}${o.html ? `\n\nCÓDIGO ATUAL:\n${o.html.slice(0, 30000)}` : ""}` : ""}`;
-  let issues: string[] = [];
-  for (let attempt = 0; attempt < 2; attempt++) {
-    onProgress?.({ percent: attempt ? 75 : 15, stage: attempt ? "Corrigindo enquadramento…" : "Gerando animação…" });
-    const contexto = attempt ? `${ctx}\n\nCorrija o layout no formato ${p.largura}x${p.altura}: ${issues.join(" ")} Mantenha textos e ícones dentro do quadro, com texto principal centralizado e fundo cobrindo todo o formato. Não mova a composição para o canto para preservar o rosto.` : ctx;
-    const r = await callAgent({ agente: "overlay_dev", contexto, largura: p.largura, altura: p.altura }, meta(p, `Overlay ${i + 1}${attempt ? " — correção de layout" : ""}`));
-    const html = prepareSceneHtml(insertImages(r.text, images), p.largura, p.altura);
-    onProgress?.({ percent: attempt ? 85 : 65, stage: "Verificando o resultado…" });
-    issues = await validateSceneLayout(html, p.largura, p.altura);
-    if (!issues.length) {
-      onProgress?.({ percent: 90, stage: "Salvando overlay…" });
-      o.html = html; o.imagens = credits(images.filter(im => html.includes(im.src))); p.overlays[i] = o; await saveOverlay(p);
-      if(!inPipeline && p.status==="pronto")await completeGeneration({data:{projectId:p.id}});
-      onProgress?.({ percent: 100, stage: "Overlay atualizado" });
-      return;
-    }
-  }
-  throw new Error(`Overlay ${i + 1} não aprovado: ${issues.join(" ")}`);
+  // Appearance is reviewed by the customer after creation, never a production gate.
+  onProgress?.({ percent: 15, stage: "Gerando animação…" });
+  const r = await callAgent({ agente: "overlay_dev", contexto: ctx, largura: p.largura, altura: p.altura }, meta(p, `Overlay ${i + 1}`));
+  const html = prepareSceneHtml(insertImages(r.text, images), p.largura, p.altura);
+  onProgress?.({ percent: 90, stage: "Salvando overlay…" });
+  o.html = html; o.imagens = credits(images.filter(im => html.includes(im.src))); p.overlays[i] = o; await saveOverlay(p);
+  if(!inPipeline && p.status==="pronto")await completeGeneration({data:{projectId:p.id}});
+  onProgress?.({ percent: 100, stage: "Overlay atualizado" });
 }
