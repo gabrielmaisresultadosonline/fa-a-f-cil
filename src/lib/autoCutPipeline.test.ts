@@ -54,3 +54,10 @@ it('does not cut a long video if any chapter has no complete-discourse map',asyn
   await expect(autoCutOverlay(p,vi.fn(),new AbortController().signal)).rejects.toThrow('contexto do vídeo inteiro');
   expect(m.fetch).not.toHaveBeenCalled();
 });
+it('cortes inteligentes mantêm os overlays já prontos na nova linha do tempo',async()=>{
+  const p=project();const base={tipo:'titulo',texto:'A',posicao:'centro',descricao:'',camera:'punch'};
+  p.overlays=[{...base,id:'pronto',inicio:2.1,fim:2.9,html:'<html>ok</html>'},{...base,id:'pendente',inicio:0.1,fim:0.9}];
+  await autoCutOverlay(p,vi.fn(),new AbortController().signal);
+  expect(p.overlays.map(o=>[o.id,o.html])).toEqual([['pronto','<html>ok</html>']]);
+  expect(p.overlays[0]!.fim).toBeLessThanOrEqual(p.duracao);
+});
