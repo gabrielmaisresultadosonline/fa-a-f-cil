@@ -6,6 +6,7 @@ import type { Project } from "@/lib/projects";
 import type { OverlayProject } from "@/lib/overlays";
 import { videoPoint } from '@/lib/videoEdits';
 import { effectsCss, sameEffects } from '@/lib/videoEffects';
+import { Maximize, Minimize } from "lucide-react";
 
 function camera(kind: string | undefined, dur: number): CSSProperties {
   const transition = `transform ${dur || 0.25}s cubic-bezier(.22,1,.36,1)`;
@@ -24,6 +25,9 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
+  const [full, setFull] = useState(false);
+  useEffect(() => { const sync = () => setFull(!!box.current && document.fullscreenElement === box.current); document.addEventListener("fullscreenchange", sync); return () => document.removeEventListener("fullscreenchange", sync); }, []);
+  const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void box.current?.requestFullscreen?.(); };
   const audio = useRef<{ context: AudioContext; gain: GainNode; grave: BiquadFilterNode; agudo: BiquadFilterNode } | null>(null);
   const original = editor.tracks.find(t => t.originalVideo && !t.oculto);
   const point=videoPoint(editor,time);
@@ -78,11 +82,12 @@ export function VideoPreview({ editor, motion, overlay, time, playing, run, vide
   if (!overlay) return <div className="grid h-[42vh] place-items-center rounded-lg border border-border bg-stage text-sm text-muted-foreground">Prévia indisponível</div>;
   const current = original || editor.videoDirty ? undefined : overlay.overlays.find((o) => time >= o.inicio && time < o.fim && o.html);
   return (
-    <div ref={box} className="grid h-[42vh] min-h-[260px] place-items-center overflow-hidden rounded-lg bg-stage grid-lines sm:h-[50vh]">
+    <div ref={box} onDoubleClick={toggleFull} className={`relative grid place-items-center overflow-hidden bg-stage ${full ? "h-screen w-screen bg-black" : "h-[42vh] min-h-[260px] rounded-lg grid-lines sm:h-[50vh]"}`}>
       <div className="relative overflow-hidden bg-background shadow-glow" style={{ width: editor.largura * scale, height: editor.altura * scale }}>
-        <video ref={videoRef} src={url} controls={!!original} playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={{ ...camera(current?.camera, current ? current.fim - current.inicio : 0), ...(look ? { filter: look } : {}) }} />
+        <video ref={videoRef} src={url} controls={!!original} controlsList="nofullscreen" disablePictureInPicture playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" style={{ ...camera(current?.camera, current ? current.fim - current.inicio : 0), ...(look ? { filter: look } : {}) }} />
         {current?.html && <iframe key={`${current.id}-${run}`} title="Overlay da prévia" srcDoc={prepareSceneHtml(current.html, editor.largura, editor.altura)} sandbox="allow-scripts" className="pointer-events-none absolute left-0 top-0" style={{ width: editor.largura, height: editor.altura, transform: `scale(${scale})`, transformOrigin: "0 0", border: 0, background: "transparent", colorScheme: "normal" }} />}
       </div>
+      <button type="button" onClick={toggleFull} aria-label={full ? "Sair da tela cheia" : "Tela cheia com overlays"} title={full ? "Sair da tela cheia" : "Tela cheia com overlays"} className="absolute right-2 top-2 z-10 grid size-9 place-items-center rounded-md bg-background/70 text-foreground backdrop-blur-sm hover:bg-background">{full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}</button>
     </div>
   );
 }
