@@ -15,6 +15,28 @@ function encodeWav(data: Float32Array, rate: number) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+/** Returns the PCM bytes of a 16-bit WAV, skipping extra chunks (FFmpeg adds a LIST chunk, so the header is not always 44 bytes). */
+export function wavPcm(bytes: Uint8Array) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let o = 12;
+  while (o + 8 <= bytes.length) {
+    const id = String.fromCharCode(bytes[o]!, bytes[o + 1]!, bytes[o + 2]!, bytes[o + 3]!), size = v.getUint32(o + 4, true);
+    if (id === "data") { const len = Math.min(size, bytes.length - o - 8); return bytes.subarray(o + 8, o + 8 + (len & ~1)); }
+    o += 8 + size + (size & 1);
+  }
+  return bytes.subarray(44);
+}
+
+/** Clean 44-byte mono 16 kHz PCM header for one chunk. */
+export function wavHeader(dataLength: number) {
+  const h = new Uint8Array(44), v = new DataView(h.buffer);
+  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) h[o + i] = s.charCodeAt(i); };
+  w(0, "RIFF"); v.setUint32(4, 36 + dataLength, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, dataLength, true);
+  return h;
+}
+
 /** Extrai a voz do vídeo como WAV mono 16 kHz (até ~13 min cabem no limite de 25 MB). */
 export async function extractWav(video: Blob) {
   const ac = new AudioContext();
@@ -47,13 +69,15 @@ export async function transcribe(video: Blob, projectId: string, onSegments?: (s
   }
   pipelineLog(`Transcrição: áudio pronto ${mb(wav.size)} em ${Math.round((Date.now() - started) / 1000)}s`);
   const bytes = new Uint8Array(await wav.arrayBuffer());
-  const pcm = bytes.subarray(44), chunkBytes = 16000 * 2 * 60; // one-minute chunks: bounded requests and visible listening progress
+  const pcm = wavPcm(bytes), chunkBytes = 16000 * 2 * 60; // one-minute chunks: bounded requests and visible listening progress
+  if (pcm.length < 16000 * 2) throw new Error("O vídeo não tem áudio suficiente para transcrever.");
   const result: Segmento[] = [];
   for (let start = 0; start < pcm.length; start += chunkBytes) {
     signal?.throwIfAborted();
-    const data = pcm.slice(start, start + chunkBytes);
-    const header = bytes.slice(0, 44), view = new DataView(header.buffer);
-    view.setUint32(4, 36 + data.length, true); view.setUint32(40, data.length, true);
+    // A tail under 2s is merged into this chunk: OpenAI rejects very short audio with 400.
+    const end = pcm.length - (start + chunkBytes) < 16000 * 2 * 2 ? pcm.length : start + chunkBytes;
+    const data = pcm.slice(start, end);
+    const header = wavHeader(data.length);
     const fd = new FormData(); fd.append('file', new Blob([header, data], { type: 'audio/wav' }), 'audio.wav'); fd.append('projectId', projectId);
     if (onSegments) fd.append('words', 'true');
     const offset = start / 32000;
@@ -72,6 +96,7 @@ export async function transcribe(video: Blob, projectId: string, onSegments?: (s
     signal?.throwIfAborted();
     result.push(...segments.map(s => ({ ...s, inicio: s.inicio + offset, fim: s.fim + offset })));
     onSegments?.([...result]);
+    if (end === pcm.length) break;
   }
   pipelineLog(`Transcrição concluída: ${result.length} trechos em ${Math.round((Date.now() - started) / 1000)}s`);
   return result;

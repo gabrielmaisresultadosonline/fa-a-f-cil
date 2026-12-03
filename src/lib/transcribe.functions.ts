@@ -15,7 +15,13 @@ export const transcribeAudio=createServerFn({method:"POST"}).middleware([require
   if (data.get('words') === 'true') form.append('timestamp_granularities[]', 'word');
   const {fetchWithRetry}=await import("./netRetry.server");
   const response=await fetchWithRetry("a OpenAI (transcrição)","https://api.openai.com/v1/audio/transcriptions",()=>({method:"POST",headers:{Authorization:`Bearer ${token}`},body:form})).catch(async(e:unknown)=>{await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:projectId,p_failed:true});throw e;});
-  if(!response.ok){await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:projectId,p_failed:true});throw new Error(`Transcrição indisponível (${response.status}). A reserva foi devolvida.`);}
+  if(!response.ok){
+    const detail=await response.json().then((d:{error?:{message?:string}})=>String(d.error?.message??"")).catch(()=>"");
+    console.error(`[transcrição] OpenAI ${response.status}: ${detail.slice(0,300)}`);
+    await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:projectId,p_failed:true});
+    const why=response.status===401?"o token da OpenAI em Administração é inválido":response.status===429?"a conta OpenAI está sem saldo ou no limite":/too short/i.test(detail)?"o trecho de áudio é curto demais":/format|decode|corrupt|invalid file/i.test(detail)?"o áudio extraído do vídeo veio em formato inválido":detail?detail.replace(/sk-[\w-]+/g,"").slice(0,160):"";
+    throw new Error(`Transcrição indisponível (${response.status}${why?`: ${why}`:""}). A reserva foi devolvida.`);
+  }
   const result=await response.json() as {duration?:number;segments?:{start:number;end:number;text:string}[];words?:{start:number;end:number;word:string}[]};
   const duration=result.duration??Math.max(0,(file.size-44)/32000);
   const {error}=await supabaseAdmin.from("usage_costs").insert({user_id:context.userId,project_id:projectId,generation_id:generationId,kind:"transcricao",stage:"Transcrição",model:"whisper-1",units:duration/60});if(error)throw new Error("Não foi possível registrar o custo da transcrição.");

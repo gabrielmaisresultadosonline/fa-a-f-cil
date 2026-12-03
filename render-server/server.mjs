@@ -373,7 +373,7 @@ const server = http.createServer(async (req, res) => {
         const counter = async function* (source) { for await (const chunk of source) { received += chunk.length; if (received > MAX_UPLOAD) throw new Error('Vídeo acima do limite de envio.'); const mb = Math.floor(received / 268435456); if (mb > lastMb) { lastMb = mb; log(`recebido ${Math.round(received / 1048576)}MB`); } yield chunk; } };
         await pipeline(req, counter, createWriteStream(join(dir, 'video'), { mode: 0o600 }));
         log(`video recebido ${Math.round(received / 1048576)}MB; extraindo audio`);
-        await runTool('ffmpeg', ['-y', '-i', 'video', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'audio.wav'], dir, () => {});
+        await runTool('ffmpeg', ['-y', '-i', 'video', '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-f', 'wav', 'audio.wav'], dir, () => {});
         const info = await stat(join(dir, 'audio.wav'));
         log(`audio extraido ${Math.round(info.size / 1048576)}MB`);
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': info.size, 'Cache-Control': 'no-store' });
