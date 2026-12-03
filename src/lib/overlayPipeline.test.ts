@@ -28,6 +28,12 @@ beforeEach(() => {
 });
 
 describe("Overlay generation integration", () => {
+  it('não refaz nada quando todos os overlays já estão animados, mesmo com status antigo de erro', async () => {
+    const p=project();p.status='erro';
+    await runOverlayPipeline(p,vi.fn());
+    expect(p.status).toBe('pronto');expect(p.overlays[0]?.html).toBe('original');
+    expect(mocks.callAgent).not.toHaveBeenCalled();
+  });
   it('completa os 20 overlays sem aprovação visual e preserva o overlay já salvo', async () => {
     const p=project();const first=p.overlays[0];if(!first)throw new Error('Overlay ausente');
     for(let i=1;i<20;i++)p.overlays.push({...first,id:`pending-${i}`,inicio:i,fim:i+1,html:''});
@@ -128,7 +134,7 @@ describe("Overlay generation integration", () => {
     expect(mocks.callAgent).toHaveBeenCalledTimes(3);
   });
   it("registra o tempo real da produção atual do Overlay",async()=>{
-    const p=project();const clock=vi.spyOn(Date,"now").mockReturnValueOnce(1000).mockReturnValue(6000);
+    const p=project();if(p.overlays[0])p.overlays[0].html="";const clock=vi.spyOn(Date,"now").mockReturnValueOnce(1000).mockReturnValue(6000);
     try{await runOverlayPipeline(p,vi.fn());expect(p.status).toBe("pronto");expect(p.generationDurationMs).toBe(5000);}finally{clock.mockRestore();}
   });
 

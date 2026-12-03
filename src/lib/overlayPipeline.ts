@@ -4,6 +4,7 @@ import { callAgent } from "./ai";
 import { transcribe } from "./transcribe";
 import { autoCutOverlay } from './autoCutPipeline';
 import { adoptSavedOverlays, saveOverlay, type Overlay, type OverlayProject } from "./overlays";
+import { allOverlaysFinished } from "./overlayMerge";
 import { type CustoMeta } from "./costs";
 import { prepareSceneHtml } from "./sceneLayout";
 import { reserveGeneration,completeGeneration } from "./saas.functions";
@@ -23,6 +24,13 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
   const startedAt=Date.now();
   const push = async (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); await saveOverlay(p); };
   const say = (msg: string) => { pipelineLog(`Overlay ${p.id.slice(0, 8)}: ${msg}`); p.log.push({ t: Date.now(), msg }); onUpdate({ ...p }); };
+  // A resumed run whose overlays are all animated (e.g. status left as "erro" after the last save) only confirms them.
+  await adoptSavedOverlays(p);
+  if (allOverlaysFinished(p)) {
+    p.status = "pronto";
+    await push("Todos os overlays já estavam prontos; nenhum foi refeito.");
+    return;
+  }
   p.status = "produzindo";
   pipelineLog(`Overlay ${p.id.slice(0, 8)}: início, vídeo ${mb(p.video.size)}, ${p.duracao.toFixed(1)}s, transcrição ${p.transcricao?.length ?? 0} trechos`);
   try {

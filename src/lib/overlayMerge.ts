@@ -21,3 +21,7 @@ export function adoptFinished(base: Overlay[], ...others: (Overlay[] | undefined
 }
 
 export const pendingOverlays = (items: Overlay[]) => items.filter(item => !item.html).length;
+
+/** Every planned overlay already has its animation (and no cut review is pending): nothing is left to create. */
+export const allOverlaysFinished = (p: { overlays: Overlay[]; awaitingReview?: boolean | undefined; cortesAutomaticos?: boolean | undefined }) =>
+  p.overlays.length > 0 && !p.awaitingReview && !p.cortesAutomaticos && p.overlays.every(item => !!item.html);

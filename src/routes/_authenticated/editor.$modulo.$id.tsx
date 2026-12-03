@@ -25,6 +25,7 @@ import { getOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
 import { compactVideo, deleteVideo, speedVideo, splitVideo, videoClips, videoParts, videoPoint } from '@/lib/videoEdits';
 import { finalizeVideo } from '@/lib/finalizeVideo';
 import { createOverlaysFromEditor } from '@/lib/createOverlaysFromEditor';
+import { allOverlaysFinished } from '@/lib/overlayMerge';
 import { pipelineLog } from '@/lib/pipelineLog';
 import { VideoEffectsPanel } from '@/components/editor/VideoEffectsPanel';
 import { EditorToolPanel } from '@/components/editor/EditorToolPanel';
@@ -92,6 +93,8 @@ function VideoEditor() {
   const timeRef = useRef(0);
   editorRef.current = editor; timeRef.current = time;
   const originalActive = !!editor?.tracks.some(t => t.originalVideo && !t.oculto);
+  // All overlays animated counts as ready even if a stale status was saved, so render is never blocked by it.
+  const overlayReady = !!overlay && (overlay.status === 'pronto' || allOverlaysFinished(overlay));
   const playbackDuration = originalActive ? overlay?.originalDuration ?? editor?.duracao ?? 0 : editor?.duracao ?? 0;
   const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null);
   const [loadStart, setLoadStart] = useState(() => Date.now());
@@ -366,10 +369,17 @@ function VideoEditor() {
     try {
       let current = editor;
       await saveEditor(current);
+      // The render server requires a saved "pronto"; confirm it when every overlay is already animated.
+      let source = overlay;
+      if (modulo === 'overlay' && overlay && overlay.status !== 'pronto' && allOverlaysFinished(overlay)) {
+        source = { ...overlay, status: 'pronto' };
+        await saveOverlay(source);
+        if (mounted.current) setOverlay(source);
+      }
       // Effects are previewed live; they are baked into the video only now, right before rendering.
-      if (modulo === 'overlay' && overlay && !sameEffects(current.efeitosVideo, current.efeitosAplicados)) {
+      if (modulo === 'overlay' && source && !sameEffects(current.efeitosVideo, current.efeitosAplicados)) {
         setBusy('efeitos'); setProgress(0); toast.info('Aplicando os efeitos de cor no vídeo antes de renderizar…');
-        const completed = await finalizeVideo(current, overlay, new AbortController().signal, value => { if (mounted.current) setProgress(value); }, { bakeEffects: true });
+        const completed = await finalizeVideo(current, source, new AbortController().signal, value => { if (mounted.current) setProgress(value); }, { bakeEffects: true });
         current = completed.editor;
         if (mounted.current) { setOverlay(completed.overlay); setEditor(completed.editor); }
         setBusy(''); setProgress(null);
@@ -406,7 +416,7 @@ function VideoEditor() {
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
       {modulo==='overlay'&&overlay&&(busy==='overlays'||(overlay.status!=='pronto'&&overlay.overlays.length===0))&&<Button onClick={()=>{if(busy==='overlays')setOpenTool('overlays');else void createOverlays();}} disabled={(!!busy&&busy!=='overlays')||recording||sending||originalActive}>{busy==='overlays'?<Loader2 className="animate-spin"/>:<Wand2/>}{busy==='overlays'?`Criando ${overlay.overlays.filter(o=>o.html).length}/${overlay.overlays.length||'…'}`:'Criar overlays'}</Button>}
-      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{busy === 'efeitos' ? `Aplicando efeitos · ${Math.round(progress ?? 0)}%` : sending ? "Enviando…" : "Renderizar vídeo"}</Button>
+      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && !overlayReady)}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{busy === 'efeitos' ? `Aplicando efeitos · ${Math.round(progress ?? 0)}%` : sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -444,7 +454,7 @@ function VideoEditor() {
             </div>}
           </EditorToolPanel>
 
-          {modulo === 'overlay' && overlay && (overlay.status !== 'pronto' || busy === 'overlays') && <EditorToolPanel id="overlays" title="Criar overlays" icon={Wand2} open={openTool==='overlays'} onOpen={setOpenTool} status={busy==='overlays'?<span className="flex items-center gap-1 font-mono text-[10px] text-primary"><Loader2 className="h-3 w-3 animate-spin" />{overlay.overlays.filter(item=>item.html).length}/{overlay.overlays.length}</span>:undefined}>
+          {modulo === 'overlay' && overlay && (!overlayReady || busy === 'overlays') && <EditorToolPanel id="overlays" title="Criar overlays" icon={Wand2} open={openTool==='overlays'} onOpen={setOpenTool} status={busy==='overlays'?<span className="flex items-center gap-1 font-mono text-[10px] text-primary"><Loader2 className="h-3 w-3 animate-spin" />{overlay.overlays.filter(item=>item.html).length}/{overlay.overlays.length}</span>:undefined}>
             {busy === 'overlays' ? <OverlayCreationStatus project={overlay} progress={progress} finalizing={!!editor.videoDirty} onStop={() => cutController.current?.abort()} /> : <div className="space-y-3">
               <p className="text-xs leading-relaxed text-muted-foreground">A IA ouve o vídeo, planeja os destaques e salva cada animação. Os mesmos overlays aparecem aqui e na prévia.</p>
               <Button className="w-full" disabled={recording||sending||originalActive} onClick={()=>void createOverlays()}><Wand2 />{overlay.overlays.some(o=>o.html)?`Continuar (faltam ${overlay.overlays.filter(o=>!o.html).length})`:overlay.status==='erro'?'Continuar criação':'Criar overlays'}</Button>
