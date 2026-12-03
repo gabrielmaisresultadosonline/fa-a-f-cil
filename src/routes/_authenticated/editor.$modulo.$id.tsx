@@ -350,24 +350,21 @@ function VideoEditor() {
     finally{cutController.current=null;setBusy('');setProgress(null);}
   }
 
-  async function applyLook(){
-    if(!overlay||!editor||busy)return;pause();setBusy('efeitos');setProgress(0);
-    const controller=new AbortController();cutController.current=controller;
-    try{
-      await saveEditor(editor);
-      const completed=await finalizeVideo(editor,overlay,controller.signal,value=>{if(mounted.current)setProgress(value);});
-      if(mounted.current){setOverlay(completed.overlay);setEditor(completed.editor);setRun(r=>r+1);}
-      toast.success('Efeitos aplicados ao vídeo.');
-    }catch(e){if(!controller.signal.aborted)toast.error(e instanceof Error?e.message:'Não foi possível aplicar os efeitos.');}
-    finally{cutController.current=null;setBusy('');setProgress(null);}
-  }
-
   async function render() {
     if (!editor) return;
     pause(); setSending(true);
     try {
-      await saveEditor(editor);
-      await enfileirar({ modulo, alvoId: id, nome: editor.nome, engine: getStudioSettings().motor ?? "ffmpeg", editorId: editor.id });
+      let current = editor;
+      await saveEditor(current);
+      // Effects are previewed live; they are baked into the video only now, right before rendering.
+      if (modulo === 'overlay' && overlay && !sameEffects(current.efeitosVideo, current.efeitosAplicados)) {
+        setBusy('efeitos'); setProgress(0); toast.info('Aplicando os efeitos de cor no vídeo antes de renderizar…');
+        const completed = await finalizeVideo(current, overlay, new AbortController().signal, value => { if (mounted.current) setProgress(value); }, { bakeEffects: true });
+        current = completed.editor;
+        if (mounted.current) { setOverlay(completed.overlay); setEditor(completed.editor); }
+        setBusy(''); setProgress(null);
+      }
+      await enfileirar({ modulo, alvoId: id, nome: current.nome, engine: getStudioSettings().motor ?? "ffmpeg", editorId: current.id });
       toast.success("Envio confirmado. O servidor renderiza todas as camadas mesmo com o navegador fechado.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao enviar a renderização"); }
     finally { setSending(false); }
@@ -399,7 +396,7 @@ function VideoEditor() {
     <AppShell title={`Vídeo editor · ${editor.nome}`} actions={<>
       <Link to={backTo} params={{ id }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"><ArrowLeft className="h-4 w-4" />Voltar à prévia</Link>
       {modulo==='overlay'&&overlay?.status!=='pronto'&&<Button onClick={()=>void createOverlays()} disabled={!!busy||recording||sending||originalActive}><Wand2/>{busy==='overlays'?'Criando…':'Criar overlays'}</Button>}
-      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !sameEffects(editor.efeitosVideo, editor.efeitosAplicados) || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{sending ? "Enviando…" : "Renderizar vídeo"}</Button>
+      <Button onClick={render} disabled={sending || recording || !!busy || !!editor.videoDirty || !!editor.tracks.find(t => t.originalVideo && !t.oculto) || (modulo === 'overlay' && overlay?.status !== 'pronto')}>{sending ? <Loader2 className="animate-spin" /> : <Film />}{busy === 'efeitos' ? `Aplicando efeitos · ${Math.round(progress ?? 0)}%` : sending ? "Enviando…" : "Renderizar vídeo"}</Button>
     </>}>
       <RenderStatus alvoId={id} />
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -439,7 +436,7 @@ function VideoEditor() {
           </EditorToolPanel>
 
           {modulo === 'overlay' && info?.localInstallation && <EditorToolPanel id="efeitos" title="Efeitos de vídeo" icon={SunMedium} open={openTool==='efeitos'} onOpen={setOpenTool} status={busy==='efeitos'?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
-            <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} onApply={() => void applyLook()} />
+            <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} />
           </EditorToolPanel>}
 
           <EditorToolPanel id="volume" title="Volume da camada" icon={Volume2} open={openTool==='volume'} onOpen={setOpenTool}>

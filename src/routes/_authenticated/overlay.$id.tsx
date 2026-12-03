@@ -17,6 +17,8 @@ import { enfileirar } from "@/lib/queue";
 import { prepareSceneHtml } from "@/lib/sceneLayout";
 import { AutoCutStatus } from '@/components/editor/AutoCutStatus';
 import { getOrCreateEditor } from '@/lib/editor';
+import { finalizeVideo } from '@/lib/finalizeVideo';
+import { sameEffects } from '@/lib/videoEffects';
 import { createOverlaysFromEditor } from '@/lib/createOverlaysFromEditor';
 import { useAutoContinue } from '@/hooks/use-auto-continue';
 import { activeOverlay, startOverlayProduction, stopOverlayProduction, watchOverlay } from '@/lib/overlayProduction';
@@ -154,6 +156,13 @@ function OverlayEditor() {
     if (!p) return;
     setSrv(true);
     try {
+      // Color effects are a live preview in the editor; bake them into the video right before rendering.
+      const ed = await getOrCreateEditor('overlay', p.id);
+      if (!sameEffects(ed.efeitosVideo, ed.efeitosAplicados)) {
+        toast.info("Aplicando os efeitos de cor no vídeo antes de renderizar…");
+        const done = await finalizeVideo(ed, p, new AbortController().signal, () => {}, { bakeEffects: true });
+        setP({ ...done.overlay });
+      }
       await enfileirar({ modulo: "overlay", alvoId: p.id, nome: p.nome, engine: getStudioSettings().motor ?? "ffmpeg" });
       toast.success("Envio confirmado. Pode fechar o navegador; o servidor continua renderizando.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao enviar"); }

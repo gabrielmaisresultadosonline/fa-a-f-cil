@@ -1,14 +1,13 @@
-import { Loader2, Minus, Plus, RotateCcw, SunMedium } from "lucide-react";
+import { Loader2, Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EFFECT_LIMITS, FILTER_LABELS, NEUTRAL_EFFECTS, VIDEO_FILTERS, isNeutral, normalizeEffects, sameEffects, type VideoEffects, type VideoFilter } from "@/lib/videoEffects";
+import { EFFECT_LIMITS, FILTER_LABELS, NEUTRAL_EFFECTS, VIDEO_FILTERS, isNeutral, normalizeEffects, type VideoEffects, type VideoFilter } from "@/lib/videoEffects";
 
-/** Brightness, contrast, saturation, exposure and color filter; preview is live, applying bakes locally. */
-export function VideoEffectsPanel({ value, applied, disabled, applying, progress, onChange, onApply }: {
+/** Brightness, contrast, saturation, exposure and color filter; live preview only, baked automatically at render time. */
+export function VideoEffectsPanel({ value, disabled, applying, progress, onChange }: {
   value?: VideoEffects | undefined; applied?: VideoEffects | undefined; disabled: boolean; applying: boolean; progress: number | null;
-  onChange: (next: VideoEffects) => void; onApply: () => void;
+  onChange: (next: VideoEffects) => void;
 }) {
   const v = normalizeEffects(value);
-  const pending = !sameEffects(v, applied);
   const slider = (key: "brilho" | "contraste" | "saturacao", label: string, show: (n: number) => string) => (
     <label className="grid gap-1 text-xs">
       <span className="flex justify-between"><span>{label}</span><span className="font-mono text-muted-foreground">{show(v[key])}</span></span>
@@ -37,9 +36,8 @@ export function VideoEffectsPanel({ value, applied, disabled, applying, progress
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={disabled || !pending} onClick={onApply}>{applying ? <Loader2 className="animate-spin" /> : <SunMedium />}{applying ? `Aplicando · ${Math.round(progress ?? 0)}%` : "Aplicar no vídeo"}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={disabled || isNeutral(v)} onClick={() => onChange(NEUTRAL_EFFECTS)}><RotateCcw />Sem efeitos</Button>
-        <span className="text-xs text-muted-foreground">{pending ? "Prévia ao vivo. Aplique para usar na renderização." : isNeutral(v) ? "Vídeo sem efeitos." : "Efeitos aplicados ao vídeo."}</span>
+        <span className="text-xs text-muted-foreground">{applying ? <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Aplicando no vídeo · {Math.round(progress ?? 0)}%</span> : isNeutral(v) ? "Vídeo sem efeitos." : "Prévia ao vivo. Os efeitos entram no vídeo automaticamente ao renderizar."}</span>
       </div>
     </div>
   );

@@ -59,10 +59,11 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
 }
 
 /** Bake only completed local edits; generation and rendering consume this same saved MP4. */
-export async function finalizeVideo(editor: EditorProject, p: OverlayProject, signal: AbortSignal, onProgress: (n: number) => void) {
+/** Color effects stay a live preview while editing; pass bakeEffects only right before the final render. */
+export async function finalizeVideo(editor: EditorProject, p: OverlayProject, signal: AbortSignal, onProgress: (n: number) => void, opts: { bakeEffects?: boolean } = {}) {
   const cutPending = !!editor.videoDirty;
-  const look = normalizeEffects(editor.efeitosVideo);
-  const lookPending = !sameEffects(look, editor.efeitosAplicados);
+  const look = opts.bakeEffects ? normalizeEffects(editor.efeitosVideo) : normalizeEffects(undefined);
+  const lookPending = opts.bakeEffects ? !sameEffects(look, editor.efeitosAplicados) : false;
   if (!cutPending && !lookPending) return { editor, overlay: p };
   const withLook = !isNeutral(look);
   const cutShare = withLook ? 60 : 95;
