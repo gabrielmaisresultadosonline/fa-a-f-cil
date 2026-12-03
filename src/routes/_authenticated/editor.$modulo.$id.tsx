@@ -350,6 +350,14 @@ function VideoEditor() {
     finally{cutController.current=null;setBusy('');setProgress(null);}
   }
 
+  async function removeOverlay(overlayId: string) {
+    if (!overlay || busy) return;
+    const next: OverlayProject = { ...overlay, overlays: overlay.overlays.filter(o => o.id !== overlayId) };
+    setOverlay(next);
+    try { await saveOverlay(next); toast.success('Overlay excluído. A renderização usará só os overlays que ficaram.'); }
+    catch (e) { setOverlay(overlay); toast.error(e instanceof Error ? e.message : 'Não foi possível excluir o overlay.'); }
+  }
+
   async function render() {
     if (!editor) return;
     pause(); setSending(true);
@@ -418,7 +426,7 @@ function VideoEditor() {
             <Button variant="outline" size="sm" disabled={!selected} onClick={removeSelected} className="text-destructive"><Trash2 />Remover</Button>
             <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">Zoom<input aria-label="Zoom da linha do tempo" type="range" min={4} max={80} value={px} onChange={(e) => setPx(Number(e.target.value))} className="w-24 accent-primary" /></label>
           </div>
-          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClip={selectClip} onSelectTrack={setSelectedTrack} onSeek={seek} onChange={changeFromTimeline} peaks={peaks} disabled={!!busy||originalActive} />
+          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClip={selectClip} onSelectTrack={setSelectedTrack} onSeek={seek} onChange={changeFromTimeline} peaks={peaks} disabled={!!busy||originalActive} {...(modulo==='overlay'&&overlay?.status==='pronto'?{overlays:overlay.overlays,onRemoveOverlay:removeOverlay}:{})} />
           {modulo==='overlay'&&<div className="flex flex-wrap gap-3">{videoClips(editor).map(c=><label key={c.id} className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar ${c.nome}`} disabled={!!busy||originalActive} checked={selectedClips.includes(c.id)} onChange={()=>selectClip(c.id,true)}/>{c.nome}</label>)}</div>}
           <p className="text-xs text-muted-foreground">Com Seleção, arraste o clipe para mover e suas bordas para aparar. Com Corte, clique no ponto desejado para dividir. Para excluir, selecione e clique em Remover ou pressione Delete/Backspace. Espaço reproduz e pausa.</p>
         </div>

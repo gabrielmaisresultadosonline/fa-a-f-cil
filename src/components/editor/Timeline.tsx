@@ -1,14 +1,16 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Waveform } from "./Waveform";
-import { Music2, Video, Volume2, VolumeX, Waves, Mic2, AudioLines } from "lucide-react";
+import { Music2, Video, Sparkles, X, Volume2, VolumeX, Waves, Mic2, AudioLines } from "lucide-react";
 import { moveClipTo, splitClip, trimClipTo, updateTrack, type EditorClip, type EditorProject, type EditorTrack } from "@/lib/editor";
 import { Button } from '@/components/ui/button';
 import { splitVideo, trimVideo } from '@/lib/videoEdits';
+import type { Overlay } from '@/lib/overlays';
 
 interface DragState { id: string; mode: "move" | "inicio" | "fim"; x: number; clip: EditorClip; started: boolean }
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
 
-export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {}, disabled=false }: {
+export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {}, disabled=false, overlays, onRemoveOverlay }: {
+  overlays?: Overlay[]; onRemoveOverlay?: (id: string) => void;
   disabled?: boolean; selectedClips?: string[];
   peaks?: Record<string, Float32Array>;
   project: EditorProject; time: number; px: number; tool: "select" | "cut";
@@ -83,6 +85,18 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
             <span className="pointer-events-none absolute -bottom-1 top-0 z-30 w-px bg-primary" style={{ left: time * px }}><span className="absolute -left-1.5 top-0 h-2.5 w-3 rounded-sm bg-primary" /></span>
           </div>
         </div>
+        {overlays && overlays.length > 0 && <div className="flex h-16 border-b border-border" aria-label="Camada de overlays">
+          <div className="sticky left-0 z-20 flex w-36 shrink-0 items-center gap-2 border-r border-border bg-card px-2 sm:w-44 sm:px-3">
+            <Sparkles className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0"><span className="block truncate text-xs font-medium">Overlays</span><span className="block text-[10px] text-muted-foreground">{overlays.length} overlay(s)</span></span>
+          </div>
+          <div className="relative bg-background/40" style={{ width: laneWidth }}>
+            {overlays.map((o, i) => { const label = o.texto || o.tipo || `Overlay ${i + 1}`; return <div key={o.id} title={label} className="group absolute inset-y-2 flex min-w-3 items-center overflow-hidden rounded-md border border-primary/50 bg-primary/15 text-[11px]" style={{ left: o.inicio * px, width: Math.max(12, (o.fim - o.inicio) * px) }}>
+              <button type="button" className="min-w-0 flex-1 truncate px-2 text-left font-medium text-foreground" onClick={() => onSeek(o.inicio)}>{label}</button>
+              {onRemoveOverlay && <button type="button" disabled={disabled} aria-label={`Excluir overlay ${label}`} onClick={() => onRemoveOverlay(o.id)} className="mr-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive disabled:opacity-40"><X className="h-3.5 w-3.5" /></button>}
+            </div>; })}
+            <span className="pointer-events-none absolute inset-y-0 z-30 w-px bg-primary/80" style={{ left: time * px }} />
+          </div>
+        </div>}
         {project.tracks.map((track) => {
           const Icon = icons[track.tipo];
           return (
