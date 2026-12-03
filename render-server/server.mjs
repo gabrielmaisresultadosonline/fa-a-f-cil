@@ -21,6 +21,7 @@ import { Tutorials, publicTutorials } from './tutorials.mjs';
 import { streamDesktopInstaller } from './desktop-installer.mjs';
 import { fitNarration } from './narration.mjs';
 import { youtubeFailureKind } from './youtube.mjs';
+import { renderDimensions, normalizationFilter, encodingProgress } from './render-profile.mjs';
 const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 
 const PORT = Number(process.env.PORT || 4400);
@@ -35,7 +36,7 @@ function run(cmd, args, cwd, onOutput) {
   return new Promise((res, rej) => {
     const p = spawn(cmd, args, { cwd, shell: process.platform === "win32" });
     let err = "";
-    p.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); });
+    p.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); if (onOutput) onOutput(String(d)); });
     p.stdout.on("data", (d) => { if (onOutput) onOutput(String(d)); else process.stdout.write(d); });
     p.on("error", rej);
     p.on("close", (c) => (c === 0 ? res() : rej(new Error(`${cmd} saiu com código ${c}\n${err.slice(-2000)}`))));
@@ -68,7 +69,7 @@ async function renderOverlayFrames(browser, ov, i, m, dir, onFrame) {
         else if (window.gsap) { window.gsap.globalTimeline.pause(); window.gsap.globalTimeline.time(t0 + t, false); }
         for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000; }
       }, t, t0);
-      await page.screenshot({ path: join(out, `${String(f).padStart(5, "0")}.png`), omitBackground: true });
+      await page.screenshot({ path: join(out, `${String(f).padStart(5, "0")}.png`), omitBackground: true, optimizeForSpeed: true });
       onFrame();
     }
     return out;
@@ -183,18 +184,18 @@ tl.set({}, {}, ${m.duracao});window.__timelines=window.__timelines||{};window.__
   });
   if (!frames.length) { await rename(base, out); return out; }
   progress(90, "Aplicando camadas com transparência");
-  await run("ffmpeg", ["-y", "-i", base, ...frames.flatMap((f) => ["-framerate", String(m.fps), "-i", join(f, "%05d.png")]), "-filter_complex_threads", "1", "-filter_complex", overlayChain(m, frames.length), "-map", `[b${frames.length}]`, "-map", "0:a?", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-t", String(m.duracao), "-movflags", "+faststart", out], dir);
+  await run("ffmpeg", ["-y", "-i", base, ...frames.flatMap((f) => ["-framerate", String(m.fps), "-i", join(f, "%05d.png")]), "-filter_complex_threads", "1", "-filter_complex", overlayChain(m, frames.length), "-map", `[b${frames.length}]`, "-map", "0:a?", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-t", String(m.duracao), "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out], dir, encodingProgress(m.duracao, 90, 9, progress, "Aplicando camadas com transparência"));
   await rm(base, { force: true });
   return out;
 }
 
 // Reescreve a entrada em taxa de quadros fixa com áudio e vídeo alinhados a partir do zero.
 // Vídeos de celular (taxa variável ou trilhas com início diferente) atrasavam o áudio no MP4.
-async function normalizeInput(video, m, dir) {
+async function normalizeInput(video, m, dir, progress) {
   const tmp = join(dir, "input-sync.mp4");
-  const args = ["-y", "-i", video, "-map", "0:v:0", "-vf", `fps=${m.fps}:start_time=0,setpts=N/(${m.fps}*TB)`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
+  const args = ["-y", "-i", video, "-map", "0:v:0", "-vf", normalizationFilter(m), "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"];
   if (await temAudio(video)) args.push("-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0", "-c:a", "aac", "-b:a", "256k");
-  await run("ffmpeg", [...args, "-avoid_negative_ts", "make_zero", tmp], dir);
+  await run("ffmpeg", [...args, "-avoid_negative_ts", "make_zero", "-progress", "pipe:1", "-nostats", tmp], dir, encodingProgress(m.duracao, 3, 2, progress, "Preparando vídeo até Full HD"));
   await rm(video, { force: true }); await rename(tmp, video);
 }
 
@@ -207,7 +208,9 @@ function cors(req,res) {
   res.setHeader("Access-Control-Allow-Private-Network", "true");
 }
 
-const queue = new RenderQueue(DATA_DIR, async (m, dir, progress) => {
+const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
+  // Also cap retained manifests when retrying or recovering old jobs.
+  const m = { ...manifest, ...renderDimensions(manifest.largura, manifest.altura) };
   await assertDesktopLicense(m.userId);
   const video = join(dir, "input.mp4");
   const exists = (path) => stat(path).then(() => true, () => false);
@@ -215,7 +218,7 @@ const queue = new RenderQueue(DATA_DIR, async (m, dir, progress) => {
   try {
     if (!(await exists(video))) await run("ffmpeg", ["-y", "-f", "lavfi", "-i", `color=c=black:s=${m.largura}x${m.altura}:d=${m.duracao}:r=${m.fps}`, "-c:v", "libx264", "-pix_fmt", "yuv420p", video], dir);
     progress(3, "Sincronizando áudio e vídeo");
-    await normalizeInput(video, m, dir);
+    await normalizeInput(video, m, dir, progress);
     let sfx = await exists(join(dir, "sfx.wav")) ? join(dir, "sfx.wav") : null;
     browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox"] });
     const frames = [];
@@ -228,6 +231,8 @@ const queue = new RenderQueue(DATA_DIR, async (m, dir, progress) => {
         if (Date.now() - last > 500 || done === totalFrames) { last = Date.now(); progress(5 + 70 * done / totalFrames, `Quadros ${done}/${totalFrames}`); }
       }));
     }
+    // HyperFrames starts its own browser; release the overlay browser first.
+    await browser.close(); browser = undefined;
     progress(75, "Preparando MP4");
     if (m.audio) { progress(75, "Mixando camadas de áudio"); sfx = await mixEditorAudio(m, dir, video); }
     if (m.engine === "hyperframes") await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio);

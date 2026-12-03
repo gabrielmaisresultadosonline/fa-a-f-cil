@@ -189,3 +189,9 @@
 - [x] Saudação, suporte WhatsApp e página de registros locais ao vivo; conferidos com conta temporária e dados locais simulados em 390/1280px
 - [x] Ajustar execução do PowerShell no YouTube nativo e registrar falhas sem sessões; 54 testes focados e 3 testes do pacote passaram
 - [ ] Validar download real do YouTube, licença e limpeza no Windows — depende de ATUALIZAR e do PC do cliente; diagnóstico real da falha anterior ainda não fornecido
+
+## Renderização localhost até Full HD
+- [x] Limitar saída e processamento a Full HD, preservando formato e overlays; reduzir a entrada antes do HyperFrames e liberar navegador de camadas antes de iniciar outro
+- [x] Verificar execução independente da página e progresso de codificação; acompanhar normalização e aplicação final pelo tempo codificado, ler saída dos dois canais
+- [x] 21 testes passaram: limites, fila persistente, recuperação e 3 MP4s reais (4K paisagem/retrato e HD) com áudio alinhado; navegador confirmou layouts originais reduzidos e centralizados
+- [ ] Medir o caso IMG_1760.MOV no Windows — arquivo não anexado e PC inacessível; aplicar ATUALIZAR e reenviar a renderização para usar o novo limite
