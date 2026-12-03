@@ -1,7 +1,7 @@
 # Roadmap MotionMRO
 ## Overlays sem reprovação automática
 - [x] Remover aprovação visual e segunda geração automática do Overlay; salvar cada animação e continuar a lista, mantendo revisão posterior no editor e proteção de enquadramento
-- [ ] Testar conclusão dos 20 overlays sem bloqueio visual e preservação dos já salvos
+- [x] 13 testes passaram: conclusão dos 20 overlays sem bloqueio visual, preservação dos já salvos, retomada sem duplicação e regeneração sem nova chamada automática; código verificado sem erros
 - [ ] Confirmar criação com o vídeo real no Windows — depende de ATUALIZAR no PC e token do cliente
 ## Autorização permanente de exemplos
 - [x] Manter Publicação de exemplos sempre autorizada, sem aviso de conexão ou atualização manual; Admin continua moderando a vitrine
