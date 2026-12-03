@@ -130,11 +130,10 @@ try {
     Remove-Item $d -Recurse -Force
     Remove-Item (Join-Path $tools 'pgsql\pgAdmin 4'), (Join-Path $tools 'pgsql\StackBuilder'), (Join-Path $tools 'pgsql\doc') -Recurse -Force -ErrorAction SilentlyContinue
   }
-  Set-InstallStage 'Preparando PostgREST'
-  if (-not (Test-TrustedDirectory (Join-Path $tools 'postgrest'))) {
-    $f = Join-Path $tools 'postgrest.zip'; Get-Verified 'https://github.com/PostgREST/postgrest/releases/download/v16.6/postgrest-v16.6-windows-x86-64.zip' $f '77c9e51d7c177a8e1a1e7399f1c43ebecd4c0a895c231b58a3e524a87df115ea' 'PostgREST'
-    Expand-Fresh $f (Join-Path $tools 'postgrest')
-  }
+  # The REST API now runs inside node.exe (native/rest.mjs). postgrest.exe was unsigned and Smart App
+  # Control blocked it on some PCs; remove a copy left by older versions so it can never be started.
+  $oldRest = Join-Path $tools 'postgrest'
+  if (Test-Path -LiteralPath $oldRest) { Remove-Item -LiteralPath $oldRest -Recurse -Force -ErrorAction SilentlyContinue }
   Set-InstallStage 'Preparando FFmpeg'
   if (-not (Test-TrustedDirectory (Join-Path $tools 'ffmpeg\bin'))) {
     Write-Host 'Baixando FFmpeg...'
@@ -163,15 +162,6 @@ try {
   $env:MRO_TOOLS_DIR = $tools
   Assert-InstalledTools $tools
   Set-LocalCommunication (Join-Path $tools 'node.exe')
-  # PostgREST loads libpq.dll and its OpenSSL/zlib DLLs from PostgreSQL's bin folder; prove it opens before starting services.
-  $pgrst = Join-Path $tools 'postgrest\postgrest.exe'
-  $savedPath = $env:Path; $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  $env:Path = "$(Join-Path $tools 'pgsql\bin');$env:Path"
-  try { & $pgrst --version *> $null } catch { }
-  $pgrstExit = $LASTEXITCODE; $env:Path = $savedPath; $ErrorActionPreference = $savedPref
-  if ($pgrstExit -eq -1073741515) { throw "O PostgREST não abriu: falta um arquivo DLL. Confira se a pasta $tools\pgsql\bin existe e execute ATUALIZAR novamente." }
-  if ($pgrstExit -ne 0) { throw "O PostgREST não abriu (código $pgrstExit). Execute ATUALIZAR novamente." }
-  Write-Host 'PostgREST verificado.'
   $env:MRO_BUN = Join-Path $tools 'bun.exe'
   $env:PUPPETEER_CACHE_DIR = Join-Path $state 'puppeteer'
   Set-Location $app
@@ -288,9 +278,9 @@ try {
     Start-Sleep -Seconds 2
   }
   if (-not $health -or $health.local -ne 'ok') {
-    if ($health) { Write-Host "Diagnóstico: gateway=$($health.gateway) | postgrest=$($health.postgrest) | banco=$($health.banco)" -ForegroundColor Yellow }
+    if ($health) { Write-Host "Diagnóstico: gateway=$($health.gateway) | banco=$($health.banco)" -ForegroundColor Yellow }
     Show-MotionMROLogs $state
-    throw "O serviço local de dados não iniciou. Os registros estão em $state\logs (postgrest.log e gateway.log)."
+    throw "O serviço local de dados não iniciou. Os registros estão em $state\logs (gateway.log e postgres.log)."
   }
   if ($health.dominio -ne 'ok') { Write-Host 'Aviso: sem conexão com https://motionmro.com.br agora. O login precisa de internet para validar sua conta.' -ForegroundColor Yellow }
   # The studio must be this installation's production build, never a developer server left open on the PC.

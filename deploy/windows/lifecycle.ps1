@@ -52,7 +52,7 @@ function Assert-MotionMROPortsFree([int[]]$Ports) {
   }
 }
 function Show-MotionMROLogs([string]$State) {
-  $files = @((Join-Path $State 'logs\postgrest.log'), (Join-Path $State 'logs\gateway.log'), (Join-Path $State 'logs\bridge.log'), (Join-Path $State 'postgres.log'))
+  $files = @((Join-Path $State 'logs\gateway.log'), (Join-Path $State 'logs\bridge.log'), (Join-Path $State 'postgres.log'))
   foreach ($file in $files) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { Write-Host "--- $(Split-Path $file -Leaf): ainda não existe ---"; continue }
     Write-Host "--- Últimas linhas de $(Split-Path $file -Leaf) ---" -ForegroundColor Yellow

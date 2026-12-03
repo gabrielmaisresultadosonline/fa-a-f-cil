@@ -73,8 +73,9 @@ async function localReady(){const r=await fetch(db.url+'/rest/v1/app_settings?se
 // Names which local piece is down so installer and support see the real cause, never secrets.
 async function probe(url){try{return (await fetch(url,{signal:AbortSignal.timeout(4000)})).status;}catch{return 0;}}
 async function localParts(){
-  const [gateway,postgrest]=await Promise.all([probe(db.url+'/rest/v1/'),probe(`http://127.0.0.1:${PORTS.postgrest}/`)]);
-  return {gateway:gateway?'ok':'parado',postgrest:!postgrest?'parado':postgrest===503?'sem banco':'ok',banco:!postgrest?'desconhecido':postgrest===503?'indisponível':'ok'};
+  // The REST API now runs inside the gateway (no postgrest.exe); a 503 from it means the database is down.
+  const [gateway,banco]=await Promise.all([probe(db.url+'/rest/v1/'),fetch(db.url+'/rest/v1/app_settings?select=id&limit=1',{headers:{apikey:db.service,Authorization:`Bearer ${db.service}`},signal:AbortSignal.timeout(4000)}).then(r=>r.status,()=>0)]);
+  return {gateway:gateway?'ok':'parado',banco:!banco?'desconhecido':banco===503?'indisponível':banco<500?'ok':'erro'};
 }
 async function centralReachable(){try{const r=await fetch(origin+'/',{method:'HEAD',signal:AbortSignal.timeout(8000)});return r.status<500;}catch{return false;}}
 async function sync(){

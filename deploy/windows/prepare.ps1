@@ -165,7 +165,7 @@ function Test-TrustedDirectory([string]$Directory) {
 }
 function Assert-InstalledTools([string]$Tools) {
   Set-InstallStage 'Validando integridade e execução dos componentes obrigatórios'
-  foreach ($relative in @('node.exe','bun.exe','pgsql\bin\postgres.exe','pgsql\bin\pg_ctl.exe','postgrest\postgrest.exe','ffmpeg\bin\ffmpeg.exe')) {
+  foreach ($relative in @('node.exe','bun.exe','pgsql\bin\postgres.exe','pgsql\bin\pg_ctl.exe','ffmpeg\bin\ffmpeg.exe')) {
     $file = Join-Path $Tools $relative
     if (-not (Test-TrustedExecutable $file)) { throw "Ferramenta sem integridade confirmada: $relative. Execute ATUALIZAR para baixar uma cópia oficial." }
   }
@@ -180,7 +180,7 @@ function Assert-InstalledTools([string]$Tools) {
   $previous = $env:Path
   try {
     $env:Path = "$(Join-Path $Tools 'pgsql\bin');$previous"
-    foreach ($relative in @('node.exe','bun.exe','pgsql\bin\postgres.exe','postgrest\postgrest.exe','ffmpeg\bin\ffmpeg.exe')) {
+    foreach ($relative in @('node.exe','bun.exe','pgsql\bin\postgres.exe','ffmpeg\bin\ffmpeg.exe')) {
       $arg = '--version'; if ($relative -like 'ffmpeg*') { $arg = '-version' }
       Invoke-InstallCommand (Join-Path $Tools $relative) $arg "Verificação de $relative"
     }
@@ -192,5 +192,5 @@ function Set-LocalCommunication([string]$Node) {
   $name = 'MotionMRO-Loopback-Node'
   Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
   New-NetFirewallRule -Name $name -DisplayName 'MotionMRO localhost' -Direction Inbound -Action Allow -Enabled True -Profile Any -Program $Node -Protocol TCP -LocalAddress 127.0.0.1 -RemoteAddress 127.0.0.1 -LocalPort @(8085,4410,54321,54380,54340) | Out-Null
-  Write-PreparationLog 'Comunicação Node autorizada somente em 127.0.0.1:8085,4410,54321,54380,54340; PostgreSQL/PostgREST usam loopback, sem abertura à rede. Regras de bloqueio da empresa não são contornadas.'
+  Write-PreparationLog 'Comunicação Node autorizada somente em 127.0.0.1:8085,4410,54321,54380,54340; PostgreSQL usa loopback, sem abertura à rede. Regras de bloqueio da empresa não são contornadas.'
 }
