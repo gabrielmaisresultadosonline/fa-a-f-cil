@@ -45,7 +45,7 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
   const selected = removeRedundantRetakes(transcript, finalReview.selected);
   const duration = p.originalDuration ?? p.duracao;
   const ranges = planCutRanges(transcript, selected, duration);
-  p.log.push({t:Date.now(),msg:`Cortes revisados antes da execução: ${transcript.length} trechos ouvidos; ${selected.length} mantidos; ${transcript.length - selected.length} descartados; ${ranges.length} cortes. Tentativas repetidas comparadas e frases preservadas.`});
+  p.log.push({t:Date.now(),msg:`Cortes revisados antes da execução: ${transcript.length} trechos ouvidos; ${selected.length} mantidos; ${transcript.length - selected.length} descartados; ${ranges.length} cortes. Margem de 1 segundo antes de cada trecho; tentativas repetidas comparadas e frases preservadas.`});
   report({ fase: 'Enviando para cortar neste computador…', progresso: 0, concluidos: 0, ranges });
   // Plan line + raw video, streamed to disk by the local server (same format as finalizeVideo).
   const body = new Blob([JSON.stringify({ cuts: ranges }) + '\n', source], { type: 'application/octet-stream' });
