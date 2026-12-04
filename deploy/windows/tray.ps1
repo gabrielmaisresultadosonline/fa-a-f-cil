@@ -1,6 +1,7 @@
 ﻿# MotionMRO tray: keeps the local services alive until the user picks "Encerrar" on the clock icon.
 param([Parameter(Mandatory)][string]$Tools, [Parameter(Mandatory)][string]$State, [Parameter(Mandatory)][string]$App)
 $ErrorActionPreference = 'Stop'
+trap { try { Add-Content -LiteralPath (Join-Path $State 'logs\tray.log') -Value "$(Get-Date -Format s) ERRO: $($_.Exception.Message)" } catch {}; break }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $created = $false
 $mutex = New-Object Threading.Mutex($true, 'Local\MotionMRO-Tray', [ref]$created)
@@ -26,7 +27,12 @@ function Start-Services {
   if (Test-SupervisorRunning) { return }
   Write-TrayLog 'Iniciando servidor local.'
   $env:MRO_TOOLS_DIR = $Tools; $env:MRO_STATE_DIR = $State
-  Start-Process -FilePath $node -ArgumentList ('"' + $supervisor + '"') -WorkingDirectory $App -WindowStyle Hidden | Out-Null
+  # CREATE_NO_WINDOW: Windows Terminal ignores -WindowStyle Hidden and would open a closable tab owning the server.
+  $psi = New-Object Diagnostics.ProcessStartInfo
+  $psi.FileName = $node; $psi.Arguments = '"' + $supervisor + '"'; $psi.WorkingDirectory = $App
+  $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables['MRO_TOOLS_DIR'] = $Tools; $psi.EnvironmentVariables['MRO_STATE_DIR'] = $State
+  [void][Diagnostics.Process]::Start($psi)
 }
 function Stop-Services {
   Write-TrayLog 'Encerrando servidor local a pedido do usuário.'

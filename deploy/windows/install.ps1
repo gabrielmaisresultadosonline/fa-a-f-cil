@@ -256,7 +256,9 @@ try {
   # The task runs the clock-area icon, which starts the services and keeps them alive until "Encerrar".
   $tray = Join-Path $app 'deploy\windows\tray.ps1'
   $q = { param($v) "'" + $v.Replace("'", "''") + "'" }
-  $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ' + (& $q $tray) + ' -Tools ' + (& $q $tools) + ' -State ' + (& $q $state) + ' -App ' + (& $q $app) + '"')
+  $vbs = Join-Path $app 'deploy\windows\tray-launch.vbs'
+  # wscript runs the tray with no console, so no closable PowerShell/Terminal window ever owns the server.
+  $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\wscript.exe') -Argument ('//B //Nologo "' + $vbs + '" "' + $tray + '" "' + $tools + '" "' + $state + '" "' + $app + '"')
   $user = $InstallUserSid
   $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
