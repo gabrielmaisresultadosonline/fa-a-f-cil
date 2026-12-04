@@ -6,6 +6,7 @@ import { AppShell } from "@/components/motion/AppShell";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { Button } from "@/components/ui/button";
 import { DesktopLocalSettings } from "@/components/motion/DesktopLocalSettings";
+import { FaceReferenceSettings } from "@/components/motion/FaceReference";
 import { desktopRequest, type DesktopProfile } from "@/lib/desktopClient";
 import { pageHead } from "@/lib/head";
 export const Route=createFileRoute("/_authenticated/perfil")({head:()=>pageHead("Perfil local","Validade do acesso, produções e armazenamento privado do seu MotionMRO no computador."),component:Profile});
@@ -22,6 +23,7 @@ function Profile(){
       {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
       <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">{[{label:"Vídeos gerados",value:data?.generated,icon:Sparkles},{label:"MP4s renderizados",value:data?.rendered,icon:Film},{label:"Média de geração",value:data?duration(data.generationMs):null,icon:Clock},{label:"Média de renderização",value:data?duration(data.renderMs):null,icon:Clock}].map(item=><div key={item.label} className="border-t border-border py-4"><item.icon className="mb-3 h-5 w-5 text-accent"/><p className="text-sm text-muted-foreground">{item.label}</p><p className="mt-2 text-xl font-semibold">{item.value??"—"}</p></div>)}</section>
       <section className="space-y-4 border-t border-border pt-6"><h2 className="flex items-center gap-2 text-xl font-semibold"><HardDrive/>Armazenamento no PC</h2><dl className="grid gap-4 sm:grid-cols-3"><div><dt className="text-sm text-muted-foreground">Arquivos desta conta</dt><dd className="mt-1 font-semibold">{data?bytes(data.storageBytes):"—"}</dd></div><div><dt className="text-sm text-muted-foreground">MP4s que podem ser limpos</dt><dd className="mt-1 text-primary">{data?bytes(data.reclaimableBytes):"—"}</dd></div><div><dt className="text-sm text-muted-foreground">Livre no disco</dt><dd className="mt-1 font-semibold">{data?.freeBytes!=null?bytes(data.freeBytes):"—"}</dd></div></dl><Button variant="outline" disabled={busy||!data?.reclaimableBytes} onClick={()=>void clean()}><Trash2/>Limpar MP4s já enviados</Button></section>
+      <FaceReferenceSettings/>
       <DesktopLocalSettings/>
     </div>}
   </AppShell>;

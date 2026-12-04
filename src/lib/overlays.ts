@@ -5,11 +5,11 @@ import { activeOverlay, forgetOverlay, rememberOverlay } from './overlayProducti
 import type { Som } from "./sfx";
 
 export interface Segmento { inicio: number; fim: number; texto: string }
-export interface Overlay { id: string; inicio: number; fim: number; tipo: string; texto: string; posicao: string; modo?: "texto" | "escurecido" | "tela-cheia"; descricao: string; camera: string; sons?: Som[]; html?: string; buscaImagem?: string; imagens?: import('./imageSearch').ImageCredit[] }
+export interface Overlay { id: string; inicio: number; fim: number; tipo: string; texto: string; posicao: string; modo?: "texto" | "escurecido" | "tela-cheia"; descricao: string; camera: string; sons?: Som[]; html?: string; buscaImagem?: string; gerarComRosto?: string; imagens?: import('./imageSearch').ImageCredit[] }
 export interface OverlayProject {
   id: string; nome: string; criadoEm: number; atualizadoEm: number;
   generationDurationMs?: number;
-  video: Blob; largura: number; altura: number; duracao: number; sons: boolean; imagens?: boolean;
+  video: Blob; largura: number; altura: number; duracao: number; sons: boolean; imagens?: boolean; rosto?: boolean;
   transcricao?: Segmento[]; estilo?: string; observacoes?: string; overlays: Overlay[];
   cortesAutomaticos?: boolean;
   awaitingReview?: boolean;

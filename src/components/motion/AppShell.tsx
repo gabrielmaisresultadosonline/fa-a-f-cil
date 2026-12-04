@@ -63,12 +63,9 @@ export function AppShell({ children, title, actions }: { children: ReactNode; ti
     return () => { stop(); off(); };
   }, [admin]);
 
-  useEffect(() => { setMenuOpen(false); }, [location.pathname]);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const timer = window.setTimeout(() => setMenuOpen(false), 8000);
-    return () => window.clearTimeout(timer);
-  }, [menuOpen]);
+  // The expanded menu stays open across clicks and pages; only the Recolher button closes it.
+  useEffect(() => { if (localStorage.getItem("mro-menu-aberto") === "1") setMenuOpen(true); }, []);
+  useEffect(() => { localStorage.setItem("mro-menu-aberto", menuOpen ? "1" : "0"); }, [menuOpen]);
 
   return (
     <>
@@ -110,7 +107,6 @@ export function AppShell({ children, title, actions }: { children: ReactNode; ti
                 activeOptions={{ exact: true }}
                 aria-label={item.label}
                 title={menuOpen ? undefined : item.label}
-                onClick={() => setMenuOpen(false)}
                 className={`relative flex items-center gap-3 rounded-md py-3 text-sm text-muted-foreground hover:bg-sidebar-accent data-[status=active]:bg-sidebar-accent data-[status=active]:text-primary ${menuOpen ? "px-3" : "justify-center"}`}
               >
                 <item.icon className="h-4 w-4 shrink-0" />

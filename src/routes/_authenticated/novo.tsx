@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { z } from "zod";
 import { toast } from "sonner";
+import { FaceToggle } from "@/components/motion/FaceReference";
 import { AppShell } from "@/components/motion/AppShell";
 import { Button } from "@/components/ui/button";
 import { FORMATOS, getProject, saveProject, type Project, type ProjectConfig } from "@/lib/projects";
@@ -68,6 +69,7 @@ function Novo() {
             className="mt-3 w-full resize-none rounded-lg border border-input bg-card/80 p-4 text-base outline-none focus:border-primary" />
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!c.sons} onChange={(e) => setC((x) => ({ ...x, sons: e.target.checked }))} className="h-4 w-4 accent-primary" />Criar efeitos sonoros (a IA escolhe os melhores momentos)</label>
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!c.imagens} onChange={(e) => setC((x) => ({ ...x, imagens: e.target.checked }))} className="h-4 w-4 accent-primary" />Pesquisar e inserir imagens reais (a IA escolhe e anima)</label>
+          <FaceToggle checked={!!c.rosto} onChange={(v) => setC((x) => ({ ...x, rosto: v }))} />
           <div className="mt-4 space-y-3 border-t border-border pt-4"><label className="flex items-center justify-between gap-4 text-sm">Gerar narração ElevenLabs<Switch aria-label="Gerar narração ElevenLabs" checked={!!c.voz} disabled={!voices?.configured} onCheckedChange={voz => setC(x => ({ ...x, voz, voiceId: x.voiceId || voices?.voiceId || '' }))} /></label>{!voices?.configured && <p className="text-xs text-muted-foreground">ElevenLabs não configurado pela administração.</p>}{c.voz && voices?.configured && <><label className="block text-sm">Voz<select aria-label="Voz da narração" className={field} value={c.voiceId || voices.voiceId} onChange={e => setC(x => ({ ...x, voiceId: e.target.value }))}>{voices.voices.map(v => <option key={v.voice_id} value={v.voice_id}>{v.name}</option>)}</select></label><p className="text-xs text-muted-foreground">Fala contínua em {c.idioma}, ajustada a {c.duracao}s. Consumo adicional na conta ElevenLabs configurada.</p></>}</div>
           <p className="mt-2 text-xs text-muted-foreground">Só a ideia já basta: campos vazios são decididos pelo Diretor Criativo.</p>
           <p className="mt-5 text-sm text-accent">{info?.admin&&!info.localInstallation?"Produção administrativa":"Uso ilimitado durante a validade do plano"}</p>

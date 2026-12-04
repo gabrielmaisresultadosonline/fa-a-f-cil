@@ -11,6 +11,7 @@ import { validateNarration, narratorContext, narrationTooShort } from './narrati
 import { voiceOptions } from './voice.functions';
 import { findImages } from './images.functions';
 import { credits, imageBrief, insertImages, type MotionImage } from './imageSearch';
+import { faceSceneImage } from './faceReference';
 
 const meta = (p: Project, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.config.nome, modulo: "motion", etapa });
 
@@ -107,6 +108,7 @@ export async function generateScene(p: Project, i: number, ajuste?: string, inPi
   const prev = p.cenas[i - 1]; const next = p.cenas[i + 1];
   let images: MotionImage[] = [];
   if (c.imagens && cena.buscaImagem?.trim()) images = (await findImages({ data: { projectId: p.id, query: cena.buscaImagem.trim().slice(0, 120), largura: c.largura, altura: c.altura, max: 2 } })).images; if (!images.length && /\b(brasil|brazil)\b/i.test(cena.buscaImagem ?? "")) images = (await findImages({ data: { projectId: p.id, query: (cena.buscaImagem ?? "").replace(/\b(brasil|brazil)(eir[oa]s?)?\b/gi, '').trim().slice(0, 120) || (cena.buscaImagem ?? "").trim().slice(0, 120), largura: c.largura, altura: c.altura, max: 2 } })).images;
+  if (c.rosto && cena.gerarComRosto?.trim()) { const face = await faceSceneImage(p.id, cena.gerarComRosto.trim(), c.largura, c.altura); if (face) images = [face, ...images]; }
   const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}DIREÇÃO CRIATIVA:\n${p.direcao}\n\nCENA ${i + 1} de ${p.cenas.length} (duração ${cena.duracao}s):\n${JSON.stringify({ ...cena, html: undefined, htmlRejeitado: undefined, imagens: undefined }, null, 2)}\n\nCena anterior: ${prev?.titulo ?? "nenhuma (abertura)"}\nPróxima cena: ${next?.titulo ?? "nenhuma (encerramento)"}\nIdioma: ${c.idioma}. Velocidade: ${c.velocidade}. Intensidade: ${c.intensidade}.${ajuste ? `\n\nAJUSTE PEDIDO PELO USUÁRIO: ${ajuste}${cena.html ? `\n\nCÓDIGO ATUAL:\n${cena.html.slice(0, 40000)}` : ""}` : ""}`;
   let issues: string[] = [];
   let html = "";

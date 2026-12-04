@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
 import { historyOwner, overlayHistory } from '@/lib/historyQueries';
 import { Loader2, Trash2, Upload } from "lucide-react";
+import { FaceToggle } from "@/components/motion/FaceReference";
 import { AppShell } from "@/components/motion/AppShell";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ function OverlayHome() {
   const [observacoes, setObservacoes] = useState("");
   const [sons, setSons] = useState(true);
   const [imagens, setImagens] = useState(false);
+  const [rosto, setRosto] = useState(false);
   const [cortes, setCortes] = useState(false);
   const [upload, setUpload] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState("");
@@ -60,7 +62,7 @@ function OverlayHome() {
     const max=info?.localInstallation||info?.admin?600:0;
     if(Math.ceil(m.d)>max){toast.error("Duração máxima de 600 segundos por vídeo.");return;}
     const p: OverlayProject = { id: createId(), nome: nome || file.name, criadoEm: Date.now(), atualizadoEm: Date.now(), video: file,
-      largura: m.w, altura: m.h, duracao: m.d, sons, imagens, cortesAutomaticos: !!info?.localInstallation && cortes, observacoes: observacoes.trim(), overlays: [], status: "rascunho", log: [] };
+      largura: m.w, altura: m.h, duracao: m.d, sons, imagens, rosto, cortesAutomaticos: !!info?.localInstallation && cortes, observacoes: observacoes.trim(), overlays: [], status: "rascunho", log: [] };
     await saveOverlay(p, setUpload, { motivo: 'novo projeto enviado' });
     await nav({ to: "/overlay/$id", params: { id: p.id }, search: { iniciar: true } });
     } catch (error) {
@@ -84,6 +86,7 @@ function OverlayHome() {
           <textarea id="overlay-observacoes" value={observacoes} disabled={upload !== null} onChange={(e) => setObservacoes(e.target.value)} rows={4} placeholder="Ex.: usar verde e branco, títulos fortes e destacar as palavras mais importantes." className="mt-2 w-full min-w-0 resize-y rounded-md border border-input bg-background px-3 py-2 text-sm" />
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={sons} onChange={(e) => setSons(e.target.checked)} className="h-4 w-4 accent-primary" />Criar efeitos sonoros</label>
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={imagens} onChange={(e) => setImagens(e.target.checked)} className="h-4 w-4 accent-primary" />Pesquisar e inserir imagens reais</label>
+          <FaceToggle checked={rosto} onChange={setRosto} disabled={upload !== null} />
           {info?.localInstallation && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={cortes} onChange={e => setCortes(e.target.checked)} className="h-4 w-4 accent-primary" />Cortes inteligentes antes dos overlays</label>}
           <p className="mt-2 text-xs text-muted-foreground">A IA ouve toda a fala, cria overlays animados nos momentos certos, aplica movimentos de câmera no vídeo e sons (se marcado). </p>
           {duration>0&&duration<=600&&<p className="mt-4 text-sm text-accent">{duration}s · uso ilimitado durante a validade do plano</p>}

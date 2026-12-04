@@ -11,6 +11,8 @@ import { reserveGeneration,completeGeneration } from "./saas.functions";
 import { centerOverlay, directOverlayPlan } from "./overlayDirection";
 import { findImages } from './images.functions';
 import { credits, imageBrief, insertImages, type MotionImage } from './imageSearch';
+import { faceSceneImage } from './faceReference';
+import { FACE_PLAN_RULE } from './faceRule';
 
 const meta = (p: OverlayProject, etapa: string): CustoMeta => ({ projetoId: p.id, projetoNome: p.nome, modulo: "overlay", etapa });
 
@@ -57,7 +59,7 @@ export async function runOverlayPipeline(p: OverlayProject, onUpdate: (p: Overla
       signal.throwIfAborted();
       pipelineLog(`Overlay ${p.id.slice(0, 8)}: nenhum overlay salvo — planejando do zero`);
       await push("Planejando overlays, câmera e sons…");
-      const ctx = `Vídeo: ${p.largura}x${p.altura}, ${p.duracao.toFixed(1)}s.\nEfeitos sonoros: ${p.sons ? "SIM" : "não"}.\nImagens reais: ${p.imagens ? 'SIM — em overlays que ganham força com uma referência real, preencha "buscaImagem" com 2 a 5 palavras do que está sendo falado naquele trecho (pessoa, lugar, objeto ou acontecimento citado); prefira imagens do Brasil incluindo "Brasil" ou o lugar brasileiro quando combinar; senão ""' : 'não'}.\n\nTRANSCRIÇÃO:\n${p.transcricao.map((s) => `[${s.inicio}-${s.fim}] ${s.texto}`).join("\n")}${observationBrief(p)}`;
+      const ctx = `Vídeo: ${p.largura}x${p.altura}, ${p.duracao.toFixed(1)}s.\nEfeitos sonoros: ${p.sons ? "SIM" : "não"}.\nImagens reais: ${p.imagens ? 'SIM — em overlays que ganham força com uma referência real, preencha "buscaImagem" com 2 a 5 palavras do que está sendo falado naquele trecho (pessoa, lugar, objeto ou acontecimento citado); prefira imagens do Brasil incluindo "Brasil" ou o lugar brasileiro quando combinar; senão ""' : 'não'}.${p.rosto ? `\n${FACE_PLAN_RULE}` : ""}\n\nTRANSCRIÇÃO:\n${p.transcricao.map((s) => `[${s.inicio}-${s.fim}] ${s.texto}`).join("\n")}${observationBrief(p)}`;
       const r = await callAgent({ agente: "overlay_plano", contexto: ctx, largura: p.largura, altura: p.altura }, meta(p, "Planejamento de overlays"));
       const j = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { estilo: string; overlays: Omit<Overlay, "id">[] };
       p.estilo = j.estilo;
@@ -102,6 +104,7 @@ export async function generateOverlay(p: OverlayProject, i: number, ajuste?: str
   if(!inPipeline)await reserveGeneration({data:{projectId:p.id,seconds:Math.ceil(p.duracao)}});
   let images: MotionImage[] = [];
   if (p.imagens && o.buscaImagem?.trim()) { onProgress?.({ percent: 5, stage: 'Pesquisando imagens…' }); images = (await findImages({ data: { projectId: p.id, query: o.buscaImagem.trim().slice(0, 120), largura: p.largura, altura: p.altura, max: 2 } })).images; if (!images.length && /\b(brasil|brazil)\b/i.test(o.buscaImagem ?? "")) images = (await findImages({ data: { projectId: p.id, query: (o.buscaImagem ?? "").replace(/\b(brasil|brazil)(eir[oa]s?)?\b/gi, '').trim().slice(0, 120) || (o.buscaImagem ?? "").trim().slice(0, 120), largura: p.largura, altura: p.altura, max: 2 } })).images; }
+  if (p.rosto && o.gerarComRosto?.trim()) { onProgress?.({ percent: 8, stage: 'Gerando imagem com o seu rosto…' }); const face = await faceSceneImage(p.id, o.gerarComRosto.trim(), p.largura, p.altura); if (face) images = [face, ...images]; }
   const ctx = `${images.length ? `${imageBrief(images)}\n\n` : ""}ESTILO: ${p.estilo}\n\nOVERLAY (duração ${(o.fim - o.inicio).toFixed(2)}s):\n${JSON.stringify({ ...o, html: undefined, htmlRejeitado: undefined, imagens: undefined }, null, 2)}${observationBrief(p)}${ajuste ? `\n\nAJUSTE PEDIDO: ${ajuste}${o.html ? `\n\nCÓDIGO ATUAL:\n${o.html.slice(0, 30000)}` : ""}` : ""}`;
   // Appearance is reviewed by the customer after creation, never a production gate.
   onProgress?.({ percent: 15, stage: "Gerando animação…" });

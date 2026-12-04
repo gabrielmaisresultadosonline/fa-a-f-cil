@@ -20,6 +20,8 @@ export interface Scene {
   sons?: Som[];
   narracao?: string;
   buscaImagem?: string;
+  /** Set by the planner when this scene needs a person: generated with the customer's saved face. */
+  gerarComRosto?: string;
   imagens?: import('./imageSearch').ImageCredit[];
   audio?: Blob;
   html?: string;
@@ -43,6 +45,8 @@ export interface ProjectConfig {
   voz?: boolean;
   voiceId?: string;
   imagens?: boolean;
+  /** Customer allowed images generated with their saved face. */
+  rosto?: boolean;
 }
 
 export interface Project {
