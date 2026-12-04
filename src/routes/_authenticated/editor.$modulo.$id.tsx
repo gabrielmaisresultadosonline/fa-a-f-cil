@@ -218,7 +218,7 @@ function VideoEditor() {
     const project = editorRef.current; if (!project?.narracaoRoteiro?.trim() || busy) return;
     pause(); setBusy('narracao-voz');
     try {
-      const blob = await voiceNarration(project, project.narracaoRoteiro);
+      const blob = await voiceNarration(project, project.narracaoRoteiro, overlay, motion);
       const seconds = await audioDuration(blob);
       const current = editorRef.current ?? project;
       // A new voice replaces the previous AI narration layer; Ctrl+Z brings it back.

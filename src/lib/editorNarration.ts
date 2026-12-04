@@ -1,4 +1,5 @@
 import { callAgent } from "./ai";
+import { reserveGeneration, completeGeneration } from "./saas.functions";
 import { synthesizeEditorNarration } from "./voice.functions";
 import { narrationBudget, validateNarration } from "./narrationPolicy";
 import { buildMotionBrief } from "./projectBrief";
@@ -26,19 +27,31 @@ export function narrationPrompt(source: string, seconds: number) {
   return `CONTEÚDO DO VÍDEO PRINCIPAL:\n${source}\n\nDURAÇÃO TOTAL: ${seconds.toFixed(1)}s. Escreva entre ${b.minWords} e ${b.words} palavras (ideal ${b.target}) para a fala preencher o vídeo inteiro.`;
 }
 
+/** AI calls need an active production reservation, sized by the saved project's own duration. */
+async function withReservation<T>(editor: EditorProject, overlay: OverlayProject | null, motion: Project | null, run: () => Promise<T>) {
+  const saved = editor.modulo === "overlay" ? overlay?.duracao : motion?.config.duracao;
+  await reserveGeneration({ data: { projectId: editor.alvoId, seconds: Math.min(600, Math.max(1, Math.ceil(saved ?? editor.duracao))) } });
+  try { return await run(); } finally { await completeGeneration({ data: { projectId: editor.alvoId } }).catch(() => {}); }
+}
+
 export async function writeNarrationScript(editor: EditorProject, overlay: OverlayProject | null, motion: Project | null) {
   const seconds = Math.min(600, Math.max(1, editor.duracao));
+  const source = narrationSource(editor, overlay, motion);
+  return withReservation(editor, overlay, motion, () => writeScript(editor, source, seconds));
+}
+
+async function writeScript(editor: EditorProject, source: string, seconds: number) {
   const r = await callAgent(
-    { agente: "narrador_editor", contexto: narrationPrompt(narrationSource(editor, overlay, motion), seconds), largura: editor.largura, altura: editor.altura },
+    { agente: "narrador_editor", contexto: narrationPrompt(source, seconds), largura: editor.largura, altura: editor.altura },
     { projetoId: editor.alvoId, projetoNome: editor.nome, modulo: editor.modulo, etapa: "Roteiro de narração do editor" },
   );
   return r.text.trim().replace(/^["“]|["”]$/g, "");
 }
 
-export async function voiceNarration(editor: EditorProject, text: string) {
+export async function voiceNarration(editor: EditorProject, text: string, overlay: OverlayProject | null = null, motion: Project | null = null) {
   const seconds = Math.min(600, Math.max(1, editor.duracao));
   const clean = validateNarration(text, seconds);
-  const { audio } = await synthesizeEditorNarration({ data: { projectId: editor.alvoId, text: clean, seconds } });
+  const { audio } = await withReservation(editor, overlay, motion, () => synthesizeEditorNarration({ data: { projectId: editor.alvoId, text: clean, seconds } }));
   const bytes = Uint8Array.from(atob(audio), (c) => c.charCodeAt(0));
   return new Blob([bytes], { type: "audio/mpeg" });
 }
