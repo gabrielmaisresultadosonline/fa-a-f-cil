@@ -69,7 +69,8 @@ export async function saveOverlay(p: OverlayProject, onUpload?: (percent: number
   }
   const removed = opts.remover && opts.remover !== 'corte' ? ` · excluídos ${opts.remover.length}` : opts.remover === 'corte' ? ' · após corte' : '';
   p.atualizadoEm = Date.now();
-  try { await saveCloud("overlay",p.id,p.nome,p,onUpload); }
+  // saveGuard: a newer stamp tells the database this is a current client, not a stale old tab.
+  try { await saveCloud("overlay",p.id,p.nome,{ ...p, saveGuard: Date.now() },onUpload); }
   catch (e) { pipelineLog(`${tag(p)}: ERRO ao salvar (${opts.motivo ?? 'sem motivo'}) — ${e instanceof Error ? e.message : 'desconhecido'}`); throw e; }
   pipelineLog(`${tag(p)}: salvo ${overlayCount(p.overlays)} · status ${p.status}${removed} · ${opts.motivo ?? 'sem motivo'} · antes salvo ${saved ? overlayCount(saved) : 'nenhum'}`);
   // A completed save is authoritative even after the production task leaves its busy state.

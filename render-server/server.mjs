@@ -50,6 +50,7 @@ async function temAudio(file) {
 }
 
 // Renderiza cada overlay HTML como sequência de PNG transparentes, quadro a quadro (determinístico)
+const launchBrowser = () => puppeteer.launch({ headless: true, protocolTimeout: 600000, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"] });
 async function renderOverlayFrames(browser, ov, i, m, dir, onFrame) {
   const out = join(dir, `ov${i}`); await mkdir(out, { recursive: true });
   const page = await browser.newPage();
@@ -73,7 +74,7 @@ async function renderOverlayFrames(browser, ov, i, m, dir, onFrame) {
       onFrame();
     }
     return out;
-  } finally { await page.close(); }
+  } finally { await page.close().catch(() => {}); }
 }
 
 function zoomExpr(ovs) {
@@ -220,19 +221,33 @@ const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
     progress(3, "Sincronizando áudio e vídeo");
     await normalizeInput(video, m, dir, progress);
     let sfx = await exists(join(dir, "sfx.wav")) ? join(dir, "sfx.wav") : null;
-    browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox"] });
+    browser = await launchBrowser();
     const frames = [];
     const totalFrames = m.overlays.reduce((n, o) => n + Math.max(1, Math.round((o.fim - o.inicio) * m.fps)), 0);
     let done = 0, last = 0;
     for (let i = 0; i < m.overlays.length; i++) {
       progress(5 + 70 * done / totalFrames, `Renderizando camada ${i + 1}/${m.overlays.length}`);
-      frames.push(await renderOverlayFrames(browser, m.overlays[i], i, m, dir, () => {
-        done++;
-        if (Date.now() - last > 500 || done === totalFrames) { last = Date.now(); progress(5 + 70 * done / totalFrames, `Quadros ${done}/${totalFrames}`); }
-      }));
+      // Chrome may crash mid-render ("Connection closed"): relaunch it and redo only this layer.
+      const start = done;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          if (!browser?.connected) browser = await launchBrowser();
+          frames.push(await renderOverlayFrames(browser, m.overlays[i], i, m, dir, () => {
+            done++;
+            if (Date.now() - last > 500 || done === totalFrames) { last = Date.now(); progress(5 + 70 * done / totalFrames, `Quadros ${done}/${totalFrames}`); }
+          }));
+          break;
+        } catch (e) {
+          const msg = String(e?.message || e);
+          if (attempt >= 3 || !/Connection closed|Target closed|crash|Session closed|detached|Protocol error/i.test(msg)) throw e;
+          console.warn(`Camada ${i + 1}: navegador caiu (${msg}); tentativa ${attempt + 1}/3`);
+          await browser?.close().catch(() => {}); browser = undefined; done = start;
+          progress(5 + 70 * done / totalFrames, `Navegador reiniciado; refazendo camada ${i + 1}`);
+        }
+      }
     }
     // HyperFrames starts its own browser; release the overlay browser first.
-    await browser.close(); browser = undefined;
+    await browser?.close().catch(() => {}); browser = undefined;
     progress(75, "Preparando MP4");
     if (m.audio) { progress(75, "Mixando camadas de áudio"); sfx = await mixEditorAudio(m, dir, video); }
     if (m.engine === "hyperframes") await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio);
@@ -240,7 +255,7 @@ const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
     await showcase.keep(dir.split(/[\\/]/).pop(), join(dir, "final.mp4")).catch((e) => console.warn("Vitrine: cópia falhou", e?.message || e));
     for (const path of frames) await rm(path, { recursive: true, force: true });
     await rm(join(dir, "hf"), { recursive: true, force: true });
-  } finally { await browser?.close(); }
+  } finally { await browser?.close().catch(() => {}); }
 }, process.env.RENDER_CONCURRENCY);
 await queue.init();
 await showcase.init();
