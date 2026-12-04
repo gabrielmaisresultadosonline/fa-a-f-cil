@@ -51,3 +51,13 @@ describe('Revisão das melhores falas',()=>{
     expect(()=>parseCutReview(JSON.stringify({manter:[0],resumo:'x'.repeat(5001)}),[0])).toThrow('original');
   });
 });
+import { speechSegments } from './speechSegments';
+describe('restarted greeting inside one breath', () => {
+  const text = 'Olá seja muito bem vindo para você que está aqui Olá muito bem vindo para você que está aqui agora na Zap MRO.';
+  const words = text.split(' ').map((word, i) => ({ start: i * 0.3, end: i * 0.3 + 0.25, word }));
+  it('splits the retake and drops the first attempt', () => {
+    const segs = speechSegments(words);
+    expect(segs.length).toBe(2);
+    expect(removeRedundantRetakes(segs, [0, 1])).toEqual([1]);
+  });
+});

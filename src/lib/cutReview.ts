@@ -34,6 +34,16 @@ export function parseCutReview(text: string, allowed: number[]) {
 }
 
 function words(text: string) { return text.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []; }
+function lcs(a: string[], b: string[]) {
+  const row = new Array(b.length + 1).fill(0);
+  for (const x of a) { let prev = 0; for (let j = 1; j <= b.length; j++) { const t = row[j]; row[j] = x === b[j - 1] ? prev + 1 : Math.max(row[j], row[j - 1]); prev = t; } }
+  return row[b.length];
+}
+/** An unfinished attempt restarted with the same opening and mostly the same words, then continued further. */
+export function restartedRetake(a: string[], b: string[], earlierText: string) {
+  if (a.length < 4 || b.length <= a.length || a[0] !== b[0] || /[.!?]["'”’]?\s*$/.test(earlierText.trim())) return false;
+  return lcs(a, b.slice(0, a.length + 3)) / a.length >= 0.75;
+}
 /** Conservative safety net for nearby identical retakes and obvious aborted prefixes. */
 export function removeRedundantRetakes(transcript: Segmento[], selected: number[]) {
   const keep = new Set(selected);
@@ -48,7 +58,7 @@ export function removeRedundantRetakes(transcript: Segmento[], selected: number[
       const identical = prefix && a.length === b.length && a.length >= 6;
       const incomplete = /(?:\.{2,}|…|[—-])$/.test(earlier.texto.trim()) || !/[.!?]["'”’]?\s*$/.test(earlier.texto.trim());
       const aborted = prefix && a.length < b.length && incomplete && /[.!?]["'”’]?\s*$/.test(later.texto.trim());
-      if (identical || aborted) { keep.delete(i); break; }
+      if (identical || aborted || restartedRetake(a, b, earlier.texto)) { keep.delete(i); break; }
       const laterIncomplete = /(?:\.{2,}|…|[—-])$/.test(later.texto.trim()) || !/[.!?]["'”’]?\s*$/.test(later.texto.trim());
       if (b.length >= 5 && b.length < a.length && b.every((word, index) => word === a[index]) && laterIncomplete && /[.!?]["'”’]?\s*$/.test(earlier.texto.trim())) keep.delete(j);
     }
