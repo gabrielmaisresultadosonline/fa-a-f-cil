@@ -14,6 +14,7 @@ $pgData = Join-Path $State 'pgdata'
 $trayLog = Join-Path $State 'logs\tray.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $trayLog) | Out-Null
 function Write-TrayLog([string]$Text) { Add-Content -LiteralPath $trayLog -Value "$(Get-Date -Format s) $Text" -ErrorAction SilentlyContinue }
+Write-TrayLog "Ícone do relógio iniciando (PID $PID, usuário $env:USERNAME)."
 
 # Only node.exe from MotionMRO's own tools folder is ever counted or stopped.
 function Get-OwnNode {
@@ -32,7 +33,8 @@ function Start-Services {
   $psi.FileName = $node; $psi.Arguments = '"' + $supervisor + '"'; $psi.WorkingDirectory = $App
   $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables['MRO_TOOLS_DIR'] = $Tools; $psi.EnvironmentVariables['MRO_STATE_DIR'] = $State
-  [void][Diagnostics.Process]::Start($psi)
+  $proc = [Diagnostics.Process]::Start($psi)
+  Write-TrayLog "Servidor local iniciado sem janela (supervisor PID $($proc.Id))."
 }
 function Stop-Services {
   Write-TrayLog 'Encerrando servidor local a pedido do usuário.'
@@ -51,18 +53,25 @@ $icon.Text = 'MotionMRO - ativo'
 $menu = New-Object Windows.Forms.ContextMenuStrip
 $open = $menu.Items.Add('Abrir MotionMRO')
 $open.Font = New-Object Drawing.Font($open.Font, [Drawing.FontStyle]::Bold)
+$live = $menu.Items.Add('Ver registros ao vivo')
 $logs = $menu.Items.Add('Abrir pasta de registros')
 [void]$menu.Items.Add('-')
 $quit = $menu.Items.Add('Encerrar MotionMRO')
 $icon.ContextMenuStrip = $menu
 $icon.Visible = $true
+Write-TrayLog 'Ícone visível perto do relógio (no Windows 11 pode ficar na setinha ^).'
 $openSite = { Start-Process 'http://localhost:8085' }
 $open.add_Click($openSite)
 $icon.add_DoubleClick($openSite)
+$live.add_Click({
+  # Separate console: closing it never touches the server owned by this icon.
+  $a = '-NoProfile -ExecutionPolicy Bypass -NoExit -File "' + (Join-Path $App 'deploy\windows\logs-live.ps1') + '" -State "' + $State + '"'
+  Start-Process (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $a
+})
 $logs.add_Click({ Start-Process explorer.exe (Join-Path $State 'logs') })
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 15000
-$timer.add_Tick({ try { Start-Services } catch { Write-TrayLog $_.Exception.Message } })
+$timer.add_Tick({ try { if (-not (Test-SupervisorRunning)) { Write-TrayLog 'Servidor local parou; ligando de novo.' }; Start-Services } catch { Write-TrayLog $_.Exception.Message } })
 $quit.add_Click({
   $timer.Stop()
   $icon.Text = 'MotionMRO - encerrando'

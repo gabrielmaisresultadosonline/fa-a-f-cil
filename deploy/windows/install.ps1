@@ -252,25 +252,21 @@ try {
     Pop-Location
   }
 
-  Set-InstallStage 'Configurando início automático no Windows'
-  # The task runs the clock-area icon, which starts the services and keeps them alive until "Encerrar".
-  $tray = Join-Path $app 'deploy\windows\tray.ps1'
-  $q = { param($v) "'" + $v.Replace("'", "''") + "'" }
-  $vbs = Join-Path $app 'deploy\windows\tray-launch.vbs'
-  # wscript runs the tray with no console, so no closable PowerShell/Terminal window ever owns the server.
-  $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\wscript.exe') -Argument ('//B //Nologo "' + $vbs + '" "' + $tray + '" "' + $tools + '" "' + $state + '" "' + $app + '"')
-  $user = $InstallUserSid
-  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
-  $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-  Register-ScheduledTask -TaskName 'MotionMRO - Iniciar' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-  Start-ScheduledTask -TaskName 'MotionMRO - Iniciar'
+  Set-InstallStage 'Configurando início automático no Windows (ícone perto do relógio)'
+  # Always use the autostart logic from the freshly copied version, even when an older install.ps1 is running.
+  . (Join-Path $app 'deploy\windows\autostart.ps1')
+  Write-Host 'Encerrando qualquer servidor antigo que rodava dentro de uma janela...'
+  Stop-MroWindowedServer $tools $state
+  Write-Host 'Registrando a tarefa "MotionMRO - Iniciar" (wscript -> ícone do relógio -> servidor sem janela)...'
+  Register-MroAutostart $tools $state $app $InstallUserSid
+  Write-Host "Início automático: $(Test-MroAutostartCurrent $tools $state $app)"
+  if (-not (Start-MroTray $tools $state $app -UseTask)) { Write-Host 'O ícone do relógio não confirmou o início; o atalho MotionMRO tentará de novo e mostrará os registros.' -ForegroundColor Yellow }
   try {
     $desktop = if ($env:USERPROFILE -eq $profile) { [Environment]::GetFolderPath('Desktop') } else { Join-Path $profile 'Desktop' }
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'MotionMRO.lnk'))
     $link.TargetPath = Join-Path $app 'deploy\windows\ABRIR.cmd'
     $link.WorkingDirectory = Join-Path $app 'deploy\windows'
-    $link.WindowStyle = 7
+    $link.WindowStyle = 1
     $link.IconLocation = (Join-Path $tools 'node.exe') + ',0'
     $link.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'
     $link.Save()
@@ -283,7 +279,7 @@ try {
     Write-Host "Verificando localhost — tentativa $($i + 1) de 90..."
     try { Invoke-WebRequest 'http://localhost:8085/' -UseBasicParsing -TimeoutSec 3 | Out-Null; $up = $true } catch { Start-Sleep -Seconds 2 }
   }
-  if (-not $up) { throw "O MotionMRO não respondeu. Os registros estão em $state\logs." }
+  if (-not $up) { foreach ($n in 'tray.log', 'supervisor.log', 'app.log', 'bridge.log') { Show-MroLogTail $state $n 15 }; throw "O MotionMRO não respondeu. Os registros estão em $state\logs." }
   # Login is validated online by motionmro.com.br, but the local data service must be up to open the studio.
   $health = $null
   for ($i = 0; $i -lt 45; $i++) {

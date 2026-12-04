@@ -1,2 +1,5 @@
 # Preserve the native cmd.exe line endings in source downloads.
 deploy/windows/*.cmd -text whitespace=cr-at-eol
+
+# wscript needs CRLF launchers.
+deploy/windows/*.vbs -text

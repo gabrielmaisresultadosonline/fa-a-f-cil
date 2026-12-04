@@ -8,7 +8,7 @@ MotionMRO para Windows 10/11 x64 (sem virtualização)
 3. Ao terminar, abra http://localhost:8085 e use seu e-mail e senha MotionMRO. Exige plano ativo e internet para validar o acesso.
 4. Abra Admin no estúdio local e configure seu próprio token OpenAI. O consumo é cobrado na sua conta OpenAI; a instalação não distribui o token do estúdio principal.
 5. Projetos e MP4s são enviados privadamente à administração. A autorização de publicação é opcional, em Admin > Instalação local. Cookies e token OpenAI ficam no seu computador.
-6. O sistema inicia automaticamente ao entrar no Windows. Use ABRIR para iniciar manualmente.
+6. O sistema inicia automaticamente ao entrar no Windows e fica no ícone perto do relógio (pode estar na setinha ^). Use ABRIR (atalho MotionMRO) para iniciar manualmente: ele mostra os registros em tempo real numa janela que pode ser fechada sem derrubar o servidor. Para encerrar, clique com o botão direito no ícone > Encerrar MotionMRO.
 7. Para atualizar, use ATUALIZAR. Ele baixa a versão atual, aplica migrações e preserva banco, projetos e configurações (pasta .local\share\motionmro do seu usuário: não apague).
 8. YouTube local usa apenas a conexão do cliente, sem ler sessões de navegadores. O YouTube pode restringir downloads; adicione áudio autorizado por arquivo quando necessário.
 Instalador ainda precisa de validação completa em uma máquina Windows real.
