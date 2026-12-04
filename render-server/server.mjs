@@ -39,9 +39,15 @@ function npxCommand() {
   if (existsSync(cli)) return [q(process.execPath), [q(cli)]];
   return ["npx", []];
 }
+// Children (HyperFrames and its own npx/npm calls) must find the bundled node/npx even when PATH lacks them.
+function childEnv() {
+  const key = Object.keys(process.env).find((k) => k.toLowerCase() === "path") || "PATH";
+  const sep = process.platform === "win32" ? ";" : ":";
+  return { ...process.env, [key]: [dirname(process.execPath), process.env[key] || ""].join(sep) };
+}
 function run(cmd, args, cwd, onOutput) {
   return new Promise((res, rej) => {
-    const p = spawn(cmd, args, { cwd, shell: process.platform === "win32" });
+    const p = spawn(cmd, args, { cwd, shell: process.platform === "win32", env: childEnv() });
     let err = "";
     p.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); if (onOutput) onOutput(String(d)); });
     p.stdout.on("data", (d) => { if (onOutput) onOutput(String(d)); else process.stdout.write(d); });
@@ -258,8 +264,12 @@ const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
     await browser?.close().catch(() => {}); browser = undefined;
     progress(75, "Preparando MP4");
     if (m.audio) { progress(75, "Mixando camadas de áudio"); sfx = await mixEditorAudio(m, dir, video); }
-    if (m.engine === "hyperframes") await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio);
-    else await renderFFmpeg(m, dir, video, sfx, frames, progress, !!m.audio);
+    let hfDone = false;
+    if (m.engine === "hyperframes") {
+      try { await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio); hfDone = true; }
+      catch (e) { console.warn("HyperFrames falhou; usando FFmpeg:", String(e?.message || e).slice(0, 500)); progress(80, "HyperFrames indisponível neste computador; finalizando com FFmpeg"); }
+    }
+    if (!hfDone) await renderFFmpeg(m, dir, video, sfx, frames, progress, !!m.audio);
     await showcase.keep(dir.split(/[\\/]/).pop(), join(dir, "final.mp4")).catch((e) => console.warn("Vitrine: cópia falhou", e?.message || e));
     for (const path of frames) await rm(path, { recursive: true, force: true });
     await rm(join(dir, "hf"), { recursive: true, force: true });
