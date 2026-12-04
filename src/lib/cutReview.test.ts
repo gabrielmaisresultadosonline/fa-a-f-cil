@@ -61,3 +61,15 @@ describe('restarted greeting inside one breath', () => {
     expect(removeRedundantRetakes(segs, [0, 1])).toEqual([1]);
   });
 });
+import { ensureClosing as closing } from './cutReview';
+describe('ensureClosing', () => {
+  const seg = (t: string, i: number) => ({ inicio: i * 3, fim: i * 3 + 2, texto: t });
+  it('restores the recorded conclusion dropped by the reviewer', () => {
+    const t = ['Olá, bem vindo.', 'Primeiro passo é conectar.', 'Segundo passo é enviar.', 'Obrigado e até o próximo vídeo.'].map(seg);
+    expect(closing(t, [0, 1])).toEqual([0, 1, 2, 3]);
+  });
+  it('completes a kept sentence cut before its end', () => {
+    const t = ['Olá, bem vindo.', 'Agora você vai', 'conectar o número.', 'Tchau.'].map(seg);
+    expect(closing(t, [0, 1, 3])).toEqual([0, 1, 2, 3]);
+  });
+});

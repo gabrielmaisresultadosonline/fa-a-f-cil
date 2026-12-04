@@ -4,7 +4,7 @@ import { planCutRanges, retimeTranscript, type CutProgress } from './autoCuts';
 import { saveOverlay, type OverlayProject } from './overlays';
 import { servidorUrl } from './serverRender';
 import { renderFetch } from './renderAuth';
-import { cutReviewBlocks, parseCutReview, removeRedundantRetakes } from './cutReview';
+import { cutReviewBlocks, ensureClosing, parseCutReview, removeRedundantRetakes } from './cutReview';
 import { createId } from './uuid';
 import { hasInnerRetake } from './speechSegments';
 import { retimeOverlays } from './videoEdits';
@@ -36,13 +36,15 @@ export async function autoCutOverlay(p: OverlayProject, update: (p: OverlayProje
   signal.throwIfAborted();
   report({ fase: 'Conferindo o discurso inteiro antes dos cortes…', progresso: 0, concluidos: 0, ranges: [] });
   // A second, global pass can both discard inferior takes and restore useful speech.
-  const globalContext = blocks.length === 1 ? blocks[0]?.contexto ?? '' : summaries.join('\n\n');
-  const context = `REVISÃO FINAL OBRIGATÓRIA DO VÍDEO INTEIRO. Esta é a última conferência ANTES de executar qualquer corte. ${blocks.length > 1 ? 'Use o mapa de TODAS as partes para comparar retomadas entre elas. Os índices são globais; não aprove uma tentativa quebrada se existir sua versão completa em outra parte.' : 'Releia a transcrição COMPLETA, não apenas os trechos aprovados.'}\nSeleção provisória (pode corrigir, inclusive restaurar falas úteis): ${provisional.join(',')}\nLeia mentalmente o resultado em sequência: remova frases quebradas seguidas da mesma fala melhor, preserve negativos, fatos e complementos, não deixe uma oração incompleta. Escolha somente UMA tentativa clara por retomada redundante.\n\n${globalContext}`;
+  const fullTranscript = blocks.map(b => b.contexto).join('\n');
+  // Up to ~20 min fits whole: the final pass reads every line, plus the per-part maps.
+  const globalContext = blocks.length === 1 ? fullTranscript : fullTranscript.length + summaries.join('').length < 170000 ? `${summaries.join('\n\n')}\n\nTRANSCRIÇÃO COMPLETA:\n${fullTranscript}` : summaries.join('\n\n');
+  const context = `REVISÃO FINAL OBRIGATÓRIA DO VÍDEO INTEIRO. Esta é a última conferência ANTES de executar qualquer corte. ${blocks.length > 1 ? 'Use o mapa de TODAS as partes para comparar retomadas entre elas. Os índices são globais; não aprove uma tentativa quebrada se existir sua versão completa em outra parte.' : 'Releia a transcrição COMPLETA, não apenas os trechos aprovados.'}\nSeleção provisória (pode corrigir, inclusive restaurar falas úteis): ${provisional.join(',')}\nLeia mentalmente o resultado em sequência: remova frases quebradas seguidas da mesma fala melhor, preserve negativos, fatos e complementos, não deixe uma oração incompleta. Escolha somente UMA tentativa clara por retomada redundante. Garanta início, meio e FIM: mantenha a conclusão/despedida gravada no final do vídeo; o vídeo nunca pode terminar numa fala solta do meio.\n\n${globalContext}`;
   if (context.length > 190000) throw new Error('O vídeo excede o limite de revisão global segura. Nenhum corte foi aplicado; o original foi preservado.');
   const reviewed = await callAgent({ agente:'cortes', contexto:context, largura:p.largura, altura:p.altura }, { projetoId:p.id, projetoNome:p.nome, modulo:'overlay', etapa:'Cortes automáticos — conferência do vídeo inteiro' });
   signal.throwIfAborted();
   const finalReview = parseCutReview(reviewed.text, transcript.map((_, i) => i));
-  const selected = removeRedundantRetakes(transcript, finalReview.selected);
+  const selected = removeRedundantRetakes(transcript, ensureClosing(transcript, finalReview.selected));
   const duration = p.originalDuration ?? p.duracao;
   const ranges = planCutRanges(transcript, selected, duration);
   p.log.push({t:Date.now(),msg:`Cortes revisados antes da execução: ${transcript.length} trechos ouvidos; ${selected.length} mantidos; ${transcript.length - selected.length} descartados; ${ranges.length} cortes. Margem de 1 segundo antes de cada trecho; tentativas repetidas comparadas e frases preservadas.`});

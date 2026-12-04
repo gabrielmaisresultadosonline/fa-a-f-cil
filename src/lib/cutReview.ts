@@ -5,6 +5,7 @@ Selecione índices de trechos inteiros em ordem original, sem reescrever áudio 
 Identifique tomadas repetidas da MESMA ideia: quando o falante trava, faz uma falsa partida, comete um erro de português e se corrige, pausa e recomeça a frase, escolha UMA tentativa mais completa, clara e compreensível. Não mantenha a primeira tentativa quebrada seguida da segunda boa. Compare as versões antes de decidir; nem sempre a última é melhor. Remova também anúncios como 'errei', 'vou falar de novo' quando forem só bastidores da retomada.
 Não confunda repetição redundante com complemento, exemplo novo, ênfase intencional, mudança de número, negativa ou correção de informação. Não descarte sotaque, linguagem coloquial ou gramática informal que não prejudique o sentido; só substitua uma fala errada quando houver uma versão melhor realmente gravada. Não monte uma frase misturando pedaços incompatíveis de duas tentativas.
 Faça uma conferência mental do vídeo resultante: leia em sequência tudo que será mantido. Nenhuma frase quebrada pode ficar ao lado da sua repetição completa; nenhuma ideia importante deve sumir; começo e final das palavras devem estar inteiros. Pausas longas serão encurtadas pelos tempos, mas respirações e partes necessárias da frase devem permanecer. Na dúvida sobre conteúdo único, mantenha.
+ESTRUTURA OBRIGATÓRIA: o vídeo final precisa ter INÍCIO (abertura/apresentação), MEIO (todas as ideias e passos) e FIM (conclusão, despedida, chamada para ação). Nunca termine o vídeo numa fala solta do meio: a conclusão gravada pelo falante, normalmente nos últimos trechos, deve ser mantida na sua melhor tentativa. Vídeos de até 20 minutos devem ser revisados por completo, sem descartar partes por tamanho.
 Retorne SOMENTE JSON {"manter":[índices inteiros],"resumo":"mapa do discurso com ideias, versões repetidas e seus índices; indique qual tentativa é completa e quais são abortadas"}. O resumo deve ter no máximo 5000 caracteres e incluir as retomadas e informação única relevantes. Não retorne tempos novos.`;
 
 /** Split by actual input size, not arbitrary 100-segment boundaries. */
@@ -62,6 +63,21 @@ export function removeRedundantRetakes(transcript: Segmento[], selected: number[
       const laterIncomplete = /(?:\.{2,}|…|[—-])$/.test(later.texto.trim()) || !/[.!?]["'”’]?\s*$/.test(later.texto.trim());
       if (b.length >= 5 && b.length < a.length && b.every((word, index) => word === a[index]) && laterIncomplete && /[.!?]["'”’]?\s*$/.test(earlier.texto.trim())) keep.delete(j);
     }
+  }
+  return [...keep].sort((a, b) => a - b);
+}
+const ends = (t: string) => /[.!?]["'”’]?\s*$/.test(t.trim());
+/** Guarantee the recorded conclusion survives and the edit never stops mid-sentence. */
+export function ensureClosing(transcript: Segmento[], selected: number[]) {
+  const keep = new Set(selected);
+  if (!transcript.length || !keep.size) return [...keep].sort((a, b) => a - b);
+  const lastKept = Math.max(...keep);
+  // Restore the closing tail the reviewer dropped; retakes inside it are filtered afterwards.
+  for (let i = lastKept + 1; i < transcript.length; i++) if (words(transcript[i]!.texto).length) keep.add(i);
+  // Complete any kept sentence that is cut before its end.
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    if (ends(transcript[i]!.texto)) continue;
+    for (let j = i + 1; j < transcript.length && j <= i + 3 && !keep.has(j); j++) { keep.add(j); if (ends(transcript[j]!.texto)) break; }
   }
   return [...keep].sort((a, b) => a - b);
 }
