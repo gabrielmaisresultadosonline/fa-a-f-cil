@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Seleção múltipla e duplicação no editor
+- [x] Selecionar a camada inteira e arrastar um retângulo sobre trechos de várias trilhas
+- [x] Mover, excluir e duplicar a seleção na mesma camada, mantendo Desfazer e os limites do vídeo
+- [x] 26 testes passaram; navegador confirmou seleção, Ctrl+D, movimento, exclusão, Desfazer, persistência após recarregar e 390px sem erros ou rolagem lateral
+- [ ] Validar na instalação Windows real — depende de update-vps.sh e ATUALIZAR no PC
 ## Andamento e sincronização dos overlays
 - [x] Mostrar etapas animadas e progresso real dentro de Criar overlays no editor, mantendo apenas essa cascata aberta
 - [x] Garantir que overlays criados na prévia ou no editor apareçam imediatamente nos dois, inclusive na camada própria, sem leitura antiga apagar progresso

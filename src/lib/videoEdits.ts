@@ -126,6 +126,18 @@ export function deleteVideo(project: EditorProject, ids: string[]) {
   if (!clips.length) throw new Error("Mantenha pelo menos um trecho de vídeo.");
   return repack(project, clips);
 }
+export function duplicateVideo(project: EditorProject, ids: string[]) {
+  const clips = videoClips(project);
+  const selected = new Set(ids);
+  if (!clips.some((clip) => selected.has(clip.id))) throw new Error("Selecione pelo menos um trecho de vídeo.");
+  return repack(
+    project,
+    clips.flatMap((clip) => selected.has(clip.id)
+      ? [clip, { ...clip, id: createId(), nome: `${clip.nome} (cópia)`, videoParts: videoParts(clip).map((part) => ({ ...part })) }]
+      : [clip]),
+  );
+}
+
 export function compactVideo(project: EditorProject, ids: string[]) {
   const clips = videoClips(project),
     selected = clips.filter((c) => ids.includes(c.id)),
