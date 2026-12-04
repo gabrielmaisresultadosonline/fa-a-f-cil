@@ -182,3 +182,13 @@ export function retimeOverlays<T extends { inicio: number; fim: number }>(overla
     return [{ ...o, inicio: starts[best]! + (a - p.offset) / p.speed, fim: starts[best]! + (b - p.offset) / p.speed }];
   });
 }
+
+/** Undoes a cut: joins a video piece back with its neighbour, keeping every source part and speed. */
+export function joinVideo(project: EditorProject, id: string, dir: "anterior" | "proximo") {
+  const clips = [...videoClips(project)].sort((a, b) => a.inicio - b.inicio);
+  const i = clips.findIndex((c) => c.id === id), j = dir === "anterior" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= clips.length) throw new Error(dir === "anterior" ? "Não há trecho antes deste para juntar." : "Não há trecho depois deste para juntar.");
+  const [a, b] = i < j ? [clips[i]!, clips[j]!] : [clips[j]!, clips[i]!];
+  const merged = { ...a, nome: a.nome.replace(/ \(2\)$/, ""), videoParts: [...videoParts(a), ...videoParts(b)] };
+  return repack(project, clips.flatMap((c) => (c.id === b.id ? [] : c.id === a.id ? [merged] : [c])));
+}

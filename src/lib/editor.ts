@@ -315,3 +315,17 @@ export function clipMix(clip: EditorClip, track: EditorTrack) {
     agudo: clamp(clip.agudo + track.agudo, -24, 24),
   };
 }
+
+/** Undoes a cut on an audio layer: joins a clip with the neighbour it was split from (same source, continuous). */
+export function joinClip(project: EditorProject, id: string, dir: "anterior" | "proximo"): EditorProject {
+  const owner = project.tracks.find((t) => t.clips.some((c) => c.id === id));
+  if (!owner) return project;
+  const clip = owner.clips.find((c) => c.id === id)!;
+  const near = (x: number, y: number) => Math.abs(x - y) < 0.06;
+  const fits = (a: EditorClip, b: EditorClip) => a.assetId === b.assetId && (a.stem ?? "original") === (b.stem ?? "original") && near(a.inicio + a.duracao, b.inicio) && near(a.offset + a.duracao, b.offset);
+  const other = owner.clips.find((c) => c.id !== id && (dir === "anterior" ? fits(c, clip) : fits(clip, c)));
+  if (!other) throw new Error(dir === "anterior" ? "Este trecho não foi recortado de um trecho anterior colado a ele." : "Este trecho não foi recortado de um trecho seguinte colado a ele.");
+  const [a, b] = dir === "anterior" ? [other, clip] : [clip, other];
+  const merged: EditorClip = { ...a, nome: a.nome.replace(/ \(2\)$/, ""), duracao: b.inicio + b.duracao - a.inicio };
+  return { ...project, tracks: project.tracks.map((t) => t.id !== owner.id ? t : { ...t, clips: t.clips.flatMap((c) => c.id === b.id ? [] : c.id === a.id ? [merged] : [c]) }) };
+}

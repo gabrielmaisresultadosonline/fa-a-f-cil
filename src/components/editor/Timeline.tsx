@@ -1,15 +1,18 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Waveform } from "./Waveform";
-import { Music2, Video, Sparkles, X, Volume2, VolumeX, Waves, Mic2, AudioLines } from "lucide-react";
-import { moveClipTo, splitClip, trimClipTo, updateTrack, type EditorClip, type EditorProject, type EditorTrack } from "@/lib/editor";
+import { Music2, Video, Sparkles, X, Undo2, Combine, Unlink, Volume2, VolumeX, Waves, Mic2, AudioLines } from "lucide-react";
+import { joinClip, moveClipTo, splitClip, trimClipTo, updateTrack, type EditorClip, type EditorProject, type EditorTrack } from "@/lib/editor";
 import { Button } from '@/components/ui/button';
-import { splitVideo, trimVideo } from '@/lib/videoEdits';
+import { joinVideo, splitVideo, trimVideo } from '@/lib/videoEdits';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { toast } from 'sonner';
 import type { Overlay } from '@/lib/overlays';
 
 interface DragState { id: string; mode: "move" | "inicio" | "fim"; x: number; clip: EditorClip; started: boolean }
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
 
-export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {}, disabled=false, overlays, onRemoveOverlay }: {
+export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClip, onSelectTrack, onSeek, onChange, peaks = {}, disabled=false, overlays, onRemoveOverlay, onUndo, canUndo = false, onSplitAudio, audioSeparated = false }: {
+  onUndo?: () => void; canUndo?: boolean; onSplitAudio?: () => void; audioSeparated?: boolean;
   overlays?: Overlay[]; onRemoveOverlay?: (id: string) => void;
   disabled?: boolean; selectedClips?: string[];
   peaks?: Record<string, Float32Array>;
@@ -55,8 +58,12 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
   }
   function clipButton(track: EditorTrack, clip: EditorClip) {
     const active = selectedClip === clip.id || selectedClips.includes(clip.id);
+    const isVideo = track.tipo === 'video';
+    const join = (dir: 'anterior' | 'proximo') => { try { onChange((isVideo ? joinVideo : joinClip)(project, clip.id, dir)); toast.success('Recorte desfeito: trechos juntados.'); } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível juntar.'); } };
     return (
-      <button key={clip.id} disabled={disabled} type="button" aria-label={`${clip.nome}, ${clip.inicio.toFixed(1)} a ${(clip.inicio + clip.duracao).toFixed(1)} segundos`}
+      <ContextMenu key={clip.id}>
+      <ContextMenuTrigger asChild disabled={disabled}>
+      <button disabled={disabled} type="button" aria-label={`${clip.nome}, ${clip.inicio.toFixed(1)} a ${(clip.inicio + clip.duracao).toFixed(1)} segundos`}
         onPointerDown={(e) => down(e, clip, "move")} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
         onClick={(e) => { e.stopPropagation(); if (!disabled && !(e.ctrlKey || e.metaKey || e.shiftKey) && selectedClip !== clip.id) onSelectClip(clip.id); }}
         onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelectClip(clip.id,e.ctrlKey||e.metaKey||e.shiftKey);}}}
@@ -70,6 +77,14 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
         <span role="button" tabIndex={0} aria-label={`Aparar fim de ${clip.nome}`} onPointerDown={(e) => down(e, clip, "fim")} onPointerMove={move} onPointerUp={up}
           className="absolute inset-y-0 right-0 z-10 w-3 cursor-ew-resize touch-none border-l border-primary/50 bg-primary/10 opacity-0 group-hover:opacity-100 group-focus:opacity-100" />
       </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-60">
+        <ContextMenuItem onSelect={() => join('anterior')}><Undo2 className="mr-2 h-4 w-4" />Desfazer recorte (juntar com o anterior)</ContextMenuItem>
+        <ContextMenuItem onSelect={() => join('proximo')}><Combine className="mr-2 h-4 w-4" />Juntar com o próximo trecho</ContextMenuItem>
+        {isVideo && onSplitAudio && <><ContextMenuSeparator /><ContextMenuItem disabled={audioSeparated} onSelect={onSplitAudio}><Unlink className="mr-2 h-4 w-4" />{audioSeparated ? 'Áudio já separado do vídeo' : 'Separar áudio do vídeo'}</ContextMenuItem></>}
+        {onUndo && <><ContextMenuSeparator /><ContextMenuItem disabled={!canUndo} onSelect={onUndo}><Undo2 className="mr-2 h-4 w-4" />Desfazer última edição <span className="ml-auto text-[10px] text-muted-foreground">Ctrl+Z</span></ContextMenuItem></>}
+      </ContextMenuContent>
+      </ContextMenu>
     );
   }
 
