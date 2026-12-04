@@ -600,6 +600,7 @@ function VideoEditor() {
           {modulo === 'overlay' && info?.localInstallation && <EditorToolPanel id="cortes" title="Cortes inteligentes" icon={Scissors} open={openTool==='cortes'} onOpen={setOpenTool} status={busy==='cortes'&&overlay?.cutProgress?<span className="font-mono text-[10px] text-primary">{overlay.cutProgress.progresso}%</span>:undefined}>
             <div className="space-y-3">
               <Button variant="outline" size="sm" disabled={!!busy || recording || sending || editor.tracks.some(t => t.tipo !== 'video' && t.tipo !== 'efeitos' && t.clips.length > 0)} onClick={() => void intelligentCuts()}>{busy === 'cortes' ? <Loader2 className="animate-spin" /> : <Scissors />}Iniciar cortes inteligentes</Button>
+              <p className="text-xs text-muted-foreground">A IA pode reorganizar ideias completas para formar início, meio e fim. Depois, você ainda pode mover os trechos na linha do tempo.</p>
               {overlay?.cutProgress && <AutoCutStatus embedded progress={overlay.cutProgress} {...(busy === 'cortes' && overlay.cortesAutomaticos ? { onStop: () => cutController.current?.abort() } : {})} />}
             </div>
           </EditorToolPanel>}

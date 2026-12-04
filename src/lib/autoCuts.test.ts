@@ -3,9 +3,10 @@ import { planCutRanges, retimeTranscript } from './autoCuts';
 import { speechSegments } from './speechSegments';
 const segments = [{ inicio: 1.123, fim: 2.5, texto: 'Começo.' }, { inicio: 5, fim: 6, texto: 'Tentativa repetida.' }, { inicio: 8, fim: 9, texto: 'Conclusão.' }];
 describe('Cortes inteligentes', () => {
-  it('preserves millisecond timing and removes silence and rejected speech without reordering', () => {
+  it('preserves millisecond timing and follows the reviewed narrative order', () => {
     const ranges = planCutRanges(segments, [2, 0], 10);
-    expect(ranges).toEqual([{ inicio: 0.123, fim: 2.68, texto: 'Começo.', motivo: expect.any(String) }, { inicio: 7, fim: 9.18, texto: 'Conclusão.', motivo: expect.any(String) }]);
+    expect(ranges).toEqual([{ inicio: 7, fim: 9.18, texto: 'Conclusão.', motivo: expect.any(String) }, { inicio: 0.123, fim: 2.68, texto: 'Começo.', motivo: expect.any(String) }]);
+    expect(retimeTranscript(segments, ranges, [2, 0]).map(s => s.texto)).toEqual(['Conclusão.', 'Começo.']);
   });
   it('retimes transcript for overlays on the single edited video', () => {
     expect(retimeTranscript(segments, planCutRanges(segments, [0, 2], 10))).toEqual([{ inicio: 1, fim: 2.377, texto: 'Começo.' }, { inicio: 3.557, fim: 4.557, texto: 'Conclusão.' }]);
@@ -30,5 +31,11 @@ describe('Cortes inteligentes', () => {
   });
   it('does not resurrect a discarded take in a broad legacy range',()=>{
     expect(retimeTranscript(segments,[{inicio:0,fim:10,texto:'',motivo:''}],[0,2]).map(s=>s.texto)).toEqual(['Começo.','Conclusão.']);
+  });
+  it('splits the pause between moved neighbours without overlapping or duplicating their audio',()=>{
+    const moved=[{inicio:0,fim:1,texto:'Primeira ideia.'},{inicio:1.1,fim:2,texto:'Segunda ideia.'}];
+    const ranges=planCutRanges(moved,[1,0],3);
+    expect(ranges).toEqual([{inicio:1.05,fim:2.18,texto:'Segunda ideia.',motivo:expect.any(String)},{inicio:0,fim:1.05,texto:'Primeira ideia.',motivo:expect.any(String)}]);
+    expect(ranges[0]!.inicio).toBeGreaterThanOrEqual(ranges[1]!.fim);
   });
 });

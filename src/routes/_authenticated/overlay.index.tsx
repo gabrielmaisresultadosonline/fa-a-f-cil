@@ -88,7 +88,7 @@ function OverlayHome() {
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={imagens} onChange={(e) => setImagens(e.target.checked)} className="h-4 w-4 accent-primary" />Pesquisar e inserir imagens reais</label>
           <FaceToggle checked={rosto} onChange={setRosto} disabled={upload !== null} />
           {info?.localInstallation && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={upload !== null} checked={cortes} onChange={e => setCortes(e.target.checked)} className="h-4 w-4 accent-primary" />Cortes inteligentes antes dos overlays</label>}
-          <p className="mt-2 text-xs text-muted-foreground">A IA ouve toda a fala, cria overlays animados nos momentos certos, aplica movimentos de câmera no vídeo e sons (se marcado). </p>
+          <p className="mt-2 text-xs text-muted-foreground">A IA ouve toda a fala, cria overlays animados nos momentos certos, aplica movimentos de câmera no vídeo e sons (se marcado). Com os Cortes inteligentes, ela também pode reorganizar os assuntos para formar uma narrativa com início, meio e fim.</p>
           {duration>0&&duration<=600&&<p className="mt-4 text-sm text-accent">{duration}s · uso ilimitado durante a validade do plano</p>}
           <Button disabled={!file || upload !== null} onClick={()=>void criar()} className="mt-6 rounded-md bg-gradient-primary px-6 py-3 font-semibold text-primary-foreground shadow-glow disabled:opacity-40">
             {upload !== null && <Loader2 className="h-4 w-4 animate-spin" />}

@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Ordem profissional dos assuntos nos cortes
+- [x] IA classifica abertura, desenvolvimento e encerramento e pode mover ideias completas, inclusive chamada de WhatsApp para o final
+- [x] Montagem local aceita nova ordem sem sobrepor trechos nem duplicar falas nas margens; transcrição e overlays acompanham a sequência
+- [x] 50 testes do app e 6 do renderizador passaram, incluindo MP4 real montado fora da ordem original e chamada de WhatsApp movida ao fim
+- [ ] Validar escolha semântica com fala real no Windows — depende de update-vps.sh, ATUALIZAR no PC, vídeo e token OpenAI do cliente
 ## Seleção múltipla e duplicação no editor
 - [x] Selecionar a camada inteira e arrastar um retângulo sobre trechos de várias trilhas
 - [x] Mover, excluir e duplicar a seleção na mesma camada, mantendo Desfazer e os limites do vídeo

@@ -6,14 +6,16 @@ import { probeDuration, hasAudio } from './audio.mjs';
 
 export function validateCuts(cuts, duration) {
   if (!Array.isArray(cuts) || !cuts.length || cuts.length > 2000) throw new Error('Plano de cortes inválido.');
-  let last = 0;
-  return cuts.map(c => {
+  const ranges = cuts.map(c => {
     const inicio = Number(c.inicio), fim = Number(c.fim), speed=Number(c.speed??1);
     if(!Number.isFinite(speed)||speed<0.25||speed>4)throw new Error('Velocidade inválida.');
-    if (!Number.isFinite(inicio) || !Number.isFinite(fim) || inicio < last || fim <= inicio || fim > duration + 0.05) throw new Error('Tempos de corte inválidos.');
-    last = fim;
+    if (!Number.isFinite(inicio) || !Number.isFinite(fim) || inicio < 0 || fim <= inicio || fim > duration + 0.05) throw new Error('Tempos de corte inválidos.');
     return { inicio, fim: Math.min(fim, duration), speed };
   });
+  // Narrative reordering is valid, but two output clips may never overlap the same source audio.
+  const chronological = [...ranges].sort((a, b) => a.inicio - b.inicio);
+  for (let i = 1; i < chronological.length; i++) if (chronological[i].inicio < chronological[i - 1].fim - 0.001) throw new Error('Tempos de corte inválidos.');
+  return ranges;
 }
 function ffmpeg(args, cwd, signal) {
   signal.throwIfAborted();

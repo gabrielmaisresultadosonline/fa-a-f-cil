@@ -43,9 +43,9 @@ describe('Revisão das melhores falas',()=>{
     expect(blocks.every(b=>b.contexto.length<=500)).toBe(true);
     expect(blocks.flatMap(b=>b.indices)).toEqual(transcript.map((_,i)=>i));
   });
-  it('rejects invented indices before rendering and normalizes valid selections',()=>{
+  it('rejects invented indices and preserves the exact reviewed narrative order',()=>{
     expect(()=>parseCutReview('{"manter":[3]}',[0,1])).toThrow('original');
-    expect(parseCutReview('{"manter":[1,0,1]}',[0,1]).selected).toEqual([0,1]);
+    expect(parseCutReview('{"manter":[1,0,1]}',[0,1]).selected).toEqual([1,0]);
   });
   it('does not silently truncate the whole-discourse map',()=>{
     expect(()=>parseCutReview(JSON.stringify({manter:[0],resumo:'x'.repeat(5001)}),[0])).toThrow('original');
@@ -71,5 +71,19 @@ describe('ensureClosing', () => {
   it('completes a kept sentence cut before its end', () => {
     const t = ['Olá, bem vindo.', 'Agora você vai', 'conectar o número.', 'Tchau.'].map(seg);
     expect(closing(t, [0, 1, 3])).toEqual([0, 1, 2, 3]);
+  });
+  it('moves a complete WhatsApp call to action to the ending without changing its words', () => {
+    const t = ['Olá, bem vindo.', 'Agora conecte o número.', 'Falo com vocês no WhatsApp para qualquer dúvida.', 'Esse é o passo principal.'].map(seg);
+    expect(closing(t, [0, 3, 1, 2])).toEqual([0, 3, 1, 2]);
+  });
+  it('inserts a restored continuation next to its moved sentence', () => {
+    const t = ['Olá, bem vindo.', 'Agora você vai', 'conectar o número.', 'Tchau.'].map(seg);
+    expect(closing(t, [3, 0, 1])).toEqual([3, 0, 1, 2]);
+  });
+});
+describe('ordem narrativa protegida contra retomadas',()=>{
+  it('mantém a sequência escolhida depois da conferência de segurança',()=>{
+    const t=speech(['Abertura completa.','Explicação principal completa.','Falo com vocês no WhatsApp para qualquer dúvida.']);
+    expect(removeRedundantRetakes(t,closing(t,[2,0,1]))).toEqual([2,0,1]);
   });
 });

@@ -54,6 +54,20 @@ it('does not cut a long video if any chapter has no complete-discourse map',asyn
   await expect(autoCutOverlay(p,vi.fn(),new AbortController().signal)).rejects.toThrow('contexto do vídeo inteiro');
   expect(m.fetch).not.toHaveBeenCalled();
 });
+it('moves a complete WhatsApp call to action to the end and retimes speech and overlays in that order',async()=>{
+  const p=project();p.duracao=8;p.originalTranscricao=[
+    {inicio:0,fim:1,texto:'Olá, bem vindo.'},
+    {inicio:2,fim:3,texto:'Agora conecte o número.'},
+    {inicio:4,fim:5,texto:'Falo com vocês no WhatsApp para qualquer dúvida.'},
+    {inicio:6,fim:7,texto:'Esse é o passo principal.'},
+  ];
+  m.agent.mockReset();m.agent.mockResolvedValueOnce({text:'{"manter":[0,1,2,3]}'}).mockResolvedValueOnce({text:'{"manter":[0,3,1,2]}'});
+  m.fetch.mockReset();m.fetch.mockResolvedValueOnce(Response.json({tarefa:'task'})).mockResolvedValueOnce(Response.json({fase:'concluido',progresso:100,concluidos:3,durations:[1.18,1.68,3.68],duracao:6.54})).mockResolvedValueOnce(new Response(new Blob(['edited'])));
+  await autoCutOverlay(p,vi.fn(),new AbortController().signal);
+  expect(p.transcricao?.map(s=>s.texto)).toEqual(['Olá, bem vindo.','Esse é o passo principal.','Agora conecte o número.','Falo com vocês no WhatsApp para qualquer dúvida.']);
+  expect(p.cutRanges?.map(r=>r.inicio)).toEqual([0,5.5,1.5]);
+  expect(p.log.at(-1)?.msg).toContain('reorganizados');
+});
 it('cortes inteligentes mantêm os overlays já prontos na nova linha do tempo',async()=>{
   const p=project();const base={tipo:'titulo',texto:'A',posicao:'centro',descricao:'',camera:'punch'};
   p.overlays=[{...base,id:'pronto',inicio:2.1,fim:2.9,html:'<html>ok</html>'},{...base,id:'pendente',inicio:0.1,fim:0.9}];
