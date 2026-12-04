@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 // Requisitos: Node 22+, FFmpeg. yt-dlp e audio-separator habilitam música e remoção de voz.
 import http from "node:http";
 import { writeFile, mkdir, readFile, rm, stat, rename } from "node:fs/promises";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import puppeteer from "puppeteer";
@@ -32,6 +32,13 @@ const MEDIA_DIR = join(DATA_DIR, "media");
 const MAX_UPLOAD = Number(process.env.MAX_UPLOAD_MB || 512) * 1024 * 1024;
 const youtubeSettings = new YoutubeSettings(DATA_DIR);
 
+// Portable Windows Node has no npx on PATH: run npm's npx-cli.js with the running node binary.
+function npxCommand() {
+  const cli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js");
+  const q = (v) => process.platform === "win32" ? `"${v}"` : v;
+  if (existsSync(cli)) return [q(process.execPath), [q(cli)]];
+  return ["npx", []];
+}
 function run(cmd, args, cwd, onOutput) {
   return new Promise((res, rej) => {
     const p = spawn(cmd, args, { cwd, shell: process.platform === "win32" });
@@ -169,7 +176,8 @@ tl.set({}, {}, ${m.duracao});window.__timelines=window.__timelines||{};window.__
   const base = join(dir, "hf-base.mp4"), out = join(dir, "final.mp4");
   progress(78, "Codificando base · HyperFrames");
   let pending = "", last = 0;
-  await run("npx", ["--yes", "hyperframes@0.9.100", "render", "--output", base, "--fps", String(m.fps), "--workers", "1"], proj, (chunk) => {
+  const [npxCmd, npxArgs] = npxCommand();
+  await run(npxCmd, [...npxArgs, "--yes", "hyperframes@0.9.100", "render", "--output", base, "--fps", String(m.fps), "--workers", "1"], proj, (chunk) => {
     process.stdout.write(chunk);
     pending += chunk;
     const lines = pending.split("\n"); pending = lines.pop() || "";
