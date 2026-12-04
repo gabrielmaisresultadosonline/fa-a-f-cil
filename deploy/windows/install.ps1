@@ -67,6 +67,8 @@ try {
     $pgControl = Join-Path $pgStopRoot 'pgsql\bin\pg_ctl.exe'
   }
   Stop-ScheduledTask -TaskName 'MotionMRO - Iniciar' -ErrorAction SilentlyContinue
+  # The clock-area icon relaunches the services every 15 s, so it must stop before them.
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { ([string]$_.CommandLine) -like '*deploy\windows\tray.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Stop-MotionMROProcesses $tools
   Stop-ExistingPostgres $pgControl (Join-Path $state 'pgdata')
   Assert-MotionMROPortsFree @(8085, 4410, 54321, 54332, 54333, 54380, 54340)
@@ -251,16 +253,27 @@ try {
   }
 
   Set-InstallStage 'Configurando início automático no Windows'
-  $node = Join-Path $tools 'node.exe'
-  $sup = Join-Path $app 'deploy\windows\native\supervisor.mjs'
-  $cmd = "`$env:MRO_TOOLS_DIR='$($tools.Replace("'","''"))'; `$env:MRO_STATE_DIR='$($state.Replace("'","''"))'; Set-Location '$($app.Replace("'","''"))'; & '$($node.Replace("'","''"))' '$($sup.Replace("'","''"))'"
-  $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "' + $cmd + '"')
+  # The task runs the clock-area icon, which starts the services and keeps them alive until "Encerrar".
+  $tray = Join-Path $app 'deploy\windows\tray.ps1'
+  $q = { param($v) "'" + $v.Replace("'", "''") + "'" }
+  $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ' + (& $q $tray) + ' -Tools ' + (& $q $tools) + ' -State ' + (& $q $state) + ' -App ' + (& $q $app) + '"')
   $user = $InstallUserSid
   $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
   $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
   Register-ScheduledTask -TaskName 'MotionMRO - Iniciar' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
   Start-ScheduledTask -TaskName 'MotionMRO - Iniciar'
+  try {
+    $desktop = if ($env:USERPROFILE -eq $profile) { [Environment]::GetFolderPath('Desktop') } else { Join-Path $profile 'Desktop' }
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'MotionMRO.lnk'))
+    $link.TargetPath = Join-Path $app 'deploy\windows\ABRIR.cmd'
+    $link.WorkingDirectory = Join-Path $app 'deploy\windows'
+    $link.WindowStyle = 7
+    $link.IconLocation = (Join-Path $tools 'node.exe') + ',0'
+    $link.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'
+    $link.Save()
+    Write-Host 'Atalho MotionMRO criado na área de trabalho.'
+  } catch { Write-Host 'Não foi possível criar o atalho na área de trabalho; use ABRIR na pasta do MotionMRO.' -ForegroundColor Yellow }
 
   Set-InstallStage 'Iniciando e verificando MotionMRO'
   $up = $false
@@ -290,7 +303,8 @@ try {
   Write-Host 'Tudo instalado, sem virtualização. Acesse http://localhost:8085'
   Write-Host 'Entre com o usuário e senha MotionMRO que recebeu.'
   Write-Host 'Configure seu token OpenAI na aba Admin local.'
-  Write-Host 'O sistema inicia ao entrar no Windows. Atualize usando ATUALIZAR.'
+  Write-Host 'O MotionMRO fica ativo no ícone perto do relógio. Clique com o botão direito nele para abrir ou encerrar.'
+  Write-Host 'Para abrir de novo, use o atalho MotionMRO na área de trabalho. Atualize usando ATUALIZAR.'
   Write-Host '============================================'
   Start-Process 'http://localhost:8085'
 } catch {

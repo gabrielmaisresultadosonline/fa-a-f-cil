@@ -25,3 +25,4 @@
 - Uploads: raw blobs streamed to disk, 20 GB cap (gateway, bucket, renderer); phone videos exceed 1 GB and multipart buffers in memory.
 - bridge streams /render via http.request and local servers set requestTimeout=0, because Node/undici 5-minute limits broke multi-GB videos.
 - The bridge's /desktop/control keeps the last confirmed access for up to 10 min on transient domain failures (unreachable/5xx/timeout) and the gate ignores up to 2 failed polls, so brief network drops never flash the block screen; explicit refusals still block immediately and paid calls still fail closed.
+- The scheduled task runs tray.ps1 (clock-area icon, one per user via mutex) which starts supervisor.mjs and relaunches it every 15 s until the user picks "Encerrar"; ABRIR (desktop shortcut) restarts the task and waits for health, because closing the installer console must never stop the local server.
