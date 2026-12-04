@@ -1,2 +1,3 @@
 - Queue: one render per customer at a time; different customers run in parallel (global cap RENDER_CONCURRENCY, default 5; extra jobs wait).
 - Render sizing and input normalization share render-profile.mjs and apply again at execution, so retained jobs follow the current profile without changing saved HTML coordinates; release the overlay browser before starting the engine to avoid concurrent browser memory pressure.
+- Renderer runs HyperFrames through npxCommand (running node + npm's npx-cli.js), because portable Windows Node has no npx on PATH.
