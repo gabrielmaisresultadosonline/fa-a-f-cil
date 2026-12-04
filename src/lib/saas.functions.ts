@@ -112,10 +112,14 @@ export const adminGenerations = createServerFn({ method:"POST" }).middleware([re
 export const adminGenerationHtml = createServerFn({ method:"POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ id:z.string().min(1).max(100) })).handler(async ({ data,context }) => {
   await assertAdmin(context);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data:row,error } = await supabaseAdmin.from("customer_projects").select("kind,data").eq("id",data.id).maybeSingle();
+  const { data:row,error } = await supabaseAdmin.from("customer_projects").select("kind,data,user_id").eq("id",data.id).maybeSingle();
   if (error || !row) throw new Error("Geração não encontrada.");
   const d=(row.data ?? {}) as Record<string,unknown>;
   const list=(Array.isArray(d["cenas"])?d["cenas"]:Array.isArray(d["overlays"])?d["overlays"]:[]) as Record<string,unknown>[];
   const items=list.map((c,i)=>({ label:String(c["titulo"]??c["texto"]??`Item ${i+1}`), duration:Number(c["duracao"]??(Number(c["fim"]??0)-Number(c["inicio"]??0)))||0, html:typeof c["html"]==="string"?c["html"]:"", rejected:typeof c["htmlRejeitado"]==="string"?c["htmlRejeitado"]:"" }));
+  // Restore images saved apart from the HTML (mro-blob:// tokens) so the admin sees the overlay as created.
+  const owner=String((row as { user_id?: string }).user_id ?? "");
+  const inline=async(html:string)=>{ if(!html.includes("mro-blob://")) return html; const uris=new Map<string,string>(); for(const p of new Set([...html.matchAll(/mro-blob:\/\/([\w\-./]+)/g)].map(m=>m[1]!))){ if(!p.startsWith(owner+"/")||p.includes("..")) continue; const { data:blob }=await supabaseAdmin.storage.from("customer-assets").download(p); if(blob) uris.set(p,`data:${blob.type.startsWith("image/")?blob.type:"image/jpeg"};base64,${Buffer.from(await blob.arrayBuffer()).toString("base64")}`); } return html.replace(/mro-blob:\/\/([\w\-./]+)/g,(m,p:string)=>uris.get(p)??m); };
+  for (const it of items) { it.html=await inline(it.html); it.rejected=await inline(it.rejected); }
   return { kind:row.kind, items };
 });

@@ -11,8 +11,9 @@ export const FACE_CHANGED = "motionmro:face-changed";
 
 export async function hasFaceReference() {
   const uid = await repositoryOwner();
-  const { data } = await bucket().list(`${uid}/rosto`, { limit: 5 });
-  return !!data?.some((f) => f.name === "referencia");
+  // Download instead of list: the Windows local storage service has no list endpoint.
+  const { data, error } = await bucket().download(`${uid}/${FACE_FILE}`);
+  return !error && !!data && data.size > 0;
 }
 export async function faceReferenceUrl() {
   const uid = await repositoryOwner();

@@ -32,6 +32,14 @@ async function persist(){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm'
 await persist();
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function body(req){let s='';for await(const b of req){s+=b;if(s.length>10000)throw new Error('Pedido inválido.');}return JSON.parse(s||'{}');}
+// Saved HTML references big images as mro-blob://<owner>/... tokens (see cloudRepository); inline them again before syncing.
+async function inlineBlobs(html,owner){
+  if(!html||!html.includes('mro-blob://'))return html;
+  const paths=[...new Set([...html.matchAll(/mro-blob:\/\/([\w\-./]+)/g)].map(m=>m[1]))].filter(p=>p.startsWith(owner+'/')&&!p.includes('..'));
+  const uris=new Map();
+  for(const p of paths){try{const r=await fetch(`${db.url}/storage/v1/object/customer-assets/${p}`,{headers:{apikey:db.service,Authorization:`Bearer ${db.service}`}});if(!r.ok)continue;const type=(r.headers.get('content-type')||'').startsWith('image/')?r.headers.get('content-type'):'image/jpeg';uris.set(p,`data:${type};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`);}catch{}}
+  return html.replace(/mro-blob:\/\/([\w\-./]+)/g,(m,p)=>uris.get(p)||m);
+}
 async function local(path,method='GET',data){const r=await fetch(db.url+path,{method,headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,'Content-Type':'application/json',Prefer:'return=representation'},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw new Error(`Operação local recusada (${r.status}).`);return r.status===204?null:r.json();}
 const devicePromise=desktopDevice().catch(e=>{throw Object.assign(new Error(e instanceof Error?e.message:'Não foi possível identificar este computador.'),{codigo:'machine_identity'});});
 function installationKey(id){session.installationKeys??={};if(!session.installationKeys[id])session.installationKeys[id]=randomBytes(32).toString('base64url');return session.installationKeys[id];}
@@ -97,6 +105,7 @@ async function sync(){
       if(session.outbox[p.id]===p.updated_at+':'+session.allowPublic)continue;
       const d=p.data||{},config=d.config||{},items=(d.cenas||d.overlays||[]).filter(c=>c.html||c.htmlRejeitado).map((c,i)=>({label:String(c.titulo||c.texto||'Cena '+(i+1)).slice(0,500),duration:Number(c.duracao||((c.fim||0)-(c.inicio||0)))||0,html:c.html||'',rejected:c.htmlRejeitado||''}));
       if(!items.length)continue;
+      for(const it of items){it.html=await inlineBlobs(it.html,p.user_id);it.rejected=await inlineBlobs(it.rejected,p.user_id);}
       await central({action:'generation',installationId:session.installationId,projectId:p.id,name:p.name,kind:p.kind,width:d.largura||config.largura||1080,height:d.altura||config.altura||1920,duration:d.duracao||config.duracao||30,items,allowPublic:session.allowPublic});
       await locked(async()=>{session.outbox[p.id]=p.updated_at+':'+session.allowPublic;await persist();});
     }
