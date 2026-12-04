@@ -89,6 +89,8 @@ export interface EditorProject {
   /** Requested whole-video look and the look already baked into the saved video. */
   efeitosVideo?: import('./videoEffects').VideoEffects;
   efeitosAplicados?: import('./videoEffects').VideoEffects;
+  /** Editable narration script written in the editor's Narração panel. */
+  narracaoRoteiro?: string;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));

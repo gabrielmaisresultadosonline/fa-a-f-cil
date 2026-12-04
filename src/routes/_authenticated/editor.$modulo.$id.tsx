@@ -1,7 +1,8 @@
 import { getStudioSettings } from "@/lib/settings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, Film, Layers3, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, SunMedium, Trash2, Upload, Volume2, Youtube, Wand2, Combine, Undo2 } from "lucide-react";
+import { ArrowLeft, AudioLines, Film, Layers3, Unlink, Loader2, Mic2, MousePointer2, Pause, Play, Scissors, Split, Square, SunMedium, Trash2, Upload, Volume2, Youtube, Wand2, Combine, Undo2, MessageSquareText } from "lucide-react";
+import { NARRATION_TRACK, voiceNarration, writeNarrationScript } from "@/lib/editorNarration";
 import { toast } from "sonner";
 import { ProjectLoading } from "@/components/motion/ProjectLoading";
 import type { LoadProgress } from "@/lib/cloudRepository";
@@ -205,6 +206,28 @@ function VideoEditor() {
   function seek(next: number) {
     pause(); const value = Math.max(0, Math.min(playbackDuration, next));
     setTime(value); if (videoRef.current&&editor) videoRef.current.currentTime = originalActive?value:videoPoint(editor,value).source; setRun((r) => r + 1);
+  }
+  async function writeNarration() {
+    const project = editorRef.current; if (!project || busy) return;
+    pause(); setBusy('narracao-texto');
+    try { const text = await writeNarrationScript(project, overlay, motion); setEditor(cur => cur ? { ...cur, narracaoRoteiro: text } : cur); toast.success('Roteiro da narração pronto. Revise e edite antes de gerar a voz.'); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível escrever a narração.'); }
+    finally { setBusy(''); }
+  }
+  async function generateNarration() {
+    const project = editorRef.current; if (!project?.narracaoRoteiro?.trim() || busy) return;
+    pause(); setBusy('narracao-voz');
+    try {
+      const blob = await voiceNarration(project, project.narracaoRoteiro);
+      const seconds = await audioDuration(blob);
+      const current = editorRef.current ?? project;
+      // A new voice replaces the previous AI narration layer; Ctrl+Z brings it back.
+      const without = { ...current, tracks: current.tracks.filter(t => t.nome !== NARRATION_TRACK) };
+      const next = addClip(without, { nome: NARRATION_TRACK, sourceDuration: seconds, inicio: 0, blob, tipo: 'audio', novaFaixa: true });
+      audioRef.current?.reset(); setEditor(next); setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);
+      toast.success('Narração criada numa camada própria. Ajuste o volume ou edite como os outros áudios.');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível gerar a voz.'); }
+    finally { setBusy(''); }
   }
   function undo() {
     if (busy) return;
@@ -486,6 +509,17 @@ function VideoEditor() {
           {modulo === 'overlay' && info?.localInstallation && <EditorToolPanel id="efeitos" title="Efeitos de vídeo" icon={SunMedium} open={openTool==='efeitos'} onOpen={setOpenTool} status={busy==='efeitos'?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
             <VideoEffectsPanel value={editor.efeitosVideo} applied={editor.efeitosAplicados} disabled={(!!busy && busy !== 'efeitos') || busy === 'efeitos' || recording || sending || originalActive} applying={busy === 'efeitos'} progress={progress} onChange={efeitosVideo => { if (!busy) setEditor({ ...editor, efeitosVideo }); }} />
           </EditorToolPanel>}
+
+          <EditorToolPanel id="narracao" title="Narração" icon={MessageSquareText} open={openTool==='narracao'} onOpen={setOpenTool} status={busy.startsWith('narracao')?<Loader2 className="h-3.5 w-3.5 animate-spin text-primary"/>:undefined}>
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">A IA revê todo o conteúdo do vídeo principal e escreve uma narração objetiva e impactante para o tempo inteiro ({editor.duracao.toFixed(0)}s). Você pode editar o texto antes de gerar a voz.</p>
+              <Button variant="outline" size="sm" className="w-full" disabled={!!busy||recording} onClick={() => void writeNarration()}>{busy==='narracao-texto'?<Loader2 className="animate-spin"/>:<Wand2/>}{busy==='narracao-texto'?'Escrevendo roteiro…':editor.narracaoRoteiro?'Escrever de novo':'Criar roteiro da narração'}</Button>
+              <textarea aria-label="Roteiro da narração" value={editor.narracaoRoteiro ?? ''} disabled={busy.startsWith('narracao')} onChange={e => { const v = e.target.value; setEditor(cur => cur ? { ...cur, narracaoRoteiro: v } : cur); }} placeholder="O roteiro aparece aqui. Você também pode escrever o seu." rows={8} className={`${field} min-h-40 resize-y text-xs leading-relaxed`} />
+              <p className="text-[11px] text-muted-foreground">{(editor.narracaoRoteiro ?? '').trim().split(/\s+/).filter(Boolean).length} palavras · ideal ~{Math.round(editor.duracao * 2.7)}</p>
+              <Button size="sm" className="w-full" disabled={!!busy||recording||!editor.narracaoRoteiro?.trim()} onClick={() => void generateNarration()}>{busy==='narracao-voz'?<Loader2 className="animate-spin"/>:<Mic2/>}{busy==='narracao-voz'?'Gerando voz…':'Gerar voz da narração'}</Button>
+              <p className="text-[11px] text-muted-foreground">A voz usa a ElevenLabs configurada em Administração e entra na camada "{NARRATION_TRACK}".</p>
+            </div>
+          </EditorToolPanel>
 
           <EditorToolPanel id="volume" title="Volume da camada" icon={Volume2} open={openTool==='volume'} onOpen={setOpenTool}>
             {track ? <div className="space-y-4">
