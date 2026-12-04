@@ -79,6 +79,7 @@ function VideoEditor() {
   const [px, setPx] = useState(18);
   const [busy, setBusy] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
+  const [splitStage, setSplitStage] = useState("");
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
   const peaksLoading = useRef(new Set<string>());
   const keysRef = useRef<{ toggle: () => void; remove: () => void; undo: () => void; duplicate: () => void }>({ toggle: () => {}, remove: () => {}, undo: () => {}, duplicate: () => {} });
@@ -362,11 +363,14 @@ function VideoEditor() {
   /** Copies the Overlay video's sound into its own audio layer and mutes the video, so it can be cleaned or separated. */
   async function splitVideoAudio() {
     if (!editor || !overlay) return;
-    pause(); setBusy("separar");
+    pause(); setBusy("separar"); setProgress(0); setOpenTool("ferramentas");
     try {
-      const completed=await finalizeVideo(editor,overlay,new AbortController().signal,setProgress);
+      setSplitStage(editor.videoDirty ? "Aplicando edições do vídeo" : "Preparando vídeo");
+      const completed=await finalizeVideo(editor,overlay,new AbortController().signal,(p)=>setProgress(Math.round(p*0.4)));
       setOverlay(completed.overlay);setEditor(completed.editor);
-      const media = await importMedia(completed.overlay.video, `Áudio do vídeo - ${overlay.nome}`);
+      setSplitStage("Extraindo o áudio"); setProgress(40);
+      const media = await importMedia(completed.overlay.video, `Áudio do vídeo - ${overlay.nome}`, (p)=>{ setProgress(40+Math.round(p*0.55)); if (p>=100) setSplitStage("Criando camada de áudio"); });
+      setProgress(100);
       let next = addClip(completed.editor, { nome: "Áudio do vídeo", sourceDuration: media.duracao, inicio: 0, mediaId: media.id, tipo: "audio", novaFaixa: true });
       const videoTrack = next.tracks.find((t) => t.tipo === "video" && !t.originalVideo);
       if (videoTrack) next = updateTrack(next, videoTrack.id, { mudo: true });
@@ -374,7 +378,7 @@ function VideoEditor() {
       setEditor(next); setSelectedClip(next.tracks.at(-1)?.clips.at(-1)?.id);
       toast.success("Áudio separado do vídeo. Agora você pode remover ruído ou a voz dele.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível separar o áudio do vídeo"); }
-    finally { setBusy(""); }
+    finally { setBusy(""); setSplitStage(""); setProgress(null); }
   }
 
   async function intelligentCuts() {
@@ -562,7 +566,7 @@ function VideoEditor() {
           <EditorToolPanel id="ferramentas" title="Ferramentas de áudio" icon={AudioLines} open={openTool==='ferramentas'} onOpen={setOpenTool}>
             <div className="space-y-4">
               <p className="text-xs text-muted-foreground">{audioClip ? <>Aplicando em: <b className="text-foreground">{audioClip.nome}</b></> : "Clique em um áudio na linha do tempo para usar as ferramentas."}</p>
-              {modulo === "overlay" && <div className="space-y-2"><Button variant="outline" size="sm" className="w-full" disabled={!!busy || videoSplit} onClick={() => void splitVideoAudio()}>{busy === "separar" ? <Loader2 className="animate-spin" /> : <Unlink />}{videoSplit ? "Áudio do vídeo já separado" : busy === "separar" ? "Separando…" : "Separar áudio do vídeo"}</Button><p className="text-xs text-muted-foreground">Coloca o som do vídeo numa camada própria e silencia o original.</p></div>}
+              {modulo === "overlay" && <div className="space-y-2"><Button variant="outline" size="sm" className="w-full" disabled={!!busy || videoSplit} onClick={() => void splitVideoAudio()}>{busy === "separar" ? <Loader2 className="animate-spin" /> : <Unlink />}{videoSplit ? "Áudio do vídeo já separado" : busy === "separar" ? `Separando ${progress ?? 0}%` : "Separar áudio do vídeo"}</Button>{busy === "separar" && <div className="space-y-1" role="status"><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress ?? 0}%` }} /></div><p className="text-xs text-muted-foreground">{splitStage || "Separando"}… {progress ?? 0}%</p></div>}<p className="text-xs text-muted-foreground">Coloca o som do vídeo numa camada própria e silencia o original.</p></div>}
               <AudioStudioPanel key={audioClip?.id ?? "none"} clip={audioClip} busy={busy === "ruido"} loadBlob={loadClipBlob} onBeforePlay={pause} onProcess={removeNoise}
                 onRestore={() => { if (audioClip) { audioRef.current?.reset(); setEditor(restoreClipOriginal(editorRef.current ?? editor, audioClip.id)); } }}
                 onReapply={() => { if (audioClip) { audioRef.current?.reset(); setEditor(reapplyTreatment(editorRef.current ?? editor, audioClip.id)); } }} />

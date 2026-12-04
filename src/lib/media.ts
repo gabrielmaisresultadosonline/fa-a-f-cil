@@ -1,5 +1,5 @@
 import { servidorUrl } from "./serverRender";
-import { renderFetch } from "./renderAuth";
+import { renderFetch, renderHeaders } from "./renderAuth";
 
 export interface RemoteAudio {
   id: string;
@@ -47,8 +47,26 @@ export async function separateVocals(mediaId: string, onProgress: ProgressFn = (
 }
 
 /** Sends any audio or video file to the local server, which keeps only its sound as a media item (enables UVR and noise removal). */
-export async function importMedia(source: Blob, nome: string): Promise<RemoteAudio> {
+export async function importMedia(source: Blob, nome: string, onProgress?: ProgressFn): Promise<RemoteAudio> {
   const form = new FormData(); form.append("audio", source, nome);
+  if (onProgress) {
+    // XHR exposes real upload bytes so long videos never look frozen.
+    const auth = await renderHeaders();
+    return await new Promise<RemoteAudio>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${servidorUrl()}/media/upload`);
+      xhr.setRequestHeader("Authorization", auth.Authorization);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100))); };
+      xhr.onload = () => {
+        let data: { erro?: string } = {};
+        try { data = JSON.parse(xhr.responseText); } catch { /* keep empty */ }
+        if (xhr.status >= 200 && xhr.status < 300) { onProgress(100); resolve(data as RemoteAudio); }
+        else reject(new Error(data.erro || "O servidor não conseguiu processar o áudio"));
+      };
+      xhr.onerror = () => reject(new Error("Sem conexão com o servidor local de mídia."));
+      xhr.send(form);
+    });
+  }
   return await responseJson(await renderFetch(`${servidorUrl()}/media/upload`, { method: "POST", body: form })) as RemoteAudio;
 }
 
