@@ -15,6 +15,47 @@ $trayLog = Join-Path $State 'logs\tray.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $trayLog) | Out-Null
 function Write-TrayLog([string]$Text) { Add-Content -LiteralPath $trayLog -Value "$(Get-Date -Format s) $Text" -ErrorAction SilentlyContinue }
 Write-TrayLog "Ícone do relógio iniciando (PID $PID, usuário $env:USERNAME)."
+# Heartbeat read by supervisor.mjs: a supervisor started by an old task hands the server to this icon and exits.
+$alive = Join-Path $State 'logs\tray.alive'
+function Update-Alive { try { Set-Content -LiteralPath $alive -Value (Get-Date -Format o) -ErrorAction Stop } catch {} }
+Update-Alive
+$trayStarted = (Get-Process -Id $PID).StartTime
+# An old ATUALIZAR does not stop this icon: leave for any installer that started after us, so we never relaunch
+# services in the middle of its update (the installer starts us again when it finishes).
+function Test-NewerInstaller {
+  [bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object {
+    ([string]$_.CommandLine) -like '*install.ps1*' -and $_.CreationDate -gt $trayStarted })
+}
+# Windows 11 hides new clock icons behind the ^ arrow; promote ours so the customer sees it next to the clock.
+function Set-IconPromoted {
+  try {
+    $entries = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ Path = $_.PSPath; P = (Get-ItemProperty -LiteralPath $_.PSPath) } })
+    $ours = @($entries | Where-Object { ([string]$_.P.InitialTooltip) -like 'MotionMRO*' })
+    if (-not $ours.Count) { $ours = @($entries | Where-Object { ([string]$_.P.ExecutablePath) -like '*\WindowsPowerShell\v1.0\powershell.exe' -and -not $_.P.InitialTooltip }) }
+    foreach ($e in $ours) { if ($e.P.IsPromoted -ne 1) { Set-ItemProperty -LiteralPath $e.Path -Name IsPromoted -Value 1 -Type DWord; Write-TrayLog 'Ícone fixado ao lado do relógio (fora da setinha ^).' } }
+  } catch {}
+}
+# Old installers never created these shortcuts, or pointed them at a stale download folder.
+function Repair-Shortcuts {
+  try {
+    $desk = [Environment]::GetFolderPath('Desktop'); $sh = New-Object -ComObject WScript.Shell
+    $abrir = Join-Path $App 'deploy\windows\ABRIR.cmd'
+    $l = $sh.CreateShortcut((Join-Path $desk 'MotionMRO.lnk'))
+    if ($l.TargetPath -ne $abrir) {
+      $l.TargetPath = $abrir; $l.WorkingDirectory = Join-Path $App 'deploy\windows'; $l.WindowStyle = 1
+      $l.IconLocation = (Join-Path $Tools 'node.exe') + ',0'; $l.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'; $l.Save()
+      Write-TrayLog 'Atalho MotionMRO da área de trabalho criado/corrigido.'
+    }
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $upArgs = '-NoProfile -NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $App 'deploy\windows\install.ps1') + '" -Update'
+    $u = $sh.CreateShortcut((Join-Path $desk 'Atualizar MotionMRO.lnk'))
+    if ($u.TargetPath -ne $ps -or $u.Arguments -ne $upArgs) {
+      $u.TargetPath = $ps; $u.Arguments = $upArgs; $u.WorkingDirectory = Join-Path $App 'deploy\windows'; $u.WindowStyle = 1
+      $u.IconLocation = (Join-Path $Tools 'node.exe') + ',0'; $u.Description = 'Atualizar MotionMRO com o atualizador mais novo'; $u.Save()
+      Write-TrayLog 'Atalho "Atualizar MotionMRO" (atualizador sempre novo) criado/corrigido.'
+    }
+  } catch { Write-TrayLog "Atalhos: $($_.Exception.Message)" }
+}
 
 # Only node.exe from MotionMRO's own tools folder is ever counted or stopped.
 function Get-OwnNode {
@@ -33,6 +74,7 @@ function Start-Services {
   $psi.FileName = $node; $psi.Arguments = '"' + $supervisor + '"'; $psi.WorkingDirectory = $App
   $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables['MRO_TOOLS_DIR'] = $Tools; $psi.EnvironmentVariables['MRO_STATE_DIR'] = $State
+  $psi.EnvironmentVariables['MRO_TRAY'] = '1'  # supervisor.mjs hands off to this icon unless it was started here
   $proc = [Diagnostics.Process]::Start($psi)
   Write-TrayLog "Servidor local iniciado sem janela (supervisor PID $($proc.Id))."
 }
@@ -71,16 +113,34 @@ $live.add_Click({
 $logs.add_Click({ Start-Process explorer.exe (Join-Path $State 'logs') })
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 15000
-$timer.add_Tick({ try { if (-not (Test-SupervisorRunning)) { Write-TrayLog 'Servidor local parou; ligando de novo.' }; Start-Services } catch { Write-TrayLog $_.Exception.Message } })
+$timer.add_Tick({
+  try {
+    if (Test-NewerInstaller) {
+      Write-TrayLog 'Atualização/instalação em andamento: o ícone sai para não religar serviços no meio dela.'
+      $timer.Stop(); Remove-Item -LiteralPath $alive -Force -ErrorAction SilentlyContinue
+      $icon.Visible = $false; [Windows.Forms.Application]::Exit(); return
+    }
+    Update-Alive
+    if (-not $script:promoted) { Set-IconPromoted; $script:promoted = $true }
+    if (-not (Test-SupervisorRunning)) { Write-TrayLog 'Servidor local parou; ligando de novo.' }; Start-Services
+  } catch { Write-TrayLog $_.Exception.Message }
+})
 $quit.add_Click({
   $timer.Stop()
   $icon.Text = 'MotionMRO - encerrando'
   try { Stop-Services } catch { Write-TrayLog $_.Exception.Message }
+  Remove-Item -LiteralPath $alive -Force -ErrorAction SilentlyContinue
   $icon.Visible = $false
   [Windows.Forms.Application]::Exit()
 })
 
 try { Start-Services } catch { Write-TrayLog $_.Exception.Message }
+Repair-Shortcuts
+$script:promoted = $false
+$first = New-Object Windows.Forms.Timer
+$first.Interval = 4000
+$first.add_Tick({ $first.Stop(); Set-IconPromoted; $script:promoted = $true })
+$first.Start()
 $icon.ShowBalloonTip(4000, 'MotionMRO', 'MotionMRO está ativo. Clique com o botão direito neste ícone para abrir ou encerrar.', [Windows.Forms.ToolTipIcon]::Info)
 $timer.Start()
 [Windows.Forms.Application]::Run()
