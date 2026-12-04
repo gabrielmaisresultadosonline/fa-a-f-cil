@@ -220,7 +220,7 @@ async function storage(req, res, path, url) {
   }
   return fail(res, 404, 'Recurso indisponível.', 'not_found');
 }
-async function rawBody(req, limit = 64 * 1024 * 1024) {
+async function rawBody(req, limit = 256 * 1024 * 1024) {
   const chunks = []; let size = 0;
   for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error('Pedido grande demais.'), { status: 413 }); chunks.push(c); }
   return Buffer.concat(chunks);

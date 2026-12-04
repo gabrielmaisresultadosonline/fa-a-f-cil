@@ -71,6 +71,66 @@ function cachedAsset(path: string, mime: string | undefined, tracker?: Tracker):
   while (assetCache.size > ASSET_CACHE_LIMIT) assetCache.delete(assetCache.keys().next().value as string);
   return task;
 }
+
+// Big inline images (data URIs inside generated HTML) are stored as private blobs and referenced by
+// mro-blob:// tokens, so a project's JSON stays small: 20 overlays with photos once exceeded the
+// local save limit and every later save failed, losing finished overlays on reopen.
+const INLINE_RE = /data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]{2000,})/g;
+const TOKEN_RE = /mro-blob:\/\/([\w\-./]+)/g;
+const inlinePaths = new Map<string, string>();
+const inlineData = new Map<string, Promise<string>>();
+function rememberInline(dataUri: string, path: string) {
+  inlinePaths.set(dataUri, path);
+  while (inlinePaths.size > 400) inlinePaths.delete(inlinePaths.keys().next().value as string);
+}
+export async function extractInline(text: string, prefix: string): Promise<string> {
+  if (text.length < 4000 || !text.includes(';base64,')) return text;
+  const found = [...new Set([...text.matchAll(INLINE_RE)].map((m) => m[0]))];
+  if (!found.length) return text;
+  const paths = new Map<string, string>();
+  for (const uri of found) {
+    let path = inlinePaths.get(uri);
+    if (!path) {
+      const mime = uri.slice(5, uri.indexOf(';'));
+      const bin = atob(uri.slice(uri.indexOf(',') + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const packed = await pack(new Blob([bytes], { type: mime }), `${prefix}/img`) as { __asset: string };
+      path = packed.__asset; rememberInline(uri, path);
+    }
+    paths.set(uri, path);
+  }
+  return text.replace(INLINE_RE, (m) => `mro-blob://${paths.get(m) ?? ''}`);
+}
+async function inlineUri(path: string) {
+  let task = inlineData.get(path);
+  if (!task) {
+    task = downloadAsset(path, undefined).then(async (blob) => {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const uri = `data:${blob.type.startsWith('image/') ? blob.type : 'image/jpeg'};base64,${btoa(bin)}`;
+      rememberInline(uri, path);
+      return uri;
+    });
+    inlineData.set(path, task); task.catch(() => inlineData.delete(path));
+    while (inlineData.size > 200) inlineData.delete(inlineData.keys().next().value as string);
+  }
+  return task;
+}
+export async function restoreInline(text: string): Promise<string> {
+  if (!text.includes('mro-blob://')) return text;
+  const paths = [...new Set([...text.matchAll(TOKEN_RE)].map((m) => m[1]!))];
+  const uris = new Map(await Promise.all(paths.map(async (p) => [p, await inlineUri(p).catch((e) => { console.warn('restore', e); return ''; })] as const)));
+  return text.replace(TOKEN_RE, (m, p: string) => uris.get(p) || m);
+}
+/** Restores mro-blob:// tokens in every string, leaving __asset markers untouched. */
+async function restoreStrings(value: unknown): Promise<unknown> {
+  if (typeof value === 'string') return restoreInline(value);
+  if (Array.isArray(value)) return Promise.all(value.map(restoreStrings));
+  if (value && typeof value === 'object') return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([k, v]) => [k, await restoreStrings(v)])));
+  return value;
+}
 async function unpack(value: Json, tracker?: Tracker): Promise<unknown> {
   if (Array.isArray(value)) return Promise.all(value.map(v => unpack(v, tracker)));
   if (value && typeof value === "object") {
@@ -81,6 +141,7 @@ async function unpack(value: Json, tracker?: Tracker): Promise<unknown> {
     }
     return Object.fromEntries(await Promise.all(Object.entries(value).filter((entry): entry is [string, Json] => entry[1] !== undefined).map(async ([k, v]) => [k, await unpack(v, tracker)])));
   }
+  if (typeof value === 'string') return restoreInline(value);
   return value;
 }
 // Serialize writes per entity; queued edits cannot overwrite a later save.
@@ -96,6 +157,7 @@ async function packCached(value: unknown, prefix: string, onUpload?: (percent: n
   }
   if (Array.isArray(value)) return Promise.all(value.map((v) => packCached(v, prefix, onUpload)));
   if (value && typeof value === "object") return Object.fromEntries(await Promise.all(Object.entries(value).filter(([,v]) => v !== undefined).map(async ([k,v]) => [k, await packCached(v,prefix,onUpload)])));
+  if (typeof value === "string") return extractInline(value, prefix);
   return value === undefined ? null : value as Json;
 }
 export async function saveCloud(kind: Kind, id: string, name: string, value: unknown, onUpload?: (percent: number) => void) {
@@ -137,7 +199,7 @@ export async function getCloudJson<T>(kind: Kind, id: string): Promise<T | null>
   const userId = await owner();
   const { data, error } = await supabase.from('customer_projects').select('data').eq('id', id).eq('kind', kind).eq('user_id', userId).maybeSingle();
   if (error) throw error;
-  return (data?.data as T | undefined) ?? null;
+  return data?.data ? await restoreStrings(data.data) as T : null;
 }
 // Histories need JSON only, not the private media referenced by that JSON.
 export async function listCloudMetadata<T>(kind: Kind): Promise<T[]> {
