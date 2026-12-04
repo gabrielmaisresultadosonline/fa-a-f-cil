@@ -66,6 +66,7 @@ function VideoEditor() {
   const [editor, setEditor] = useState<EditorProject | null>(null);
   const [motion, setMotion] = useState<Project | null>(null);
   const [overlay, setOverlay] = useState<OverlayProject | null>(null);
+  const overlayRef = useRef<OverlayProject | null>(null); overlayRef.current = overlay;
   const [error, setError] = useState("");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -96,13 +97,16 @@ function VideoEditor() {
   // Undo history: drags coalesce into one step; a rebuilt video starts a fresh history because older pieces point to the previous video.
   const history = useRef<EditorProject[]>([]), lastPush = useRef(0), undoing = useRef(false), prevEditor = useRef<EditorProject | null>(null);
   const [undoCount, setUndoCount] = useState(0);
+  // Deleted overlays keep their finished animation so Desfazer can put them back; stamped to interleave with editor steps.
+  const historyAt = useRef<number[]>([]), removedOverlays = useRef<{ item: OverlayProject['overlays'][number]; index: number; at: number }[]>([]);
+  const syncUndoCount = () => setUndoCount(history.current.length + removedOverlays.current.length);
   useEffect(() => {
     const prev = prevEditor.current; prevEditor.current = editor;
     if (!prev || !editor || prev === editor) return;
     if (undoing.current) { undoing.current = false; return; }
-    if (prev.id !== editor.id || prev.videoRevision !== editor.videoRevision) { history.current = []; setUndoCount(0); return; }
+    if (prev.id !== editor.id || prev.videoRevision !== editor.videoRevision) { history.current = []; historyAt.current = []; syncUndoCount(); return; }
     const now = Date.now();
-    if (now - lastPush.current > 700) { history.current = [...history.current.slice(-49), prev]; setUndoCount(history.current.length); }
+    if (now - lastPush.current > 700) { history.current = [...history.current.slice(-49), prev]; historyAt.current = [...historyAt.current.slice(-49), now]; syncUndoCount(); }
     lastPush.current = now;
   }, [editor]);
   const originalActive = !!editor?.tracks.some(t => t.originalVideo && !t.oculto);
@@ -231,9 +235,11 @@ function VideoEditor() {
   }
   function undo() {
     if (busy) return;
-    const prev = history.current.pop(); if (!prev) return;
+    const lastOverlay = removedOverlays.current.at(-1);
+    if (lastOverlay && lastOverlay.at >= (historyAt.current.at(-1) ?? 0)) { removedOverlays.current.pop(); syncUndoCount(); void restoreOverlay(lastOverlay.item, lastOverlay.index); return; }
+    const prev = history.current.pop(); historyAt.current.pop(); if (!prev) return;
     pause(); undoing.current = true; lastPush.current = 0; audioRef.current?.reset();
-    setEditor(prev); setUndoCount(history.current.length); setTime(t => Math.min(t, prev.duracao)); selectClip(undefined);
+    setEditor(prev); syncUndoCount(); setTime(t => Math.min(t, prev.duracao)); selectClip(undefined);
     toast.success('Última edição desfeita.');
   }
   function changeFromTimeline(next: EditorProject) { if(busy)return;pause(); setEditor(next);setTime(t=>Math.min(t,next.duracao)); }
@@ -400,10 +406,24 @@ function VideoEditor() {
 
   async function removeOverlay(overlayId: string) {
     if (!overlay || busy) return;
+    const index = overlay.overlays.findIndex(o => o.id === overlayId), item = overlay.overlays[index];
     const next: OverlayProject = { ...overlay, overlays: overlay.overlays.filter(o => o.id !== overlayId) };
     setOverlay(next);
-    try { await saveOverlay(next, undefined, { motivo: 'overlay excluído no editor', remover: [overlayId] }); toast.success('Overlay excluído. A renderização usará só os overlays que ficaram.'); }
+    try {
+      await saveOverlay(next, undefined, { motivo: 'overlay excluído no editor', remover: [overlayId] });
+      if (item) { removedOverlays.current = [...removedOverlays.current.slice(-49), { item, index, at: Date.now() }]; syncUndoCount(); }
+      toast.success('Overlay excluído. Use Desfazer (Ctrl+Z) para trazê-lo de volta.');
+    }
     catch (e) { setOverlay(overlay); toast.error(e instanceof Error ? e.message : 'Não foi possível excluir o overlay.'); }
+  }
+  async function restoreOverlay(item: OverlayProject['overlays'][number], index: number) {
+    const cur = overlayRef.current; if (!cur) return;
+    if (cur.overlays.some(o => o.id === item.id)) return;
+    const list = [...cur.overlays]; list.splice(Math.min(index, list.length), 0, item);
+    const next: OverlayProject = { ...cur, overlays: list.sort((a, b) => a.inicio - b.inicio) };
+    setOverlay(next);
+    try { await saveOverlay(next, undefined, { motivo: 'overlay restaurado (desfazer) no editor' }); toast.success('Overlay excluído voltou para a camada.'); }
+    catch (e) { setOverlay(cur); removedOverlays.current = [...removedOverlays.current, { item, index, at: Date.now() }]; syncUndoCount(); toast.error(e instanceof Error ? e.message : 'Não foi possível restaurar o overlay.'); }
   }
 
   async function render() {
