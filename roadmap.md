@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Compatibilidade FFmpeg 9 no Windows
+- [x] Trocar filter_complex_script removido por -/filter_complex; manter arquivos privados e compatibilidade com versões antigas somente após rejeição da opção
+- [x] 21 testes passaram: sintaxe atual executada no FFmpeg 8.1.3, MP4 sintético real de oito minutos, rejeição da opção antiga simulada, compatibilidade antiga e limpeza após falha; código sem erros
+- [ ] Confirmar vídeo real no notebook — depende de atualização da VPS e Atualizar MotionMRO no Windows
 ## OpenAI econômica por etapa
 - [x] Reservar Terra à direção e roteiro de cenas; Luna para animação, correção, Overlay, cortes e texto de narração, com seleção no servidor
 - [x] Registrar modelo realmente usado; preço Luna salvo e confirmado no banco, incluído nos custos e na atualização local sem substituir taxas personalizadas ou registros antigos

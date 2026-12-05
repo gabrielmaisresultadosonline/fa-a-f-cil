@@ -14,13 +14,21 @@ export async function withFfmpegArgs(args, cwd, execute) {
         const file = resolve(root, `filters-${randomUUID()}.txt`);
         files.push(file);
         await writeFile(file, args[++i], { encoding: 'utf8', mode: 0o600 });
-        prepared.push('-filter_complex_script', basename(file));
+        prepared.push('-/filter_complex', basename(file));
       } else if (isAbsolute(arg)) {
         const local = relative(root, arg);
         prepared.push(local && !local.startsWith('..') && !isAbsolute(local) ? local : arg);
       } else prepared.push(arg);
     }
-    return await execute(prepared);
+    try {
+      return await execute(prepared);
+    } catch (error) {
+      // Older FFmpeg versions lack file-valued options. Retry only a parser
+      // rejection, never an encoding failure (which may have produced output).
+      const message = error instanceof Error ? error.message : '';
+      if (!prepared.includes('-/filter_complex') || !/Unrecognized option ['"]\/?filter_complex['"]/.test(message)) throw error;
+      return await execute(prepared.map(arg => arg === '-/filter_complex' ? '-filter_complex_script' : arg));
+    }
   } finally {
     await Promise.all(files.map(file => rm(file, { force: true })));
   }
