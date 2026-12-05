@@ -17,6 +17,7 @@ $updateIcon = Join-Path $App 'deploy\windows\assets\atualizar.ico'
 function Get-IconPath([string]$Path) { if (Test-Path -LiteralPath $Path) { "$Path,0" } else { (Join-Path $Tools 'node.exe') + ',0' } }
 New-Item -ItemType Directory -Force -Path (Split-Path $trayLog) | Out-Null
 function Write-TrayLog([string]$Text) { Add-Content -LiteralPath $trayLog -Value "$(Get-Date -Format s) $Text" -ErrorAction SilentlyContinue }
+try { Set-Content -LiteralPath (Join-Path $State 'logs\tray.version') -Value ((Get-Content -LiteralPath (Join-Path $App 'deploy\windows\VERSION') -Raw).Trim()) } catch {}
 Write-TrayLog "Ícone do relógio iniciando (PID $PID, usuário $env:USERNAME)."
 # Heartbeat read by supervisor.mjs: a supervisor started by an old task hands the server to this icon and exits.
 $alive = Join-Path $State 'logs\tray.alive'
@@ -42,6 +43,11 @@ function Set-IconPromoted {
 function Repair-Shortcuts {
   try {
     $desk = [Environment]::GetFolderPath('Desktop'); $sh = New-Object -ComObject WScript.Shell
+    # Once per version, recreate the files: Explorer keeps showing the cached old picture of an edited shortcut.
+    $ver = try { (Get-Content -LiteralPath (Join-Path $App 'deploy\windows\VERSION') -Raw).Trim() } catch { 'dev' }
+    $marker = Join-Path $State 'logs\shortcut-icons.version'
+    $fresh = -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw -ErrorAction SilentlyContinue).Trim() -ne $ver
+    if ($fresh) { foreach ($n in 'MotionMRO.lnk', 'Atualizar MotionMRO.lnk') { Remove-Item -LiteralPath (Join-Path $desk $n) -Force -ErrorAction SilentlyContinue } }
     $abrir = Join-Path $App 'deploy\windows\ABRIR.cmd'
     $l = $sh.CreateShortcut((Join-Path $desk 'MotionMRO.lnk'))
     if ($l.TargetPath -ne $abrir -or $l.IconLocation -ne (Get-IconPath $appIcon)) {
@@ -56,6 +62,12 @@ function Repair-Shortcuts {
       $u.TargetPath = $ps; $u.Arguments = $upArgs; $u.WorkingDirectory = Join-Path $App 'deploy\windows'; $u.WindowStyle = 1
       $u.IconLocation = Get-IconPath $updateIcon; $u.Description = 'Atualizar MotionMRO com o atualizador mais novo'; $u.Save()
       Write-TrayLog 'Atalho "Atualizar MotionMRO" (atualizador sempre novo) criado/corrigido.'
+    }
+    if ($fresh) {
+      $ie4 = Join-Path $env:SystemRoot 'System32\ie4uinit.exe'
+      if (Test-Path -LiteralPath $ie4) { Start-Process -FilePath $ie4 -ArgumentList '-show' -WindowStyle Hidden -ErrorAction SilentlyContinue }
+      Set-Content -LiteralPath $marker -Value $ver -ErrorAction SilentlyContinue
+      Write-TrayLog "Atalhos recriados com ícones próprios ($ver) e cache de ícones do Windows atualizado."
     }
   } catch { Write-TrayLog "Atalhos: $($_.Exception.Message)" }
 }

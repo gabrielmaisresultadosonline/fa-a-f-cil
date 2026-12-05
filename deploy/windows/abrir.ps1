@@ -31,6 +31,16 @@ if ($status -ne 'ok') {
   }
   Write-MroStep $p.State $(if ($fixed) { 'Início automático corrigido.' } else { 'Início automático não corrigido; rode ATUALIZAR depois. Abrindo mesmo assim.' }) $(if ($fixed) { 'Green' } else { 'Yellow' })
 }
+# An icon left running from an older version keeps the old picture and old code: restart it with this version.
+try {
+  $want = (Get-Content -LiteralPath (Join-Path $p.App 'deploy\windows\VERSION') -Raw).Trim()
+  $have = (Get-Content -LiteralPath (Join-Path $p.State 'logs\tray.version') -Raw -ErrorAction SilentlyContinue)
+  if ((Get-MroTray).Count -and ([string]$have).Trim() -ne $want) {
+    Write-MroStep $p.State "Ícone do relógio de uma versão antiga; reiniciando com a versão $want..." 'Yellow'
+    foreach ($t in (Get-MroTray)) { Stop-Process -Id $t.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+  }
+} catch {}
 if (-not (Get-MroTray).Count) { Stop-MroWindowedServer $p.Tools $p.State }
 $useTask = (Test-MroAutostartCurrent $p.Tools $p.State $p.App) -eq 'ok'
 $trayOk = Start-MroTray $p.Tools $p.State $p.App -UseTask:$useTask -DirectFallback
