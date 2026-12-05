@@ -35,8 +35,7 @@ const youtubeSettings = new YoutubeSettings(DATA_DIR);
 // Portable Windows Node has no npx on PATH: run npm's npx-cli.js with the running node binary.
 function npxCommand() {
   const cli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js");
-  const q = (v) => process.platform === "win32" ? `"${v}"` : v;
-  if (existsSync(cli)) return [q(process.execPath), [q(cli)]];
+  if (existsSync(cli)) return [process.execPath, [cli]];
   return ["npx", []];
 }
 // Children (HyperFrames and its own npx/npm calls) must find the bundled node/npx even when PATH lacks them.
@@ -46,8 +45,9 @@ function childEnv() {
   return { ...process.env, [key]: [dirname(process.execPath), process.env[key] || ""].join(sep) };
 }
 function run(cmd, args, cwd, onOutput) {
+  if (cmd === 'ffmpeg') return runTool(cmd, args, cwd, onOutput, childEnv());
   return new Promise((res, rej) => {
-    const p = spawn(cmd, args, { cwd, shell: process.platform === "win32", env: childEnv() });
+    const p = spawn(cmd, args, { cwd, shell: process.platform === "win32" && cmd === 'npx', windowsHide: true, env: childEnv() });
     let err = "";
     p.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); if (onOutput) onOutput(String(d)); });
     p.stdout.on("data", (d) => { if (onOutput) onOutput(String(d)); else process.stdout.write(d); });
@@ -57,7 +57,7 @@ function run(cmd, args, cwd, onOutput) {
 }
 async function temAudio(file) {
   return new Promise((res) => {
-    const p = spawn("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", file], { shell: process.platform === "win32" });
+    const p = spawn("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", file], { shell: false, windowsHide: true });
     let o = ""; p.stdout.on("data", (d) => (o += d)); p.on("error", () => res(false)); p.on("close", () => res(o.trim().length > 0));
   });
 }

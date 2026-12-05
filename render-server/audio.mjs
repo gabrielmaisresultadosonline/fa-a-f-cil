@@ -5,6 +5,7 @@ import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { youtubeArguments, youtubeError, nativeYoutubeCommand } from "./youtube.mjs";
+import { withFfmpegArgs } from './ffmpeg-command.mjs';
 
 export const validMediaId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
@@ -18,10 +19,17 @@ export function removeCenterVoice(input, output, cwd) {
 }
 
 export function run(cmd, args, cwd, onOutput, extraEnv) {
+  if (/^ffmpeg(?:\.exe)?$/i.test(cmd)) {
+    return withFfmpegArgs(args, cwd, prepared => runProcess(cmd, prepared, cwd, onOutput, extraEnv));
+  }
+  return runProcess(cmd, args, cwd, onOutput, extraEnv);
+}
+
+function runProcess(cmd, args, cwd, onOutput, extraEnv) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, windowsHide: true, ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}) });
+    const child = spawn(cmd, args, { cwd, shell: false, windowsHide: true, ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}) });
     let err = "", out = "";
-    child.stderr.on("data", (d) => { err += d; if (err.length > 30000) err = err.slice(-30000); });
+    child.stderr.on("data", (d) => { err += d; if (err.length > 30000) err = err.slice(-30000); if (onOutput) onOutput(String(d)); });
     child.stdout.on("data", (d) => { out += d; if (onOutput) onOutput(String(d)); else process.stdout.write(d); });
     child.on("error", (e) => reject(new Error(`${cmd} não está instalado ou não pôde ser iniciado: ${e.message}`)));
     child.on("close", (code) => code === 0 ? resolve(out) : reject(new Error(`${cmd} saiu com código ${code}\n${err.slice(-3000)}`)));

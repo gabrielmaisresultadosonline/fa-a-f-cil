@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Comando longo na renderização Windows
+- [x] Retirar FFmpeg/FFprobe do CMD e transferir filtros de ambos motores e áudio para arquivos privados temporários, encurtando caminhos locais
+- [x] 24 testes passaram, incluindo MP4 sintético real de 480s com filtros maiores que 8191 caracteres, limpeza após falha e concorrência
+- [x] Auditoria: Motion/Overlay/editor enviam manifestos à mesma fila; execução, retomada, normalização, transparência e áudio usam o comando corrigido; cortes manuais/inteligentes já usam comandos diretos por trecho e lista em arquivo; narração/extração/limpeza usam o executor de áudio. Banco guarda referências e não executa FFmpeg; vídeos concluídos e permissões não foram alterados
+- [ ] Validar o vídeo do cliente no Windows — depende de atualização da VPS e Atualizar MotionMRO no notebook
 ## Ordem profissional dos assuntos nos cortes
 - [x] IA classifica abertura, desenvolvimento e encerramento e pode mover ideias completas, inclusive chamada de WhatsApp para o final
 - [x] Montagem local aceita nova ordem sem sobrepor trechos nem duplicar falas nas margens; transcrição e overlays acompanham a sequência
