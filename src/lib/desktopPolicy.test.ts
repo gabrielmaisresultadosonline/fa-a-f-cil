@@ -10,7 +10,7 @@ describe("Acesso local de clientes", () => {
     expect(desktopAllowed(customer.plan_type, customer.expires_at, customer.enabled, false, now)).toBe(false);
   });
   it("plano liberado pelo admin usa o mesmo cadastro sem exigir saldo de créditos", () => {
-    const customer = desktopCustomerLicense(signup, { user_id: signup.id, enabled: true, plan_type: "mensal", expires_at: desktopExpiry("mensal", now), access_status: "active", block_reason: "", message: "", message_id: null, message_at: null, max_installations: 1, created_at: signup.created_at });
+    const customer = desktopCustomerLicense(signup, { user_id: signup.id, enabled: true, plan_type: "mensal", expires_at: desktopExpiry("mensal", now), access_status: "active", block_reason: "", message: "", message_id: null, message_at: null, max_installations: 1, created_at: signup.created_at, trial_code_id: null });
     expect(customer.user_id).toBe(signup.id);
     expect(desktopAllowed(customer.plan_type, customer.expires_at, customer.enabled, false, now)).toBe(true);
     expect(customer).not.toHaveProperty("credits");

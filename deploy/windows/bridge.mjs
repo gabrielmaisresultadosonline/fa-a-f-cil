@@ -13,6 +13,7 @@ import { loginWithInstallation, normalizeEmail, LOCAL_PLAN, centralLoginError, w
 import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree, operationName, safeYoutubeLog, safeCutLog, safeOverlayLog, ownedMediaBytes } from './native/diagnostics.mjs';
 import { isRefreshRequest, proxyFailure, failureCode, singleFlight } from './native/session-proxy.mjs';
 import { desktopDevice } from './desktop-device.mjs';
+import { createNoticeRelay } from './native/notices.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -60,9 +61,18 @@ async function access(userId,{controlOnly=false,studioActive=false}={}){return c
   if(!session.localUserId||session.localUserId!==userId||!session.refreshToken)throw new Error('Entre com sua conta MotionMRO.');
   if(!session.expiresAt||session.expiresAt*1000<Date.now()+60000){Object.assign(session,await central({action:'refresh',refreshToken:session.refreshToken}));await persist();}
   const result=await central({action:'check',installationId:session.installationId,version,studioActive});
+  if('notices' in result)notices.update(result.notices).catch(e=>console.error('[AVISOS]',e.message));
   if(!result.allowed&&!controlOnly)throw new Error(result.reason||'Acesso bloqueado pela administração.');
   return result;
 }));}
+// Corner-of-screen notices from the admin: polled every 30 s even with the browser closed; tray.ps1 shows them.
+const notices=createNoticeRelay(state,(noticeId,event)=>locked(async()=>{
+  if(!session.refreshToken)throw new Error('sem sessão');
+  if(!session.expiresAt||session.expiresAt*1000<Date.now()+60000){Object.assign(session,await central({action:'refresh',refreshToken:session.refreshToken}));await persist();}
+  return central({action:'notice',installationId:session.installationId,noticeId,event});
+}));
+setInterval(()=>{if(session.localUserId&&session.refreshToken)access(session.localUserId,{controlOnly:true}).catch(()=>{});},30000).unref();
+setInterval(()=>{notices.flush().catch(()=>{});},5000).unref();
 async function login(email,password){return locked(async()=>{
   email=normalizeEmail(email);
   // Step 1: e-mail, password and plan are validated online by https://motionmro.com.br only.

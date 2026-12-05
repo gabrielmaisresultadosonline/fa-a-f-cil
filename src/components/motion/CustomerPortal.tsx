@@ -8,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { getTutorials } from "@/lib/tutorials.functions";
 import { tutorialAsset } from "@/lib/tutorials";
+import { useServerFn } from "@tanstack/react-start";
+import { redeemDesktopTrial } from "@/lib/desktopNotices.functions";
 import { desktopAllowed, desktopDaysLeft, desktopOffers } from "@/lib/desktopPolicy";
 import { renderFetch } from "@/lib/renderAuth";
 import { servidorUrl } from "@/lib/serverRender";
@@ -15,6 +17,14 @@ import { servidorUrl } from "@/lib/serverRender";
 const LABEL: Record<string, string> = { mensal: "Mensal", trimestral: "Trimestral", semestral: "Semestral", anual: "Anual", vitalicio: "Vitalício" };
 
 /** VPS customer area: plan status, localhost download and welcome videos. No creation or editing here. */
+function PromoRedeem({ onDone }: { onDone: () => void }) {
+  const redeem = useServerFn(redeemDesktopTrial);
+  const [code, setCode] = useState(""); const [busy, setBusy] = useState(false);
+  return <form className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { const r = await redeem({ data: { code } }); toast.success(`Teste grátis liberado até ${new Date(r.expiresAt).toLocaleDateString("pt-BR")}.`); setCode(""); onDone(); } catch (err) { toast.error(err instanceof Error ? err.message : "Código inválido."); } finally { setBusy(false); } }}>
+    <input aria-label="Código promocional" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Tem um código promocional?" className="min-w-0 rounded-md border border-input bg-background px-3 py-2" />
+    <Button type="submit" variant="outline" disabled={busy || code.trim().length < 4}>{busy ? <Loader2 className="animate-spin" /> : null}Ativar teste grátis</Button>
+  </form>;
+}
 export function CustomerPortal() {
   const { info, signOut } = useAccount();
   const uid = info?.profile.id;
@@ -71,6 +81,7 @@ export function CustomerPortal() {
         {!license.isLoading && !active && <div className="mt-6 rounded-xl border border-primary/40 bg-primary/10 p-5 text-sm">
           <p className="font-medium">Seu plano ainda não está ativo.</p>
           <p className="mt-1 text-muted-foreground">A compra pela área do cliente estará disponível em breve. Por enquanto, a ativação é feita pela nossa equipe.</p>
+          <PromoRedeem onDone={() => void license.refetch()} />
           <Button asChild className="mt-4"><a href="https://wa.me/555192835863" target="_blank" rel="noreferrer">Falar com o suporte</a></Button>
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">{desktopOffers.map((o) => <li key={o.id} className="flex justify-between rounded-md border border-border px-3 py-2"><span>{o.name}</span><b>R$ {o.price}</b></li>)}</ul>
         </div>}

@@ -141,6 +141,13 @@
       "when": 1796439181834,
       "tag": "0019_economy_agent_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796502776682,
+      "tag": "0020_desktop_notices_promo",
+      "breakpoints": true
     }
   ]
 }

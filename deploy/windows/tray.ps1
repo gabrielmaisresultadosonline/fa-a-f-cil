@@ -12,6 +12,9 @@ $supervisor = Join-Path $App 'deploy\windows\native\supervisor.mjs'
 $pgCtl = Join-Path $Tools 'pgsql\bin\pg_ctl.exe'
 $pgData = Join-Path $State 'pgdata'
 $trayLog = Join-Path $State 'logs\tray.log'
+$appIcon = Join-Path $App 'deploy\windows\assets\motionmro.ico'
+$updateIcon = Join-Path $App 'deploy\windows\assets\atualizar.ico'
+function Get-IconPath([string]$Path) { if (Test-Path -LiteralPath $Path) { "$Path,0" } else { (Join-Path $Tools 'node.exe') + ',0' } }
 New-Item -ItemType Directory -Force -Path (Split-Path $trayLog) | Out-Null
 function Write-TrayLog([string]$Text) { Add-Content -LiteralPath $trayLog -Value "$(Get-Date -Format s) $Text" -ErrorAction SilentlyContinue }
 Write-TrayLog "Ícone do relógio iniciando (PID $PID, usuário $env:USERNAME)."
@@ -41,17 +44,17 @@ function Repair-Shortcuts {
     $desk = [Environment]::GetFolderPath('Desktop'); $sh = New-Object -ComObject WScript.Shell
     $abrir = Join-Path $App 'deploy\windows\ABRIR.cmd'
     $l = $sh.CreateShortcut((Join-Path $desk 'MotionMRO.lnk'))
-    if ($l.TargetPath -ne $abrir) {
+    if ($l.TargetPath -ne $abrir -or $l.IconLocation -ne (Get-IconPath $appIcon)) {
       $l.TargetPath = $abrir; $l.WorkingDirectory = Join-Path $App 'deploy\windows'; $l.WindowStyle = 1
-      $l.IconLocation = (Join-Path $Tools 'node.exe') + ',0'; $l.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'; $l.Save()
+      $l.IconLocation = Get-IconPath $appIcon; $l.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'; $l.Save()
       Write-TrayLog 'Atalho MotionMRO da área de trabalho criado/corrigido.'
     }
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $upArgs = '-NoProfile -NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $App 'deploy\windows\install.ps1') + '" -Update'
     $u = $sh.CreateShortcut((Join-Path $desk 'Atualizar MotionMRO.lnk'))
-    if ($u.TargetPath -ne $ps -or $u.Arguments -ne $upArgs) {
+    if ($u.TargetPath -ne $ps -or $u.Arguments -ne $upArgs -or $u.IconLocation -ne (Get-IconPath $updateIcon)) {
       $u.TargetPath = $ps; $u.Arguments = $upArgs; $u.WorkingDirectory = Join-Path $App 'deploy\windows'; $u.WindowStyle = 1
-      $u.IconLocation = (Join-Path $Tools 'node.exe') + ',0'; $u.Description = 'Atualizar MotionMRO com o atualizador mais novo'; $u.Save()
+      $u.IconLocation = Get-IconPath $updateIcon; $u.Description = 'Atualizar MotionMRO com o atualizador mais novo'; $u.Save()
       Write-TrayLog 'Atalho "Atualizar MotionMRO" (atualizador sempre novo) criado/corrigido.'
     }
   } catch { Write-TrayLog "Atalhos: $($_.Exception.Message)" }
@@ -90,7 +93,7 @@ function Stop-Services {
 }
 
 $icon = New-Object Windows.Forms.NotifyIcon
-$icon.Icon = [Drawing.Icon]::ExtractAssociatedIcon($node)
+$icon.Icon = if (Test-Path -LiteralPath $appIcon) { New-Object Drawing.Icon($appIcon, 16, 16) } else { [Drawing.Icon]::ExtractAssociatedIcon($node) }
 $icon.Text = 'MotionMRO - ativo'
 $menu = New-Object Windows.Forms.ContextMenuStrip
 $open = $menu.Items.Add('Abrir MotionMRO')
@@ -136,6 +139,8 @@ $quit.add_Click({
 
 try { Start-Services } catch { Write-TrayLog $_.Exception.Message }
 Repair-Shortcuts
+# Admin notices in the screen corner (own gadget, not Windows notifications).
+try { . (Join-Path $App 'deploy\windows\notice-gadget.ps1') } catch { Write-TrayLog "Avisos indisponíveis: $($_.Exception.Message)" }
 $script:promoted = $false
 $first = New-Object Windows.Forms.Timer
 $first.Interval = 4000

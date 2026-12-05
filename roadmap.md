@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Ícones próprios, avisos gadget e códigos promocionais
+- [x] Ícones MotionMRO e Atualizar nos atalhos e no relógio
+- [x] Avisos do Admin no canto da tela do Windows com registro de recebido/visto/fechado/clicado e clientes conectados
+- [x] Códigos promocionais com dias de teste, contagem de uso e bloqueio geral com aviso
+- [ ] Confirmar gadget e ícones num Windows real — depende de update-vps.sh e Atualizar MotionMRO
 ## Distribuição econômica conforme anexo
 - [x] Centralizar Luna editorial, Terra na composição final, Flare nas imagens novas e Sunburst nas referências; Responses com esforço por etapa e JSON editorial
 - [x] Preservar imagens Commons; gerar uma imagem somente quando não houver resultado, com cache privado para imagens novas e rosto, sem repetição automática paga

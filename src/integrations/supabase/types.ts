@@ -241,6 +241,7 @@ export type Database = {
           message_at: string | null
           message_id: string | null
           plan_type: string | null
+          trial_code_id: string | null
           user_id: string
         }
         ComputedFields: never
@@ -255,6 +256,7 @@ export type Database = {
           message_at?: string | null
           message_id?: string | null
           plan_type?: string | null
+          trial_code_id?: string | null
           user_id: string
         }
         Update: {
@@ -268,9 +270,17 @@ export type Database = {
           message_at?: string | null
           message_id?: string | null
           plan_type?: string | null
+          trial_code_id?: string | null
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "desktop_licenses_trial_code_id_fkey"
+            columns: ["trial_code_id"]
+            isOneToOne: false
+            referencedRelation: "trial_codes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "desktop_licenses_user_id_fkey"
             columns: ["user_id"]
@@ -279,6 +289,98 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      desktop_notice_receipts: {
+        Row: {
+          clicked_at: string | null
+          closed_at: string | null
+          delivered_at: string
+          delivered_online: boolean
+          notice_id: string
+          shown_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          clicked_at?: string | null
+          closed_at?: string | null
+          delivered_at?: string
+          delivered_online?: boolean
+          notice_id: string
+          shown_at?: string | null
+          user_id: string
+        }
+        Update: {
+          clicked_at?: string | null
+          closed_at?: string | null
+          delivered_at?: string
+          delivered_online?: boolean
+          notice_id?: string
+          shown_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "desktop_notice_receipts_notice_id_fkey"
+            columns: ["notice_id"]
+            isOneToOne: false
+            referencedRelation: "desktop_notices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "desktop_notice_receipts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      desktop_notices: {
+        Row: {
+          audience: string
+          body: string
+          button_text: string
+          button_url: string
+          created_at: string
+          duration_seconds: number
+          expires_at: string | null
+          id: string
+          image_url: string
+          repeat_each_session: boolean
+          title: string
+          user_ids: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          audience?: string
+          body?: string
+          button_text?: string
+          button_url?: string
+          created_at?: string
+          duration_seconds?: number
+          expires_at?: string | null
+          id?: string
+          image_url?: string
+          repeat_each_session?: boolean
+          title: string
+          user_ids?: string[]
+        }
+        Update: {
+          audience?: string
+          body?: string
+          button_text?: string
+          button_url?: string
+          created_at?: string
+          duration_seconds?: number
+          expires_at?: string | null
+          id?: string
+          image_url?: string
+          repeat_each_session?: boolean
+          title?: string
+          user_ids?: string[]
+        }
+        Relationships: []
       }
       desktop_update_policy: {
         Row: {
@@ -579,23 +681,29 @@ export type Database = {
       }
       trial_codes: {
         Row: {
+          blocked_message: string
           code: string
           created_at: string
           enabled: boolean
           id: string
+          trial_days: number
         }
         ComputedFields: never
         Insert: {
+          blocked_message?: string
           code: string
           created_at?: string
           enabled?: boolean
           id?: string
+          trial_days?: number
         }
         Update: {
+          blocked_message?: string
           code?: string
           created_at?: string
           enabled?: boolean
           id?: string
+          trial_days?: number
         }
         Relationships: []
       }
@@ -713,6 +821,10 @@ export type Database = {
           p_user_id: string
           p_version: string
         }
+        Returns: string
+      }
+      claim_desktop_trial: {
+        Args: { p_code: string; p_ip: string; p_user: string }
         Returns: string
       }
       claim_trial: {

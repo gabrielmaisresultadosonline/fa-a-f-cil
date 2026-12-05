@@ -60,6 +60,7 @@ export const desktopRequestInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("login"), email: z.email().max(254), password: z.string().min(8).max(200), installationId: z.uuid(), version: z.string().min(1).max(80), ...installationIdentityFields }),
   z.object({ action: z.literal("refresh"), refreshToken: z.string().min(10).max(4096), installationId: z.uuid().optional(), ...installationIdentityFields }),
   z.object({ action: z.literal("check"), studioActive:z.boolean().default(false), installationId: z.uuid(), version: z.string().min(1).max(80), ...installationIdentityFields }),
+  z.object({ action: z.literal("notice"), installationId: z.uuid(), noticeId: z.uuid(), event: z.enum(["shown","closed","clicked"]), ...installationIdentityFields }),
   z.object({ action: z.literal("consent"), installationId: z.uuid(), enabled: z.boolean(), ...installationIdentityFields }),
   desktopGenerationInput.extend({ action: z.literal("generation"), ...installationIdentityFields }),
   z.object({ action: z.literal("upload"), installationId: z.uuid(), projectId: z.uuid(), renderId: z.uuid(), bytes: z.number().int().min(12).max(512 * 1024 * 1024), ...installationIdentityFields }),

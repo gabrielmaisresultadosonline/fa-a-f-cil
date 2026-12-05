@@ -7,7 +7,7 @@ import { desktopStorageUrl } from "./desktopStorage";
 type AdminClient=(typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 async function saveLicense(admin:AdminClient,userId:string,plan:(typeof desktopPlans)[number]){
   const base={user_id:userId,enabled:true,plan_type:plan,expires_at:desktopExpiry(plan)};
-  const full=await admin.from("desktop_licenses").upsert({...base,access_status:"active",block_reason:""});
+  const full=await admin.from("desktop_licenses").upsert({...base,access_status:"active",block_reason:"",trial_code_id:null});
   if(!full.error)return full;
   console.error("desktop license save",full.error.message);
   return admin.from("desktop_licenses").upsert(base);

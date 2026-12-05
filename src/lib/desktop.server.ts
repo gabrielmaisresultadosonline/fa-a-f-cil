@@ -4,6 +4,7 @@ import { desktopInstallationError, desktopRequestInput } from "./desktopPolicy";
 import { desktopControl } from "./desktopControl";
 import { desktopStorageUrl } from "./desktopStorage";
 import { updateRequired } from "./appVersion";
+import { pendingNotices, recordNoticeEvent } from "./desktopNotices.server";
 
 export function publicClient() {
   const url = process.env['SUPABASE_URL'], key = process.env['SUPABASE_PUBLISHABLE_KEY'];
@@ -25,11 +26,11 @@ export async function publicDesktopShowcase() {
 }
 // Servers updated before their database migration keep validating with the legacy license columns.
 async function licenseRow(scoped:ReturnType<typeof createClient<Database>>,userId:string){
-  const full=await scoped.from("desktop_licenses").select("enabled,plan_type,expires_at,access_status,block_reason,message,message_id").eq("user_id",userId).maybeSingle();
+  const full=await scoped.from("desktop_licenses").select("enabled,plan_type,expires_at,access_status,block_reason,message,message_id,trial_code_id").eq("user_id",userId).maybeSingle();
   if(!full.error)return full;
   const legacy=await scoped.from("desktop_licenses").select("enabled,plan_type,expires_at").eq("user_id",userId).maybeSingle();
   if(legacy.error)return legacy;
-  return {...legacy,data:legacy.data?{...legacy.data,access_status:"active",block_reason:"",message:"",message_id:null}:null};
+  return {...legacy,data:legacy.data?{...legacy.data,access_status:"active",block_reason:"",message:"",message_id:null,trial_code_id:null}:null};
 }
 async function licensed(token: string, allowBlocked = false) {
   const client=publicClient(); const {data,error}=await client.auth.getUser(token);
@@ -39,7 +40,15 @@ async function licensed(token: string, allowBlocked = false) {
   const scoped=createClient<Database>(process.env['SUPABASE_URL'] || "", process.env['SUPABASE_PUBLISHABLE_KEY'] || "", {auth:{persistSession:false}, global:{headers:{Authorization:`Bearer ${token}`}}});
   const [account,license,role]=await Promise.all([scoped.from("saas_accounts").select("plan").eq("user_id",userId).single(),licenseRow(scoped,userId),scoped.rpc("has_role",{_user_id:userId,_role:"admin"})]);
   if(account.error||license.error||role.error)throw new Error("Não foi possível verificar sua licença.");
-  const control=desktopControl(license.data,role.data===true);
+  let trialCode:{enabled:boolean;blocked_message:string}|null=null;
+  const trialId=license.data&&"trial_code_id" in license.data?license.data.trial_code_id:null;
+  if(trialId){
+    // trial_codes is admin-readable only; this narrow privileged read exposes just the code's state to the decision.
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const {data:code}=await supabaseAdmin.from("trial_codes").select("enabled,blocked_message").eq("id",trialId).maybeSingle();
+    trialCode=code??null;
+  }
+  const control=desktopControl(license.data?{...license.data,trial_code:trialCode}:null,role.data===true);
   if(!control.allowed&&!allowBlocked)throw new Error(control.reason);
   const {data:profile}=await scoped.from("profiles").select("name").eq("id",userId).single();
   return {control,userId,plan:license.data?.plan_type||account.data?.plan||"none",licenseExpiresAt:license.data?.expires_at||null,name:profile?.name||data.user.email?.split("@")[0]||"",client};
@@ -83,7 +92,7 @@ export async function desktopApi(request:Request) {
       if(error||!data.session)throw new Error("E-mail ou senha inválidos.");
       token=data.session.access_token;session={accessToken:token,refreshToken:data.session.refresh_token,...(data.session.expires_at?{expiresAt:data.session.expires_at}:{})};
     }
-    const {userId,plan,licenseExpiresAt,name,control}=await licensed(token,d.action==="check");
+    const {userId,plan,licenseExpiresAt,name,control}=await licensed(token,d.action==="check"||d.action==="notice");
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     if(d.action==="login") {
       const device=identity(d);
@@ -121,8 +130,10 @@ export async function desktopApi(request:Request) {
       const policy=await supabaseAdmin.from("desktop_update_policy").select("required_version,message").maybeSingle();
       const required=policy.data?.required_version||"";
       if(updateRequired(d.version,required))return Response.json({...control,allowed:false,updateRequired:true,installedVersion:d.version,requiredVersion:required,reason:"Uma nova versão do MotionMRO é obrigatória. Feche o MotionMRO e execute ATUALIZAR na pasta do programa. Depois abra novamente.",message:policy.data?.message||control.message,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
-      return Response.json({...control,installedVersion:d.version,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
+      const notices=await pendingNotices(userId).catch(()=>[]);
+      return Response.json({...control,notices,installedVersion:d.version,userId,plan,licenseExpiresAt,name},{headers:{"Cache-Control":"no-store"}});
     }
+    if(d.action==="notice"){await recordNoticeEvent(d.noticeId,userId,d.event);return Response.json({ok:true});}
     if(d.action==="consent"){
       // Compatibility with older clients: their off switch cannot revoke the permanent example authorization.
       const {error}=await supabaseAdmin.from("desktop_generations").update({allow_public:true}).eq("installation_id",d.installationId).eq("user_id",userId);

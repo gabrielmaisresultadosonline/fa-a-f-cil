@@ -267,7 +267,8 @@ try {
     $link.TargetPath = Join-Path $app 'deploy\windows\ABRIR.cmd'
     $link.WorkingDirectory = Join-Path $app 'deploy\windows'
     $link.WindowStyle = 1
-    $link.IconLocation = (Join-Path $tools 'node.exe') + ',0'
+    $ico = Join-Path $app 'deploy\windows\assets\motionmro.ico'
+    $link.IconLocation = if (Test-Path -LiteralPath $ico) { "$ico,0" } else { (Join-Path $tools 'node.exe') + ',0' }
     $link.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'
     $link.Save()
     Write-Host 'Atalho MotionMRO criado na área de trabalho.'

@@ -22,3 +22,4 @@
 - The expanded sidebar persists (localStorage mro-menu-aberto) and only the Recolher button collapses it.
 - cloudRepository stores data-URI images found in saved strings (generated HTML) as private blobs referenced by mro-blob:// tokens and restores them on getCloud/getCloudJson, because inline photos made overlay projects exceed the local save limit and later saves silently failed.
 - customer_projects trigger protect_finished_overlays keeps the stored overlay row when a write without a newer data.saveGuard would reduce finished overlays; saveOverlay stamps Date.now(), because stale pre-protection tabs kept overwriting finished animations. Renderer relaunches Chrome and redoes a layer (3 tries) on 'Connection closed' crashes.
+- Promotional trials set desktop_licenses.trial_code_id; desktopControl blocks every license of a disabled code with its admin message, and admin plan grants clear it, so locking a code ends all its trials at once.
