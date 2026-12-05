@@ -1,5 +1,6 @@
 # Roadmap MotionMRO
 ## Motion com imagem de rosto no localhost
+- [ ] Revisar envio da foto salva e diagnóstico da recusa OpenAI no localhost após troca do token
 - [x] Impedir que uma falha opcional da imagem com rosto encerre a reserva e bloqueie as cenas seguintes; informar a continuação sem essa imagem
 - [x] 35 testes passaram: foto recusada não encerra a reserva; Motion e Overlay continuam, geram e salvam sem a imagem, inclusive na regeneração; compilação sem erros
 - [ ] Validar imagem e criação com a conta OpenAI real — depende do token do cliente e da atualização da VPS/Windows

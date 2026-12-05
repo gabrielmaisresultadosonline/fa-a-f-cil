@@ -15,6 +15,19 @@ import { generateScene, runPipeline } from "./pipeline";
 const makeProject=():Project=>({id:"motion",criadoEm:1,atualizadoEm:1,status:"produzindo",config:{nome:"Interno",ideia:"Oferta",duracao:4,largura:1080,altura:1920,estilo:"",paleta:"",publico:"",objetivo:"",idioma:"Português",velocidade:"Média",intensidade:"Alta"},agentes:{},log:[],cenas:[{id:"scene",titulo:"Oferta",duracao:4,textoPrincipal:"Oferta",descricaoVisual:"SVG",animacao:"Entrada",transicaoEntrada:"Fade",transicaoSaida:"Fade"}]});
 beforeEach(()=>{vi.clearAllMocks();mocks.callAgent.mockResolvedValue({text:"<html><body>Oferta</body></html>"});mocks.validateSceneLayout.mockResolvedValue([]);mocks.faceSceneImage.mockResolvedValue(null);});
 describe("Validated motion generation",()=>{
+  it("includes the generated reference-face image in a completed saved Motion scene", async () => {
+    const p=makeProject();p.direcao="Pronta";p.config.rosto=true;
+    const scene=p.cenas[0];if(!scene)throw new Error("Cena ausente");
+    scene.gerarComRosto="Pessoa apresentando";
+    const src="data:image/jpeg;base64,aW1hZ2Vt";
+    mocks.faceSceneImage.mockResolvedValue({src,width:1024,height:1536,titulo:"Rosto",credito:"IA",licenca:"Uso próprio",pagina:""});
+    mocks.callAgent.mockResolvedValue({text:`<html><body><img src="${src}" /></body></html>`});
+    await runPipeline(p,vi.fn());
+    expect(p.status).toBe("pronto");
+    expect(scene.html).toContain(src);
+    expect(mocks.saveProject).toHaveBeenCalledWith(p);
+    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain(src);
+  });
   it('retoma a cena pendente após falha sem refazer cenas aprovadas', async () => {
     const p=makeProject();p.direcao='Pronta';
     const first=p.cenas[0];if(!first)throw new Error('Cena ausente');first.html='aprovada';

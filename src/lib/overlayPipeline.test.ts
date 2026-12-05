@@ -30,6 +30,18 @@ beforeEach(() => {
 });
 
 describe("Overlay generation integration", () => {
+  it("includes the reference-face image when creating or regenerating an overlay", async () => {
+    const p=project();p.rosto=true;
+    const overlay=p.overlays[0];if(!overlay)throw new Error("Overlay ausente");
+    overlay.gerarComRosto="Pessoa apresentando";
+    const src="data:image/jpeg;base64,aW1hZ2Vt";
+    mocks.faceSceneImage.mockResolvedValue({src,width:1024,height:1536,titulo:"Rosto",credito:"IA",licenca:"Uso próprio",pagina:""});
+    mocks.callAgent.mockResolvedValue({text:`<html><body><img src="${src}" /></body></html>`});
+    await generateOverlay(p,0,"Manter rosto");
+    expect(p.overlays[0]?.html).toContain(src);
+    expect(mocks.saveOverlay).toHaveBeenCalledOnce();
+    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain(src);
+  });
   it('não refaz nada quando todos os overlays já estão animados, mesmo com status antigo de erro', async () => {
     const p=project();p.status='erro';
     await runOverlayPipeline(p,vi.fn());
