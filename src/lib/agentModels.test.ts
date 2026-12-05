@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { AI_MODELS, modelForAgent, reasoningForAgent, type Agent } from './agentModels';
 
 describe('OpenAI model policy', () => {
-  it.each<Agent>(['desenvolvedor'])('uses Terra only for final Motion: %s', agent => {
+  it.each<Agent>(['diretor', 'roteirista', 'desenvolvedor'])('uses Terra only for Motion creation: %s', agent => {
     expect(modelForAgent(agent)).toBe('gpt-6.1-terra');
   });
-  it.each<Agent>(['diretor', 'roteirista', 'narrador', 'narrador_editor', 'overlay_plano', 'overlay_dev', 'cortes'])('uses Luna for editorial and other text stages: %s', agent => {
+  it.each<Agent>(['narrador', 'narrador_editor', 'overlay_plano', 'overlay_dev', 'cortes'])('uses Luna for editorial and other text stages: %s', agent => {
     expect(modelForAgent(agent)).toBe('gpt-6-luna');
   });
   it('keeps editorial highlights at medium effort', () => { expect(reasoningForAgent('overlay_plano')).toBe('medium'); });

@@ -9,14 +9,15 @@ export const OPENAI_ENDPOINTS = {
   imageGeneration: 'https://api.openai.com/v1/images/generations',
   imageReference: 'https://api.openai.com/v1/images/edits',
 } as const;
-export const MOTION_PLANNING_MODEL = AI_MODELS.editorial;
+export const MOTION_PLANNING_MODEL = AI_MODELS.motionFinal;
 export const ECONOMY_AGENT_MODEL = AI_MODELS.editorial;
 
 export type Agent = 'diretor' | 'roteirista' | 'desenvolvedor' | 'narrador' | 'narrador_editor' | 'overlay_plano' | 'overlay_dev' | 'cortes';
 
-/** Server-owned routing: only final Motion composition uses the premium model. */
+/** Server-owned routing: Terra only for Motion creation (direction, script, composition); Luna for everything else. */
+export const MOTION_CREATION_AGENTS: readonly Agent[] = ['diretor', 'roteirista', 'desenvolvedor'];
 export function modelForAgent(agent: Agent): string {
-  return agent === 'desenvolvedor' ? AI_MODELS.motionFinal : AI_MODELS.editorial;
+  return MOTION_CREATION_AGENTS.includes(agent) ? AI_MODELS.motionFinal : AI_MODELS.editorial;
 }
 export function reasoningForAgent(agent: Agent): 'medium' | 'low' {
   return ['diretor', 'roteirista', 'overlay_plano', 'cortes', 'desenvolvedor'].includes(agent) ? 'medium' : 'low';
