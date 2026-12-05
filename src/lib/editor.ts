@@ -264,11 +264,12 @@ export function moveClipTo(project: EditorProject, id: string, inicio: number): 
 export function trimClipTo(project: EditorProject, id: string, edge: "inicio" | "fim", time: number): EditorProject {
   return replaceClip(project, id, (c) => {
     if (edge === "inicio") {
-      const next = clamp(time, c.inicio - c.offset, Math.min(c.inicio + c.duracao - 0.1, project.duracao));
+      const next = clamp(time, Math.max(0, c.inicio - c.offset), c.inicio + c.duracao - 0.1);
       const delta = next - c.inicio;
       return { ...c, inicio: next, offset: c.offset + delta, duracao: c.duracao - delta };
     }
-    const end = clamp(time, c.inicio + 0.1, Math.min(project.duracao, c.inicio - c.offset + c.sourceDuration));
+    // Free manual trimming: can shrink and grow back to the whole source, even past the video's end.
+    const end = clamp(time, c.inicio + 0.1, c.inicio - c.offset + c.sourceDuration);
     return { ...c, duracao: end - c.inicio };
   });
 }

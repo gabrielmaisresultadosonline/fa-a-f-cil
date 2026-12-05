@@ -31,7 +31,7 @@ interface MarqueeState {
 
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
 
-export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClips, onSelectTrack, onSeek, onChange, peaks = {}, disabled = false, overlays, onRemoveOverlay, onUndo, onDuplicate, canUndo = false, onSplitAudio, audioSeparated = false }: {
+export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClips, onSelectTrack, onSeek, onChange, peaks = {}, disabled = false, overlays, onRemoveOverlay, onOpenOverlay, onUndo, onDuplicate, canUndo = false, onSplitAudio, audioSeparated = false }: {
   onUndo?: () => void;
   onDuplicate?: () => void;
   canUndo?: boolean;
@@ -39,6 +39,7 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
   audioSeparated?: boolean;
   overlays?: Overlay[];
   onRemoveOverlay?: (id: string) => void;
+  onOpenOverlay?: (id: string) => void;
   disabled?: boolean;
   selectedClips?: string[];
   peaks?: Record<string, Float32Array>;
@@ -57,7 +58,8 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
   const marqueeRef = useRef<MarqueeState | null>(null);
   const selectionArea = useRef<HTMLDivElement>(null);
   const [marquee, setMarquee] = useState<MarqueeState | null>(null);
-  const laneWidth = Math.max(420, project.duracao * px);
+  const contentEnd = Math.max(project.duracao, ...project.tracks.flatMap((t) => t.clips.map((c) => c.inicio + c.duracao)));
+  const laneWidth = Math.max(420, contentEnd * px);
   const step = project.duracao <= 15 ? 1 : project.duracao <= 60 ? 5 : project.duracao <= 180 ? 15 : 60;
   const marks = Array.from({ length: Math.floor(project.duracao / step) + 1 }, (_, i) => i * step);
   const currentIds = selectedClips.length ? selectedClips : selectedClip ? [selectedClip] : [];
@@ -249,7 +251,7 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
               const label = overlay.texto || overlay.tipo || `Overlay ${index + 1}`;
               const ready = !!overlay.html;
               return <div key={overlay.id} title={ready ? label : `${label} — ainda sendo criado`} data-ready={ready} className="group absolute inset-y-2 flex min-w-3 items-center overflow-hidden rounded-md border text-[11px] data-[ready=true]:border-primary/50 data-[ready=true]:bg-primary/15 data-[ready=false]:border-dashed data-[ready=false]:border-muted-foreground/40 data-[ready=false]:bg-muted/40 data-[ready=false]:text-muted-foreground" style={{ left: overlay.inicio * px, width: Math.max(12, (overlay.fim - overlay.inicio) * px) }}>
-                <button type="button" className="min-w-0 flex-1 truncate px-2 text-left font-medium text-current" onClick={() => onSeek(overlay.inicio)}>{ready ? label : `⏳ ${label}`}</button>
+                <button type="button" className="min-w-0 flex-1 truncate px-2 text-left font-medium text-current" title="Clique duas vezes para ver e regenerar" onClick={() => onSeek(overlay.inicio)} onDoubleClick={() => onOpenOverlay?.(overlay.id)}>{ready ? label : `⏳ ${label}`}</button>
                 {onRemoveOverlay && <button type="button" disabled={disabled} aria-label={`Excluir overlay ${label}`} onClick={() => onRemoveOverlay(overlay.id)} className="mr-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive disabled:opacity-40"><X className="h-3.5 w-3.5" /></button>}
               </div>;
             })}

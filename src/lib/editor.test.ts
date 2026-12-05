@@ -36,6 +36,14 @@ describe("Non-destructive layer editing", () => {
     expect(trimmed.inicio + trimmed.duracao).toBe(20);
   });
 
+  it("shrinks a clip and grows it back, even past the video's end, up to the whole source", () => {
+    const { next, clip } = withClip();
+    const short = trimClipTo(next, clip.id, "fim", 10);
+    expect(short.tracks[1]!.clips[0]!.duracao).toBe(8);
+    const grown = trimClipTo(short, clip.id, "fim", 40).tracks[1]!.clips[0]!;
+    expect(grown.inicio + grown.duracao).toBe(32);
+  });
+
   it("splits at 8 seconds into independent clips with continuous source offsets", () => {
     const { next, clip } = withClip();
     const clips = splitClip(next, clip.id, 8).tracks[1]!.clips;
