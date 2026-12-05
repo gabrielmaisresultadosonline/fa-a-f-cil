@@ -31,6 +31,8 @@ import { allOverlaysFinished } from '@/lib/overlayMerge';
 import { pipelineLog } from '@/lib/pipelineLog';
 import { VideoEffectsPanel } from '@/components/editor/VideoEffectsPanel';
 import { EditorToolPanel } from '@/components/editor/EditorToolPanel';
+import { TransitionDialog } from '@/components/editor/TransitionDialog';
+import { setClipTransition, TRANSITIONS, type TransitionEdge } from '@/lib/videoTransitions';
 import { OverlayEditDialog } from '@/components/editor/OverlayEditDialog';
 import { OverlayCreationStatus } from '@/components/editor/OverlayCreationStatus';
 import { sameEffects } from '@/lib/videoEffects';
@@ -416,6 +418,7 @@ function VideoEditor() {
   }
 
   const [editingOverlay, setEditingOverlay] = useState<string | null>(null);
+  const [transitionFor, setTransitionFor] = useState<{ clipId: string; edge: TransitionEdge } | null>(null);
   async function removeOverlay(overlayId: string) {
     if (!overlay || busy) return;
     const index = overlay.overlays.findIndex(o => o.id === overlayId), item = overlay.overlays[index];
@@ -518,7 +521,8 @@ function VideoEditor() {
             <Button variant="outline" size="sm" disabled={!undoCount||!!busy} onClick={undo} title="Ctrl+Z"><Undo2 />Desfazer{undoCount ? ` (${undoCount})` : ''}</Button>
             <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">Zoom<input aria-label="Zoom da linha do tempo" type="range" min={4} max={80} value={px} onChange={(e) => setPx(Number(e.target.value))} className="w-24 accent-primary" /></label>
           </div>
-          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClips={selectClips} onSelectTrack={setSelectedTrack} onDuplicate={duplicateSelected} onSeek={seek} onChange={changeFromTimeline} onUndo={undo} canUndo={undoCount>0&&!busy} {...(modulo==='overlay'?{onSplitAudio:()=>void splitVideoAudio(),audioSeparated:videoSplit}:{})} peaks={peaks} disabled={!!busy||originalActive} {...(modulo==='overlay'&&overlay&&(overlay.status==='pronto'||overlay.overlays.some(o=>o.html))?{overlays:overlay.overlays,onRemoveOverlay:removeOverlay,onOpenOverlay:(oid:string)=>{pause();setEditingOverlay(oid);}}:{})} />
+          <Timeline project={editor} time={time} px={px} tool={tool} selectedClip={selectedClip} selectedClips={selectedClips} selectedTrack={selectedTrack} onSelectClips={selectClips} onSelectTrack={setSelectedTrack} onDuplicate={duplicateSelected} onSeek={seek} onChange={changeFromTimeline} onUndo={undo} canUndo={undoCount>0&&!busy} {...(modulo==='overlay'?{onSplitAudio:()=>void splitVideoAudio(),audioSeparated:videoSplit}:{})} peaks={peaks} disabled={!!busy||originalActive} {...(modulo==='overlay'&&overlay&&(overlay.status==='pronto'||overlay.overlays.some(o=>o.html))?{overlays:overlay.overlays,onRemoveOverlay:removeOverlay,onOpenOverlay:(oid:string)=>{pause();setEditingOverlay(oid);}}:{})} {...(modulo==='overlay'?{onOpenTransition:(clipId:string,edge:TransitionEdge)=>{pause();setTransitionFor({clipId,edge});}}:{})} />
+          {modulo==='overlay'&&<TransitionDialog clip={transitionFor?videoClips(editor).find(c=>c.id===transitionFor.clipId):undefined} edge={transitionFor?.edge??'entrada'} onEdge={(edge)=>setTransitionFor(t=>t&&{...t,edge})} onClose={()=>setTransitionFor(null)} onPick={(edge,tid)=>{if(!transitionFor)return;changeFromTimeline(setClipTransition(editor,transitionFor.clipId,edge,tid));toast.success(tid?`${TRANSITIONS.find(t=>t.id===tid)?.nome} no ${edge==='entrada'?'início':'final'} do trecho.`:'Animação removida.');}} />}
           {modulo==='overlay'&&overlay&&<OverlayEditDialog project={overlay} overlayId={editingOverlay} {...(videoRef.current?.currentSrc?{videoSrc:videoRef.current.currentSrc}:{})} onClose={()=>setEditingOverlay(null)} onSaved={(next)=>setOverlay(next)} />}
           {modulo==='overlay'&&<div className="flex flex-wrap gap-3">{videoClips(editor).map(c=><label key={c.id} className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar ${c.nome}`} disabled={!!busy||originalActive} checked={selectedClips.includes(c.id)} onChange={()=>selectClip(c.id,true)}/>{c.nome}</label>)}</div>}
           <p className="text-xs text-muted-foreground">Arraste numa área vazia para selecionar vários trechos ou use ✓ para selecionar a camada inteira. Arraste um trecho selecionado para mover os áudios em grupo. Duplicar (Ctrl+D) copia os trechos na mesma camada; Remover ou Delete exclui a seleção. Os trechos de vídeo mantêm a ordem da montagem. Espaço reproduz e pausa.</p>

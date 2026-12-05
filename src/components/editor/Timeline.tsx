@@ -31,7 +31,7 @@ interface MarqueeState {
 
 const icons = { video: Video, efeitos: Waves, musica: Music2, gravacao: Mic2, audio: AudioLines };
 
-export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClips, onSelectTrack, onSeek, onChange, peaks = {}, disabled = false, overlays, onRemoveOverlay, onOpenOverlay, onUndo, onDuplicate, canUndo = false, onSplitAudio, audioSeparated = false }: {
+export function Timeline({ project, time, px, tool, selectedClip, selectedClips = [], selectedTrack, onSelectClips, onSelectTrack, onSeek, onChange, peaks = {}, disabled = false, overlays, onRemoveOverlay, onOpenOverlay, onOpenTransition, onUndo, onDuplicate, canUndo = false, onSplitAudio, audioSeparated = false }: {
   onUndo?: () => void;
   onDuplicate?: () => void;
   canUndo?: boolean;
@@ -40,6 +40,7 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
   overlays?: Overlay[];
   onRemoveOverlay?: (id: string) => void;
   onOpenOverlay?: (id: string) => void;
+  onOpenTransition?: (clipId: string, edge: "entrada" | "saida") => void;
   disabled?: boolean;
   selectedClips?: string[];
   peaks?: Record<string, Float32Array>;
@@ -201,6 +202,8 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
             onPointerUp={up}
             onPointerCancel={up}
             onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => { if (!isVideo || !onOpenTransition || disabled) return; const r = e.currentTarget.getBoundingClientRect(); onOpenTransition(clip.id, e.clientX - r.left > r.width / 2 ? "saida" : "entrada"); }}
+            title={isVideo && onOpenTransition ? "Clique duas vezes no início ou no final para animar" : undefined}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -214,6 +217,8 @@ export function Timeline({ project, time, px, tool, selectedClip, selectedClips 
             {peaks[`${clip.assetId}:${clip.stem ?? "original"}`] ? <span className="pointer-events-none absolute inset-0 flex text-primary/60">{(clip.videoParts ?? [{ offset: clip.offset, duration: clip.duracao, speed: 1 }]).map((part, index) => <span key={index} className="relative h-full shrink-0" style={{ width: `${(part.duration / part.speed / Math.max(0.001, clip.duracao)) * 100}%` }}><Waveform peaks={peaks[`${clip.assetId}:${clip.stem ?? "original"}`]} total={clip.sourceDuration} from={part.offset} to={part.offset + part.duration} /></span>)}</span> : <span className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--primary) 0 2px, transparent 2px 8px)" }} />}
             <span className="relative block truncate px-4 font-medium text-foreground">{clip.nome}</span>
             <span className="relative block truncate px-4 font-mono text-[9px] text-muted-foreground">{clip.duracao.toFixed(1)}s · {Math.round(clip.volume * track.volume * 100)}%</span>
+            {clip.transicaoEntrada && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-4 bg-linear-to-r from-primary/70 to-transparent" />}
+            {clip.transicaoSaida && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-linear-to-l from-primary/70 to-transparent" />}
             <span role="button" tabIndex={0} aria-label={`Aparar início de ${clip.nome}`} onPointerDown={(e) => down(e, track, clip, "inicio")} onPointerMove={move} onPointerUp={up} className="absolute inset-y-0 left-0 z-10 w-3 cursor-ew-resize touch-none border-r border-primary/50 bg-primary/10 opacity-0 group-hover:opacity-100 group-focus:opacity-100" />
             <span role="button" tabIndex={0} aria-label={`Aparar fim de ${clip.nome}`} onPointerDown={(e) => down(e, track, clip, "fim")} onPointerMove={move} onPointerUp={up} className="absolute inset-y-0 right-0 z-10 w-3 cursor-ew-resize touch-none border-l border-primary/50 bg-primary/10 opacity-0 group-hover:opacity-100 group-focus:opacity-100" />
           </button>

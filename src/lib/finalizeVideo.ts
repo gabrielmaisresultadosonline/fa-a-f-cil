@@ -1,4 +1,5 @@
 import { renderFetch } from "./renderAuth";
+import { assemblyCuts } from './videoTransitions';
 import { servidorUrl } from "./serverRender";
 import { adoptSavedOverlays, overlayCount, restoreStoredOverlays, saveOverlay, type OverlayProject } from "./overlays";
 import { saveEditor, type EditorProject } from "./editor";
@@ -79,7 +80,7 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
     p = { ...p, overlays: fresh.overlays };
     const parts = videoAssembly(editor);
     if (!parts.length) throw new Error("Não há trechos de vídeo.");
-    const cut = await assemble(base, parts.map((part) => ({ inicio: part.offset, fim: part.offset + part.duration, speed: part.speed })), undefined, signal, (n) => onProgress(Math.min(cutShare, (n * cutShare) / 100)));
+    const cut = await assemble(base, assemblyCuts(editor), undefined, signal, (n) => onProgress(Math.min(cutShare, (n * cutShare) / 100)));
     base = cut.video;
     next = {
       ...next,
@@ -110,7 +111,9 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
           index += c.videoParts?.length ?? 1;
           const duracao = durations.reduce((n, d) => n + d, 0), offset = elapsed;
           elapsed += duracao;
-          return { ...c, inicio: offset, offset, duracao, sourceDuration: cut.duracao, videoParts: [{ offset, duration: duracao, speed: 1 }] };
+          // Transitions are now in the pixels; clearing them keeps a later assembly from applying them twice.
+          const { transicaoEntrada: _in, transicaoSaida: _out, ...clean } = c;
+          return { ...clean, inicio: offset, offset, duracao, sourceDuration: cut.duracao, videoParts: [{ offset, duration: duracao, speed: 1 }] };
         }),
       } : t),
     };

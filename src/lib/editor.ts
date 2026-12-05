@@ -18,6 +18,9 @@ export interface EditorClip {
   duracao: number;
   sourceDuration: number;
   videoParts?: import('./videoEdits').VideoPart[];
+  /** Entry/exit animation of a video piece; baked into the MP4 on the next assembly. */
+  transicaoEntrada?: import('./videoTransitions').TransitionId;
+  transicaoSaida?: import('./videoTransitions').TransitionId;
   volume: number;
   grave: number;
   agudo: number;

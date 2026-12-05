@@ -86,15 +86,17 @@ export function splitVideo(project: EditorProject, id: string, time: number) {
     project,
     videoClips(project).flatMap((x) =>
       x.id === id
-        ? [
-            { ...x, videoParts: sliceVideoParts(videoParts(x), 0, at) },
+        ? (({ transicaoEntrada, transicaoSaida, ...base }) => [
+            // The entry animation stays on the first half, the exit on the second.
+            { ...base, ...(transicaoEntrada ? { transicaoEntrada } : {}), videoParts: sliceVideoParts(videoParts(x), 0, at) },
             {
-              ...x,
+              ...base,
+              ...(transicaoSaida ? { transicaoSaida } : {}),
               id: createId(),
               nome: `${x.nome} (2)`,
               videoParts: sliceVideoParts(videoParts(x), at, x.duracao),
             },
-          ]
+          ])(x)
         : [x],
     ),
   );
