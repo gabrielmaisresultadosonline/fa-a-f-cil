@@ -263,7 +263,17 @@ try {
   if (-not (Start-MroTray $tools $state $app -UseTask)) { Write-Host 'O ícone do relógio não confirmou o início; o atalho MotionMRO tentará de novo e mostrará os registros.' -ForegroundColor Yellow }
   try {
     $desktop = if ($env:USERPROFILE -eq $profile) { [Environment]::GetFolderPath('Desktop') } else { Join-Path $profile 'Desktop' }
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'MotionMRO.lnk'))
+    # Recreate the files (not just edit them): Explorer keeps the old cached picture for an edited shortcut.
+    foreach ($n in 'MotionMRO.lnk', 'Atualizar MotionMRO.lnk') { Remove-Item -LiteralPath (Join-Path $desktop $n) -Force -ErrorAction SilentlyContinue }
+    $sh = New-Object -ComObject WScript.Shell
+    $up = $sh.CreateShortcut((Join-Path $desktop 'Atualizar MotionMRO.lnk'))
+    $up.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $up.Arguments = '-NoProfile -NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $app 'deploy\windows\install.ps1') + '" -Update'
+    $up.WorkingDirectory = Join-Path $app 'deploy\windows'; $up.WindowStyle = 1
+    $upIco = Join-Path $app 'deploy\windows\assets\atualizar.ico'
+    $up.IconLocation = if (Test-Path -LiteralPath $upIco) { "$upIco,0" } else { (Join-Path $tools 'node.exe') + ',0' }
+    $up.Description = 'Atualizar MotionMRO com o atualizador mais novo'; $up.Save()
+    $link = $sh.CreateShortcut((Join-Path $desktop 'MotionMRO.lnk'))
     $link.TargetPath = Join-Path $app 'deploy\windows\ABRIR.cmd'
     $link.WorkingDirectory = Join-Path $app 'deploy\windows'
     $link.WindowStyle = 1
@@ -271,7 +281,10 @@ try {
     $link.IconLocation = if (Test-Path -LiteralPath $ico) { "$ico,0" } else { (Join-Path $tools 'node.exe') + ',0' }
     $link.Description = 'Abrir MotionMRO (inicia o servidor local se estiver parado)'
     $link.Save()
-    Write-Host 'Atalho MotionMRO criado na área de trabalho.'
+    Write-Host 'Atalhos MotionMRO e Atualizar MotionMRO recriados com os ícones próprios.'
+    # Ask Windows to refresh its icon cache so the new pictures show without restarting.
+    $ie4 = Join-Path $env:SystemRoot 'System32\ie4uinit.exe'
+    if (Test-Path -LiteralPath $ie4) { Start-Process -FilePath $ie4 -ArgumentList '-show' -WindowStyle Hidden -ErrorAction SilentlyContinue }
   } catch { Write-Host 'Não foi possível criar o atalho na área de trabalho; use ABRIR na pasta do MotionMRO.' -ForegroundColor Yellow }
 
   Set-InstallStage 'Iniciando e verificando MotionMRO'
