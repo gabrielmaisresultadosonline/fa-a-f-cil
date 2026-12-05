@@ -30,11 +30,14 @@ export const faceImage = createServerFn({ method: "POST" }).middleware([requireS
     form.append("input_fidelity", "high");
     const response = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(240000) });
     if (!response.ok) {
-      await supabaseAdmin.rpc("finish_generation", { p_user: context.userId, p_project: data.projectId, p_failed: true });
-      console.error("OpenAI imagem recusou", response.status, (await response.text()).slice(0, 500));
+      // This image is optional: faceSceneImage falls back to no image and the
+      // same reservation must remain active for the scene's text/code calls.
+      const detail = await response.json().then((body: { error?: { message?: string } }) => String(body.error?.message ?? "")).catch(() => "");
+      console.error("OpenAI imagem recusou", response.status, detail.slice(0, 500));
       if (response.status === 401) throw new Error("Token da OpenAI inválido. Confira em Administração.");
       if (response.status === 429) throw new Error("A OpenAI recusou por limite ou falta de saldo.");
-      throw new Error("Não foi possível gerar a imagem com o seu rosto.");
+      const safeDetail = detail.replace(/sk-[\w-]+/g, "").slice(0, 180);
+      throw new Error(`Não foi possível gerar a imagem com o seu rosto.${safeDetail ? ` OpenAI: ${safeDetail}` : ""}`);
     }
     const body = await response.json() as { data?: { b64_json?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
     const b64 = body.data?.[0]?.b64_json;

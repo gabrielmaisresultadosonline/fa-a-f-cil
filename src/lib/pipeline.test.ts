@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "./projects";
 
-const mocks=vi.hoisted(()=>({callAgent:vi.fn(),saveProject:vi.fn(),validateSceneLayout:vi.fn(),gerarVoz:vi.fn(),ajustarVoz:vi.fn(),voiceOptions:vi.fn()}));
+const mocks=vi.hoisted(()=>({callAgent:vi.fn(),saveProject:vi.fn(),validateSceneLayout:vi.fn(),gerarVoz:vi.fn(),ajustarVoz:vi.fn(),voiceOptions:vi.fn(),faceSceneImage:vi.fn()}));
 vi.mock("./ai",()=>({callAgent:mocks.callAgent}));
 vi.mock("./projects",()=>({saveProject:mocks.saveProject}));
 vi.mock("./tts",()=>({gerarVoz:mocks.gerarVoz,ajustarVoz:mocks.ajustarVoz}));
 vi.mock("./images.functions",()=>({findImages:vi.fn()}));
 vi.mock("./voice.functions",()=>({voiceOptions:mocks.voiceOptions}));
+vi.mock("./faceReference",()=>({faceSceneImage:mocks.faceSceneImage}));
 vi.mock("./saas.functions",()=>({reserveGeneration:vi.fn(),completeGeneration:vi.fn()}));
 vi.mock("./sceneLayout",()=>({prepareSceneHtml:(html:string)=>html,validateSceneLayout:mocks.validateSceneLayout}));
 import { generateScene, runPipeline } from "./pipeline";
 
 const makeProject=():Project=>({id:"motion",criadoEm:1,atualizadoEm:1,status:"produzindo",config:{nome:"Interno",ideia:"Oferta",duracao:4,largura:1080,altura:1920,estilo:"",paleta:"",publico:"",objetivo:"",idioma:"Português",velocidade:"Média",intensidade:"Alta"},agentes:{},log:[],cenas:[{id:"scene",titulo:"Oferta",duracao:4,textoPrincipal:"Oferta",descricaoVisual:"SVG",animacao:"Entrada",transicaoEntrada:"Fade",transicaoSaida:"Fade"}]});
-beforeEach(()=>{vi.clearAllMocks();mocks.callAgent.mockResolvedValue({text:"<html><body>Oferta</body></html>"});mocks.validateSceneLayout.mockResolvedValue([]);});
+beforeEach(()=>{vi.clearAllMocks();mocks.callAgent.mockResolvedValue({text:"<html><body>Oferta</body></html>"});mocks.validateSceneLayout.mockResolvedValue([]);mocks.faceSceneImage.mockResolvedValue(null);});
 describe("Validated motion generation",()=>{
   it('retoma a cena pendente após falha sem refazer cenas aprovadas', async () => {
     const p=makeProject();p.direcao='Pronta';
@@ -43,6 +44,14 @@ describe("Validated motion generation",()=>{
     expect(p.cenas[0]?.html).toBeUndefined();
     expect(p.cenas[0]?.htmlRejeitado).toContain("<html>");
     expect(mocks.saveProject).toHaveBeenCalledTimes(1);
+  });
+  it("continues and finishes the Motion when the optional face image is unavailable",async()=>{
+    const p=makeProject();p.direcao="Direção pronta";p.config.rosto=true;p.cenas[0]!.gerarComRosto="Apresentador em um estúdio";
+    await runPipeline(p,vi.fn());
+    expect(mocks.faceSceneImage).toHaveBeenCalledOnce();
+    expect(mocks.callAgent).toHaveBeenCalledWith(expect.objectContaining({agente:"desenvolvedor"}),expect.anything());
+    expect(p.status).toBe("pronto");
+    expect(p.log.some(entry=>entry.msg.includes("continuará sem ela"))).toBe(true);
   });
   it("does not generate voice when narration is off",async()=>{
     const p=makeProject();p.direcao="Direção pronta";p.cenas[0]!.html="<html><body>Pronto</body></html>";

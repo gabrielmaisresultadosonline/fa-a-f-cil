@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverlayProject } from "./overlays";
 
-const mocks = vi.hoisted(() => ({ adopt: vi.fn(), callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn(), autoCut: vi.fn() }));
+const mocks = vi.hoisted(() => ({ adopt: vi.fn(), callAgent: vi.fn(), saveOverlay: vi.fn(), validateSceneLayout: vi.fn(), transcribe: vi.fn(), autoCut: vi.fn(), faceSceneImage: vi.fn() }));
 vi.mock('./autoCutPipeline', () => ({ autoCutOverlay: mocks.autoCut }));
 vi.mock("./ai", () => ({ callAgent: mocks.callAgent }));
 vi.mock("./overlays", () => ({ saveOverlay: mocks.saveOverlay, adoptSavedOverlays: mocks.adopt, restoreStoredOverlays: async () => false, overlayCount: (l: { html?: string }[]) => `${l.filter(o => o.html).length}/${l.length}` }));
 vi.mock("./images.functions", () => ({ findImages: vi.fn() }));
+vi.mock("./faceReference", () => ({ faceSceneImage: mocks.faceSceneImage }));
 vi.mock("./transcribe", () => ({ transcribe: mocks.transcribe }));
 vi.mock("./settings", () => ({ getCreds: vi.fn(), getPrecos: vi.fn() }));
 vi.mock("./costs", () => ({ logCusto: vi.fn() }));
@@ -25,6 +26,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.callAgent.mockResolvedValue({ text: "generated" });
   mocks.validateSceneLayout.mockResolvedValue([]);
+  mocks.faceSceneImage.mockResolvedValue(null);
 });
 
 describe("Overlay generation integration", () => {
@@ -100,6 +102,16 @@ describe("Overlay generation integration", () => {
     expect(sent).toMatchObject({ posicao: "centro", modo: "escurecido" });
     expect(p.overlays[0]).toMatchObject({ posicao: "centro", modo: "escurecido", html: "generated" });
     expect(mocks.saveOverlay).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues and saves the overlay when the optional face image is unavailable", async () => {
+    const p = project(); p.rosto = true; p.overlays[0]!.gerarComRosto = "Apresentador em um estúdio";
+    await generateOverlay(p, 0);
+    expect(mocks.faceSceneImage).toHaveBeenCalledOnce();
+    expect(mocks.callAgent).toHaveBeenCalledWith(expect.objectContaining({ agente: "overlay_dev" }), expect.anything());
+    expect(p.overlays[0]?.html).toBe("generated");
+    expect(mocks.saveOverlay).toHaveBeenCalledOnce();
+    expect(p.log.some(entry => entry.msg.includes("continuará sem ela"))).toBe(true);
   });
 
   it("keeps an existing overlay unchanged if the provider fails", async () => {

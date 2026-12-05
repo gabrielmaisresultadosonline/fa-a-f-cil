@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Motion com imagem de rosto no localhost
+- [x] Impedir que uma falha opcional da imagem com rosto encerre a reserva e bloqueie as cenas seguintes; informar a continuação sem essa imagem
+- [x] 35 testes passaram: foto recusada não encerra a reserva; Motion e Overlay continuam, geram e salvam sem a imagem, inclusive na regeneração; compilação sem erros
+- [ ] Validar imagem e criação com a conta OpenAI real — depende do token do cliente e da atualização da VPS/Windows
 ## Compatibilidade FFmpeg 9 no Windows
 - [x] Trocar filter_complex_script removido por -/filter_complex; manter arquivos privados e compatibilidade com versões antigas somente após rejeição da opção
 - [x] 21 testes passaram: sintaxe atual executada no FFmpeg 8.1.3, MP4 sintético real de oito minutos, rejeição da opção antiga simulada, compatibilidade antiga e limpeza após falha; código sem erros
