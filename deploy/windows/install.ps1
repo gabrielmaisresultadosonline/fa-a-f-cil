@@ -68,8 +68,7 @@ try {
   }
   Stop-ScheduledTask -TaskName 'MotionMRO - Iniciar' -ErrorAction SilentlyContinue
   # The clock-area icon relaunches the services every 15 s, so it must stop before them.
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { ([string]$_.CommandLine) -like '*deploy\windows\tray.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  Stop-MotionMROProcesses $tools
+  Stop-MotionMROLaunchers $tools
   Stop-ExistingPostgres $pgControl (Join-Path $state 'pgdata')
   Assert-MotionMROPortsFree @(8085, 4410, 54321, 54332, 54333, 54380, 54340)
 
@@ -111,7 +110,8 @@ try {
     $f = Join-Path $tools 'node.zip'; Get-Verified 'https://nodejs.org/dist/v22.16.0/node-v22.16.0-win-x64.zip' $f $sha 'Node'
     Expand-WithProgress $f $tools; Remove-Item $f -Force
   }
-  Copy-TrustedExecutable (Join-Path $nodeDir 'node.exe') (Join-Path $tools 'node.exe')
+  Stop-MotionMROLaunchers $tools
+  Update-MotionMROTool (Join-Path $nodeDir 'node.exe') (Join-Path $tools 'node.exe') $tools
   Set-InstallStage 'Preparando Bun'
   if (-not (Test-TrustedExecutable (Join-Path $tools 'bun.exe'))) {
     $f = Join-Path $tools 'bun.zip'; Get-Verified 'https://github.com/oven-sh/bun/releases/download/bun-v1.3.5/bun-windows-x64.zip' $f '922cffdd5143cd118c6ccec6a61dfcf5d69e0068b048ea00f0a0615016530082' 'Bun'

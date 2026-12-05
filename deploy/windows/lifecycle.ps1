@@ -59,3 +59,30 @@ function Show-MotionMROLogs([string]$State) {
     Get-Content -LiteralPath $file -Tail 15 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
   }
 }
+# The tray, its launcher or an old autostart task can relaunch node.exe while an update downloads,
+# locking tools\node.exe. Stop all of them again right before tools are replaced.
+function Stop-MotionMROLaunchers([string]$Tools) {
+  Stop-ScheduledTask -TaskName 'MotionMRO - Iniciar' -ErrorAction SilentlyContinue
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+    $cmd = [string]$_.CommandLine
+    $_.ProcessId -ne $PID -and ((([string]$_.Name) -in @('powershell.exe','pwsh.exe') -and ($cmd -like '*deploy\windows\tray.ps1*' -or $cmd -like '*deploy\windows\logs-live.ps1*')) -or
+      (([string]$_.Name) -in @('wscript.exe','cscript.exe') -and $cmd -like '*tray-launch.vbs*'))
+  } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Stop-MotionMROProcesses $Tools
+}
+# Replace a tool executable, stopping whatever still holds it and retrying briefly; identical files are kept.
+function Update-MotionMROTool([string]$Source, [string]$Dest, [string]$Tools) {
+  if ((Test-Path -LiteralPath $Dest -PathType Leaf) -and (Get-FileHash -LiteralPath $Dest -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash) {
+    Write-Host "$(Split-Path $Dest -Leaf) já está atualizado."
+    Register-TrustedFile $Dest; Save-TrustCatalog; return
+  }
+  for ($try = 1; $try -le 5; $try++) {
+    try { Copy-TrustedExecutable $Source $Dest; return }
+    catch {
+      if ($try -eq 5) { throw "O arquivo $(Split-Path $Dest -Leaf) continua em uso. Clique com o direito no ícone do MotionMRO perto do relógio, escolha Encerrar e execute ATUALIZAR de novo (ou reinicie o computador); seus dados estão preservados." }
+      Write-Host "$(Split-Path $Dest -Leaf) em uso; encerrando o MotionMRO de novo (tentativa $try de 5)..."
+      Stop-MotionMROLaunchers $Tools
+      Start-Sleep -Seconds 2
+    }
+  }
+}
