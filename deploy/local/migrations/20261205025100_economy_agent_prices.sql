@@ -1,0 +1,3 @@
+-- Add the economic model without replacing customized rates or historical usage.
+ALTER TABLE public.app_settings ALTER COLUMN prices SET DEFAULT '{"dolar":5.5,"modelos":{"gpt-6.1-terra":{"saida":5,"entrada":1,"cache":0.05},"gpt-6-luna":{"entrada":0.1,"saida":0.5,"cache":0.01}},"vozMilChars":0.3,"transcricaoMin":0.006}'::jsonb;
+UPDATE public.app_settings SET prices = jsonb_set(coalesce(prices, '{}'::jsonb), '{modelos}', coalesce(prices->'modelos', '{}'::jsonb) || '{"gpt-6-luna":{"entrada":0.1,"saida":0.5,"cache":0.01}}'::jsonb, true) WHERE id = true AND NOT (coalesce(prices->'modelos', '{}'::jsonb) ? 'gpt-6-luna');

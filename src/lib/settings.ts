@@ -1,3 +1,4 @@
+import { ECONOMY_AGENT_MODEL, MOTION_PLANNING_MODEL } from './agentModels';
 const K = "motionmro:openai";
 export interface Precos {
   modelos: Record<string, { entrada: number; saida: number; cache?: number }>; // US$ por 1 milhão de tokens (cache = entrada reaproveitada)
@@ -18,15 +19,17 @@ export function setCreds(c: Creds) { localStorage.setItem(K, JSON.stringify({ ..
 let publicSettings: Creds = {};
 export function setPublicSettings(c: Creds) { publicSettings = c; }
 export function getStudioSettings(): Creds { return publicSettings; }
-export const MODELO_PADRAO = "gpt-6.1-terra";
-export const MODELO_SUPERVISOR = "gpt-6.1-terra";
+export const MODELO_PADRAO = MOTION_PLANNING_MODEL;
+export const MODELO_SUPERVISOR = ECONOMY_AGENT_MODEL;
 export const MODELOS: { id: string; nome: string }[] = [
   { id: "gpt-6.1-terra", nome: "Terra — topo de linha" },
 ];
+export const MODELOS_CUSTO = [...MODELOS, { id: ECONOMY_AGENT_MODEL, nome: 'Luna — econômico' }];
 export const SERVIDOR_PADRAO = "http://localhost:4400";
 export const PRECOS_PADRAO: Precos = {
   modelos: {
     "gpt-6.1-terra": { entrada: 1, saida: 5, cache: 0.05 }, // preço oficial OpenAI
+    "gpt-6-luna": { entrada: 0.1, saida: 0.5, cache: 0.01 },
   },
   transcricaoMin: 0.006, vozMilChars: 0.3, dolar: 5.5,
 };

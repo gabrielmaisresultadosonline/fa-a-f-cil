@@ -4,6 +4,7 @@ import { CREATION_RULES } from "./projectBrief";
 import { OVERLAY_PLAN_PROMPT, OVERLAY_DEV_PROMPT } from "./overlayDirection";
 import { CUT_REVIEW_PROMPT } from './cutReview';
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { modelForAgent } from './agentModels';
 
 const CAMERA = `MOVIMENTO DE CÂMERA (obrigatório, com qualidade cinematográfica): envolva todas as camadas num contêiner "câmera" com perspective e aplique movimentos contínuos ao longo da cena conforme o campo movimentoCamera (push-in/dolly lento, pan, tilt 3D, órbita, rack de profundidade com parallax entre camadas de frente/meio/fundo, whip-pan nas transições, shake sutil em impactos). Movimentos suaves com easing (power2/expo), nunca bruscos sem motivo.`;
 
@@ -34,8 +35,8 @@ export const runAgent = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { assertDesktopAccess } = await import("./desktopAccess");
     await assertDesktopAccess(context.userId);
-    const { studioSettings, openaiToken } = await import("./saas.server");
-    const settings = await studioSettings();
+    const { openaiToken } = await import("./saas.server");
+    const model = modelForAgent(data.agente);
     const token = await openaiToken();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data:generationId,error:denied } = await supabaseAdmin.rpc("generation_call",{p_user:context.userId,p_project:data.projectId});
@@ -49,7 +50,7 @@ export const runAgent = createServerFn({ method: "POST" })
       const r = await fetchWithRetry("a OpenAI", "https://api.openai.com/v1/chat/completions", () => ({
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: settings.model, messages: [{ role: "system", content: system }, { role: "user", content: data.contexto }] }),
+        body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: data.contexto }] }),
       }), 3, 300000).catch(async (e: unknown) => { await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true}); throw e; });
       if (!r.ok) {
         await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true});
@@ -62,7 +63,7 @@ export const runAgent = createServerFn({ method: "POST" })
       const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };
       text = j.choices?.[0]?.message?.content ?? "";
       entrada = j.usage?.prompt_tokens ?? 0; saida = j.usage?.completion_tokens ?? 0;
-      const { error:costError } = await supabaseAdmin.from("usage_costs").insert({user_id:context.userId,project_id:data.projectId,generation_id:generationId,kind:"ia",stage:data.stage,model:settings.model,input_tokens:entrada,output_tokens:saida,cached_input_tokens:j.usage?.prompt_tokens_details?.cached_tokens ?? 0,units:entrada+saida});
+      const { error:costError } = await supabaseAdmin.from("usage_costs").insert({user_id:context.userId,project_id:data.projectId,generation_id:generationId,kind:"ia",stage:data.stage,model,input_tokens:entrada,output_tokens:saida,cached_input_tokens:j.usage?.prompt_tokens_details?.cached_tokens ?? 0,units:entrada+saida});
       if (costError) throw new Error("Consumo recebido, mas o registro de custos falhou. Avise a administração.");
     } else {
       throw new Error("Cadastre seu token da OpenAI em Administração.");

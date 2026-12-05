@@ -6,7 +6,7 @@ import { AppShell } from "@/components/motion/AppShell";
 import { fmtBRL, fmtUSD, limparCustos, listCustos, type Custo } from "@/lib/costs";
 import { listProjects } from "@/lib/projects";
 import { listOverlays } from "@/lib/overlays";
-import { getPrecos, MODELOS, setCreds, type Precos } from "@/lib/settings";
+import { getPrecos, MODELOS_CUSTO as MODELOS, setCreds, type Precos } from "@/lib/settings";
 import { adminAction } from "@/lib/saas.functions";
 import { useAccount } from "@/components/motion/AccountProvider";
 

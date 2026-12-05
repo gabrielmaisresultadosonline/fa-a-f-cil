@@ -1,4 +1,10 @@
 # Roadmap MotionMRO
+## OpenAI econômica por etapa
+- [x] Reservar Terra à direção e roteiro de cenas; Luna para animação, correção, Overlay, cortes e texto de narração, com seleção no servidor
+- [x] Registrar modelo realmente usado; preço Luna salvo e confirmado no banco, incluído nos custos e na atualização local sem substituir taxas personalizadas ou registros antigos
+- [x] 55 testes passaram: escolha por agente, chamada e registro do mesmo modelo, rejeição de substituição pelo cliente, ausência de fallback caro, custos, Motion, Overlay, cortes e narração
+- [x] Auditoria: criação, retomada e regeneração de Motion/Overlay, reparo de Motion, duas análises dos cortes e textos de narração usam runAgent; transcrição Whisper, imagem OpenAI e voz ElevenLabs mantêm modelos próprios. Totais SQL usam a tabela de preços; referências históricas permanecem intactas
+- [ ] Validar geração e qualidade reais — depende do token OpenAI do cliente e atualização da VPS/Windows; testes usaram respostas controladas, sem gasto pago
 ## Comando longo na renderização Windows
 - [x] Retirar FFmpeg/FFprobe do CMD e transferir filtros de ambos motores e áudio para arquivos privados temporários, encurtando caminhos locais
 - [x] 24 testes passaram, incluindo MP4 sintético real de 480s com filtros maiores que 8191 caracteres, limpeza após falha e concorrência

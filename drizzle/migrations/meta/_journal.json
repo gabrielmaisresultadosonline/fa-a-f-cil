@@ -134,6 +134,13 @@
       "when": 1796348967752,
       "tag": "0018_protect_finished_overlays",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796439181834,
+      "tag": "0019_economy_agent_prices",
+      "breakpoints": true
     }
   ]
 }
