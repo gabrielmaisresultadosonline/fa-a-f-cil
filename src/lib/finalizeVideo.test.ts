@@ -169,3 +169,25 @@ it("a cut made while overlays are still being created keeps the finished ones", 
   expect(result.overlay.overlays.map((o) => [o.id, o.html])).toEqual([["pronto", "<html>ok</html>"], ["pendente", undefined]]);
   expect(result.overlay.awaitingReview).toBe(false);
 });
+it('cancelling an active edit deletes its server task and never saves a partial video', async () => {
+  const controller = new AbortController();
+  mocks.fetch.mockResolvedValueOnce(Response.json({ tarefa: 'cancel-job' })).mockImplementationOnce(() => {
+    controller.abort();
+    return Promise.reject(new DOMException('Cancelado', 'AbortError'));
+  }).mockResolvedValue(new Response());
+  await expect(finalizeVideo(editor(), overlay(), controller.signal, vi.fn())).rejects.toThrow();
+  expect(mocks.fetch).toHaveBeenCalledWith('/render/media/autocut/cancel-job', { method: 'DELETE' });
+  expect(mocks.saveOverlay).not.toHaveBeenCalled();
+  expect(mocks.saveEditor).not.toHaveBeenCalled();
+});
+it('reports editing and saving stages and reaches 100 only after persistence', async () => {
+  const stages = vi.fn(), progress = vi.fn();
+  mocks.fetch.mockResolvedValueOnce(Response.json({ tarefa: 'job' }))
+    .mockResolvedValueOnce(Response.json({ fase: 'concluido', progresso: 100, duracao: 1, durations: [1] }))
+    .mockResolvedValueOnce(new Response('video'));
+  mocks.saveEditor.mockImplementation(async () => { expect(progress).not.toHaveBeenCalledWith(100); });
+  await finalizeVideo(editor(), overlay(), new AbortController().signal, progress, { onStage: stages });
+  expect(stages).toHaveBeenCalledWith('Enviando vídeo para edição');
+  expect(stages).toHaveBeenLastCalledWith('Salvando vídeo e camadas');
+  expect(progress).toHaveBeenLastCalledWith(100);
+});

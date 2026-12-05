@@ -20,10 +20,11 @@ async function readJson(response: Response, step: string): Promise<Record<string
 }
 
 /** One local FFmpeg assembly through the render server; resolves only with the complete MP4. */
-async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undefined, signal: AbortSignal, onProgress: (n: number) => void): Promise<Assembled> {
+async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undefined, signal: AbortSignal, onProgress: (n: number) => void, onStage?: (stage: string) => void): Promise<Assembled> {
   // Plan line + raw video: the local server streams it to disk instead of parsing a multi-GB form in memory.
   const body = new Blob([JSON.stringify({ cuts, ...(effects ? { effects } : {}) }) + "\n", source], { type: "application/octet-stream" });
   pipelineLog(`Montagem: enviando vídeo ${mb(source.size)} com ${cuts.length} trechos${effects ? " e efeitos" : ""}`);
+  onStage?.('Enviando vídeo para edição');
   const response = await renderFetch(`${servidorUrl()}/media/autocut`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body, signal });
   const start = (await readJson(response, "enviar o vídeo")) as { tarefa?: string; erro?: string };
   if (!response.ok || !start.tarefa) { pipelineLog(`Montagem: recusada (${response.status}) ${start.erro ?? ""}`); throw new Error(start.erro ?? "Não foi possível aplicar a edição."); }
@@ -32,6 +33,7 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
   const url = `${servidorUrl()}/media/autocut/${start.tarefa}`;
   const cancel = () => { void renderFetch(url, { method: "DELETE" }).catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
   try {
     for (;;) {
       signal.throwIfAborted();
@@ -41,6 +43,7 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
       const step = Math.floor(data.progresso / 25);
       if (step !== lastLogged) { lastLogged = step; pipelineLog(`Montagem: ${data.fase} ${Math.round(data.progresso)}%`); }
       onProgress(Math.min(100, data.progresso));
+      onStage?.(data.fase === 'concluido' ? 'Abrindo vídeo editado' : effects ? 'Aplicando efeitos de cor' : 'Montando trechos e animações');
       if (data.fase === "concluido") {
         if (!data.durations || data.durations.length !== cuts.length || data.durations.some((n) => !Number.isFinite(n) || n <= 0) || !data.duracao)
           throw new Error("A montagem não confirmou os tempos.");
@@ -61,7 +64,8 @@ async function assemble(source: Blob, cuts: Cut[], effects: VideoEffects | undef
 
 /** Bake only completed local edits; generation and rendering consume this same saved MP4. */
 /** Color effects stay a live preview while editing; pass bakeEffects only right before the final render. */
-export async function finalizeVideo(editor: EditorProject, p: OverlayProject, signal: AbortSignal, onProgress: (n: number) => void, opts: { bakeEffects?: boolean } = {}) {
+export async function finalizeVideo(editor: EditorProject, p: OverlayProject, signal: AbortSignal, onProgress: (n: number) => void, opts: { bakeEffects?: boolean; onStage?: (stage: string) => void } = {}) {
+  signal.throwIfAborted();
   const cutPending = !!editor.videoDirty;
   const look = opts.bakeEffects ? normalizeEffects(editor.efeitosVideo) : normalizeEffects(undefined);
   const lookPending = opts.bakeEffects ? !sameEffects(look, editor.efeitosAplicados) : false;
@@ -80,7 +84,7 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
     p = { ...p, overlays: fresh.overlays };
     const parts = videoAssembly(editor);
     if (!parts.length) throw new Error("Não há trechos de vídeo.");
-    const cut = await assemble(base, assemblyCuts(editor), undefined, signal, (n) => onProgress(Math.min(cutShare, (n * cutShare) / 100)));
+    const cut = await assemble(base, assemblyCuts(editor), undefined, signal, (n) => onProgress(Math.min(cutShare, (n * cutShare) / 100)), opts.onStage);
     base = cut.video;
     next = {
       ...next,
@@ -120,7 +124,7 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
   }
   let video = base;
   if (withLook) {
-    const styled = await assemble(base, [{ inicio: 0, fim: next.duracao, speed: 1 }], look, signal, (n) => onProgress(Math.min(95, cutPending ? cutShare + (n * (95 - cutShare)) / 100 : (n * 95) / 100)));
+    const styled = await assemble(base, [{ inicio: 0, fim: next.duracao, speed: 1 }], look, signal, (n) => onProgress(Math.min(95, cutPending ? cutShare + (n * (95 - cutShare)) / 100 : (n * 95) / 100)), opts.onStage);
     video = styled.video;
   }
   const { videoSemEfeitos: _previous, ...rest } = next;
@@ -129,6 +133,8 @@ export async function finalizeVideo(editor: EditorProject, p: OverlayProject, si
   next = { ...rest, ...(withLook ? { videoSemEfeitos: base } : {}), video, ...(cutPending ? { videoRevision: createId() } : {}) };
   updated = { ...updated, efeitosAplicados: look, ...(next.videoRevision ? { videoRevision: next.videoRevision } : {}) };
   pipelineLog(`Salvando vídeo editado ${mb(video.size)}${cutPending ? " com nova linha do tempo" : "; overlays preservados"}`);
+  signal.throwIfAborted();
+  opts.onStage?.('Salvando vídeo e camadas');
   await saveOverlay(next, undefined, cutPending ? { motivo: "vídeo cortado no editor", remover: "corte" } : { motivo: "efeitos de cor aplicados" });
   await saveEditor(updated);
   pipelineLog("Vídeo editado salvo");

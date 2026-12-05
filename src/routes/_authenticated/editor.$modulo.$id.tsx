@@ -26,6 +26,7 @@ import { getProject, type Project } from "@/lib/projects";
 import { getOverlay, saveOverlay, type OverlayProject } from "@/lib/overlays";
 import { compactVideo, speedVideo, splitVideo, videoClips, videoParts, videoPoint } from '@/lib/videoEdits';
 import { finalizeVideo } from '@/lib/finalizeVideo';
+import { discardPendingVideoEdits } from '@/lib/pendingVideoEdits';
 import { createOverlaysFromEditor } from '@/lib/createOverlaysFromEditor';
 import { allOverlaysFinished } from '@/lib/overlayMerge';
 import { pipelineLog } from '@/lib/pipelineLog';
@@ -96,6 +97,8 @@ function VideoEditor() {
   const recordTimelineRef = useRef(0);
   const editorRef = useRef<EditorProject | null>(null);
   const cutController = useRef<AbortController | null>(null);
+  const editController = useRef<AbortController | null>(null);
+  const [editStage, setEditStage] = useState('');
   const mounted = useRef(true);
   const timeRef = useRef(0);
   editorRef.current = editor; timeRef.current = time;
@@ -198,6 +201,7 @@ function VideoEditor() {
     return()=>{active=false;off?.();};
   },[id,modulo]);
   useEffect(() => { if (modulo === 'overlay' && busy === 'overlays') setOpenTool('overlays'); }, [busy, modulo]);
+  useEffect(() => { if (editor?.videoDirty) setOpenTool('progresso'); }, [editor?.videoDirty]);
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => setRecordSeconds((Date.now() - recordStartedRef.current) / 1000), 250);
@@ -441,6 +445,37 @@ function VideoEditor() {
     catch (e) { setOverlay(cur); removedOverlays.current = [...removedOverlays.current, { item, index, at: Date.now() }]; syncUndoCount(); toast.error(e instanceof Error ? e.message : 'Não foi possível restaurar o overlay.'); }
   }
 
+  async function applyVideoEdits() {
+    const current = editorRef.current, source = overlayRef.current;
+    if (!current?.videoDirty || !source || busy || sending || recording) return;
+    pause(); setOpenTool('progresso'); setBusy('edicao'); setProgress(0); setEditStage('Preparando edição');
+    const controller = new AbortController(); editController.current = controller;
+    try {
+      const done = await finalizeVideo(current, source, controller.signal, value => { if (mounted.current) setProgress(value); }, { onStage: stage => { if (mounted.current) setEditStage(stage); } });
+      if (mounted.current) { setEditor(done.editor); setOverlay(done.overlay); setTime(0); setRun(r => r + 1); audioRef.current?.reset(); }
+      toast.success('Edição aplicada. Os overlays estão disponíveis novamente.');
+    } catch (e) {
+      toast.error(controller.signal.aborted ? 'Processamento cancelado. A edição continua pendente: aplique ou descarte.' : e instanceof Error ? e.message : 'Não foi possível aplicar a edição.');
+    } finally {
+      editController.current = null;
+      if (mounted.current) { setBusy(''); setProgress(null); setEditStage(''); }
+    }
+  }
+
+  async function discardVideoEdits() {
+    const current = editorRef.current, source = overlayRef.current;
+    if (!current?.videoDirty || !source || busy || sending || recording) return;
+    pause(); setBusy('descartar');
+    try {
+      const restored = discardPendingVideoEdits(current, source);
+      await saveEditor(restored);
+      undoing.current = true; history.current = []; historyAt.current = []; syncUndoCount();
+      setEditor(restored); setTime(0); setRun(r => r + 1); selectClip(undefined); audioRef.current?.reset();
+      toast.success('Edições pendentes do vídeo descartadas. Overlays e áudios preservados.');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível descartar a edição.'); }
+    finally { setBusy(''); }
+  }
+
   async function render() {
     if (!editor) return;
     pause(); setSending(true);
@@ -456,16 +491,17 @@ function VideoEditor() {
       }
       // Effects are previewed live; they are baked into the video only now, right before rendering.
       if (modulo === 'overlay' && source && !sameEffects(current.efeitosVideo, current.efeitosAplicados)) {
-        setBusy('efeitos'); setProgress(0); toast.info('Aplicando os efeitos de cor no vídeo antes de renderizar…');
-        const completed = await finalizeVideo(current, source, new AbortController().signal, value => { if (mounted.current) setProgress(value); }, { bakeEffects: true });
+        setBusy('efeitos'); setOpenTool('progresso'); setProgress(0); setEditStage('Preparando efeitos'); toast.info('Aplicando os efeitos de cor no vídeo antes de renderizar…');
+        const controller = new AbortController(); editController.current = controller;
+        const completed = await finalizeVideo(current, source, controller.signal, value => { if (mounted.current) setProgress(value); }, { bakeEffects: true, onStage: stage => { if (mounted.current) setEditStage(stage); } });
         current = completed.editor;
         if (mounted.current) { setOverlay(completed.overlay); setEditor(completed.editor); }
         setBusy(''); setProgress(null);
       }
       await enfileirar({ modulo, alvoId: id, nome: current.nome, engine: getStudioSettings().motor ?? "ffmpeg", editorId: current.id });
       toast.success("Envio confirmado. O servidor renderiza todas as camadas mesmo com o navegador fechado.");
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao enviar a renderização"); }
-    finally { setSending(false); }
+    } catch (e) { toast.error(editController.current?.signal.aborted ? 'Aplicação cancelada. Nenhuma renderização foi enviada.' : e instanceof Error ? e.message : "Erro ao enviar a renderização"); }
+    finally { editController.current = null; setSending(false); setBusy(''); setProgress(null); setEditStage(''); }
   }
 
   if (error) return <AppShell title="Editor de vídeo"><p className="text-destructive">{error}</p><Link to={modulo === "motion" ? "/projetos" : "/overlay"} className="mt-4 inline-block text-primary">Voltar</Link></AppShell>;
@@ -503,6 +539,7 @@ function VideoEditor() {
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
           <VideoPreview editor={editor} motion={motion} overlay={overlay} time={time} playing={playing} run={run} videoRef={videoRef} videoTrack={editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo)} />
+          {modulo === 'overlay' && (editor.videoDirty || busy === 'edicao' || busy === 'efeitos') && <Button variant="outline" size="sm" className="max-w-full whitespace-normal text-left" onClick={() => { setOpenTool('progresso'); document.getElementById('editor-edicao-progresso')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }}>{busy === 'edicao' || busy === 'efeitos' ? <Loader2 className="shrink-0 animate-spin" /> : <Film className="shrink-0" />}{busy === 'edicao' || busy === 'efeitos' ? `Edição em andamento · ${Math.round(progress ?? 0)}%` : 'Edição pendente · ver progresso'}</Button>}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={togglePlay}>{playing ? <Pause /> : <Play />}{playing ? "Pausar" : "Reproduzir tudo"}</Button>
             <span className="rounded-md bg-secondary px-3 py-2 font-mono text-xs tabular-nums">{time.toFixed(2)} / {playbackDuration.toFixed(2)}s</span>
@@ -529,6 +566,20 @@ function VideoEditor() {
         </div>
 
         <aside aria-label="Ferramentas do editor" className="min-w-0 space-y-2 lg:sticky lg:top-24 lg:self-start">
+          {modulo === 'overlay' && <div id="editor-edicao-progresso"><EditorToolPanel id="progresso" title="Progresso da edição" icon={Film} open={openTool==='progresso'} onOpen={setOpenTool} status={<span className="text-[10px] text-primary">{busy==='edicao'||busy==='efeitos'?`${Math.round(progress??0)}%`:editor.videoDirty?'Pendente':'Em dia'}</span>}>
+            <div className="space-y-3" role="status">
+              <p className="break-words text-sm font-medium">{busy==='descartar'?'Descartando edição…':busy==='edicao'||busy==='efeitos'?editStage:editor.videoDirty?'Aguardando aplicar edição':'Nenhuma edição de vídeo pendente'}</p>
+              {(busy==='edicao'||busy==='efeitos') ? <>
+                <progress aria-label="Progresso da edição do vídeo" max={100} value={progress??0} className="h-2 w-full accent-primary" />
+                <p className="text-xs text-muted-foreground">{Math.round(progress??0)}%</p>
+                <Button variant="outline" size="sm" className="w-full" disabled={editStage==='Salvando vídeo e camadas'||!!editController.current?.signal.aborted} onClick={()=>{setEditStage('Cancelando processamento');editController.current?.abort();}}><Square/>Cancelar processamento</Button>
+              </> : editor.videoDirty ? <>
+                <Button size="sm" className="w-full" disabled={!!busy||sending||recording||originalActive} onClick={()=>void applyVideoEdits()}><Film/>Aplicar edição do vídeo</Button>
+                <Button variant="outline" size="sm" className="w-full" disabled={!!busy||sending||recording} onClick={()=>void discardVideoEdits()}><Trash2/>Descartar edições pendentes</Button>
+                <Button variant="outline" size="sm" className="w-full" disabled={!undoCount||!!busy||sending||recording} onClick={undo}><Undo2/>Desfazer última edição</Button>
+              </> : null}
+            </div>
+          </EditorToolPanel></div>}
           <EditorToolPanel id="camadas" title="Camadas do vídeo" icon={Layers3} open={openTool==='camadas'} onOpen={setOpenTool} status={<span className="font-mono text-[10px] text-muted-foreground">{editor.tracks.length}</span>}>
             <div className="space-y-1">{editor.tracks.map((item) => <button key={item.id} data-on={track?.id === item.id} onClick={() => { setSelectedTrack(item.id); setSelectedClip(undefined); }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-secondary data-[on=true]:bg-primary/10 data-[on=true]:text-primary"><AudioLines className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{item.nome}</span><span className="font-mono text-[10px] text-muted-foreground">{item.tipo === "video" ? "vídeo" : item.clips.length}</span></button>)}</div>
             {track && <div className="mt-3 border-t border-border pt-3">

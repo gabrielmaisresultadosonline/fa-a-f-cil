@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Edição pendente no editor localhost
+- [x] Mostrar aba de progresso com edição aguardando aplicação, etapas e porcentagem durante a montagem
+- [x] Aplicar, cancelar processamento e descartar edição pendente sem perder overlays ou áudios
+- [x] 28 testes passaram; conta temporária com MP4 privado confirmou cancelamento, descarte, aplicação, overlays recuperados e render liberado após reabrir; 390px sem rolagem lateral. Respostas do processamento local controladas, sem IA paga
+- [ ] Validar processamento na instalação Windows real — depende de atualizar VPS e Windows
 ## Ícones próprios, avisos gadget e códigos promocionais
 - [x] Ícones MotionMRO e Atualizar nos atalhos e no relógio
 - [x] Avisos do Admin no canto da tela do Windows com registro de recebido/visto/fechado/clicado e clientes conectados
