@@ -26,7 +26,7 @@ describe("Validated motion generation",()=>{
     expect(p.status).toBe("pronto");
     expect(scene.html).toContain(src);
     expect(mocks.saveProject).toHaveBeenCalledWith(p);
-    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain(src);
+    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain('mro-image://1');
   });
   it('retoma a cena pendente após falha sem refazer cenas aprovadas', async () => {
     const p=makeProject();p.direcao='Pronta';

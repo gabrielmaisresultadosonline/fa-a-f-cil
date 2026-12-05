@@ -4,7 +4,7 @@ import { CREATION_RULES } from "./projectBrief";
 import { OVERLAY_PLAN_PROMPT, OVERLAY_DEV_PROMPT } from "./overlayDirection";
 import { CUT_REVIEW_PROMPT } from './cutReview';
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { modelForAgent } from './agentModels';
+import { modelForAgent, OPENAI_ENDPOINTS, reasoningForAgent, structuredAgent } from './agentModels';
 
 const CAMERA = `MOVIMENTO DE CÂMERA (obrigatório, com qualidade cinematográfica): envolva todas as camadas num contêiner "câmera" com perspective e aplique movimentos contínuos ao longo da cena conforme o campo movimentoCamera (push-in/dolly lento, pan, tilt 3D, órbita, rack de profundidade com parallax entre camadas de frente/meio/fundo, whip-pan nas transições, shake sutil em impactos). Movimentos suaves com easing (power2/expo), nunca bruscos sem motivo.`;
 
@@ -47,11 +47,11 @@ export const runAgent = createServerFn({ method: "POST" })
     let text = "", entrada = 0, saida = 0;
     if (token) {
       const { fetchWithRetry } = await import("./netRetry.server");
-      const r = await fetchWithRetry("a OpenAI", "https://api.openai.com/v1/chat/completions", () => ({
+      const r = await fetchWithRetry("a OpenAI", OPENAI_ENDPOINTS.text, () => ({
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: data.contexto }] }),
-      }), 3, 300000).catch(async (e: unknown) => { await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true}); throw e; });
+        body: JSON.stringify({ model, store: false, reasoning: { effort: reasoningForAgent(data.agente) }, input: [{ role: "system", content: system }, { role: "user", content: data.contexto }], ...(structuredAgent(data.agente) ? { text: { format: { type: 'json_object' } } } : {}) }),
+      }), 1, 300000).catch(async (e: unknown) => { await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true}); throw e; });
       if (!r.ok) {
         await supabaseAdmin.rpc("finish_generation",{p_user:context.userId,p_project:data.projectId,p_failed:true});
         const t = await r.text();
@@ -60,11 +60,12 @@ export const runAgent = createServerFn({ method: "POST" })
         if (r.status === 429) throw new Error("A OpenAI recusou por limite ou falta de saldo na sua conta.");
         throw new Error(`OpenAI ${r.status}: ${t.slice(0, 200)}`);
       }
-      const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };
-      text = j.choices?.[0]?.message?.content ?? "";
-      entrada = j.usage?.prompt_tokens ?? 0; saida = j.usage?.completion_tokens ?? 0;
-      const { error:costError } = await supabaseAdmin.from("usage_costs").insert({user_id:context.userId,project_id:data.projectId,generation_id:generationId,kind:"ia",stage:data.stage,model,input_tokens:entrada,output_tokens:saida,cached_input_tokens:j.usage?.prompt_tokens_details?.cached_tokens ?? 0,units:entrada+saida});
+      const j = (await r.json()) as { status?: string; output?: { content?: { type: string; text?: string }[] }[]; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
+      text = j.output?.flatMap(item => item.content ?? []).filter(item => item.type === 'output_text').map(item => item.text ?? '').join('') ?? '';
+      entrada = j.usage?.input_tokens ?? 0; saida = j.usage?.output_tokens ?? 0;
+      const { error:costError } = await supabaseAdmin.from("usage_costs").insert({user_id:context.userId,project_id:data.projectId,generation_id:generationId,kind:"ia",stage:data.stage,model,input_tokens:entrada,output_tokens:saida,cached_input_tokens:j.usage?.input_tokens_details?.cached_tokens ?? 0,units:entrada+saida});
       if (costError) throw new Error("Consumo recebido, mas o registro de custos falhou. Avise a administração.");
+      if (!text.trim() || (j.status && j.status !== 'completed')) throw new Error('A OpenAI não concluiu esta etapa. O trabalho salvo foi preservado.');
     } else {
       throw new Error("Cadastre seu token da OpenAI em Administração.");
     }

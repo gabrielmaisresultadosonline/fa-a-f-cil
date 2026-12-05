@@ -27,20 +27,25 @@ beforeEach(() => {
   mocks.token.mockResolvedValue('synthetic-test-token');
   mocks.fetch.mockImplementation(async (_provider: string, _url: string, request: () => RequestInit) => {
     request();
-    return new Response(JSON.stringify({ choices: [{ message: { content: 'concluído' } }], usage: { prompt_tokens: 100, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 40 } } }), { status: 200 });
+    return new Response(JSON.stringify({ status: 'completed', output: [{ content: [{ type: 'output_text', text: 'concluído' }] }], usage: { input_tokens: 100, output_tokens: 50, input_tokens_details: { cached_tokens: 40 } } }), { status: 200 });
   });
 });
 
 describe('agent request and accounting use the same stage model', () => {
   it.each<Agent>(['diretor', 'roteirista', 'desenvolvedor', 'narrador', 'narrador_editor', 'overlay_plano', 'overlay_dev', 'cortes'])('%s ignores a client override and records its real model', async agent => {
     await runAgent({ data: { agente: agent, contexto: 'Conteúdo do vídeo', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test', modelo: 'gpt-6.1-terra' } });
-    const expected = agent === 'diretor' || agent === 'roteirista' ? 'gpt-6.1-terra' : 'gpt-6-luna';
+    const expected = agent === 'desenvolvedor' ? 'gpt-6.1-terra' : 'gpt-6-luna';
     const requestFactory = mocks.fetch.mock.calls[0]?.[2] as (() => RequestInit) | undefined;
     if (!requestFactory) throw new Error('Request missing');
     const body = JSON.parse(String(requestFactory().body)) as { model: string };
     expect(body.model).toBe(expected);
+    expect(mocks.fetch.mock.calls[0]?.[1]).toBe('https://api.openai.com/v1/responses');
+    expect(mocks.fetch.mock.calls[0]?.[3]).toBe(1);
     expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ model: expected, input_tokens: 100, output_tokens: 50, cached_input_tokens: 40, user_id: 'owner' }));
     expect(mocks.access).toHaveBeenCalledWith('owner');
+  });
+  it('returns the Responses text to the existing pipeline', async () => {
+    await expect(runAgent({ data: { agente: 'diretor', contexto: 'Ideia', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test' } })).resolves.toEqual({ text: 'concluído', entrada: 100, saida: 50 });
   });
   it('does not spend Terra as an automatic fallback when the economic model is unavailable', async () => {
     mocks.fetch.mockResolvedValue(new Response('model unavailable', { status: 404 }));

@@ -10,6 +10,13 @@ export const findImages = createServerFn({ method: 'POST' }).middleware([require
     const { data: project } = await context.supabase.from('customer_projects').select('id').eq('id', data.projectId).eq('user_id', context.userId).maybeSingle();
     if (!project) throw new Error('Projeto não encontrado.');
     const { searchCommons } = await import('./images.server');
-    try { return { images: await searchCommons(data.query, data.largura, data.altura, data.max) }; }
-    catch (e) { console.error('Busca de imagens indisponível', e); return { images: [] }; }
+    try {
+      const images = await searchCommons(data.query, data.largura, data.altura, data.max);
+      if (images.length) return { images };
+    } catch (e) { console.error('Busca de imagens indisponível', e); return { images: [] }; }
+    // Prefer reusable existing images; only generate when the search found none.
+    try {
+      const { generateSupportImage } = await import('./generatedImages.server');
+      return { images: [await generateSupportImage(context.userId, data.projectId, data.query, data.largura, data.altura)] };
+    } catch (e) { console.error('Imagem de apoio indisponível', e instanceof Error ? e.message : 'erro'); return { images: [] }; }
   });

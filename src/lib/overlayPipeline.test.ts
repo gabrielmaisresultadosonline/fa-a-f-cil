@@ -40,7 +40,7 @@ describe("Overlay generation integration", () => {
     await generateOverlay(p,0,"Manter rosto");
     expect(p.overlays[0]?.html).toContain(src);
     expect(mocks.saveOverlay).toHaveBeenCalledOnce();
-    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain(src);
+    expect(mocks.callAgent.mock.calls[0]?.[0].contexto).toContain('mro-image://1');
   });
   it('não refaz nada quando todos os overlays já estão animados, mesmo com status antigo de erro', async () => {
     const p=project();p.status='erro';

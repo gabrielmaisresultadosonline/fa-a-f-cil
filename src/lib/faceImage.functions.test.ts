@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const projectId = "00000000-0000-4000-8000-000000000001";
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), insert: vi.fn(), fetch: vi.fn(), token: vi.fn(), access: vi.fn(), download: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), insert: vi.fn(), fetch: vi.fn(), token: vi.fn(), access: vi.fn(), download: vi.fn(), cacheDownload: vi.fn(), cacheUpload: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
     const builder = {
@@ -30,7 +30,7 @@ vi.mock("@tanstack/react-start", () => ({
   },
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc, from: () => ({ insert: mocks.insert }) } }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc, from: () => ({ insert: mocks.insert }), storage: { from: () => ({ download: mocks.cacheDownload, upload: mocks.cacheUpload }) } } }));
 vi.mock("./saas.server", () => ({ openaiToken: mocks.token }));
 vi.mock("./desktopAccess", () => ({ assertDesktopAccess: mocks.access }));
 import { faceImage } from "./faceImage.functions";
@@ -43,10 +43,18 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue({ data: "reservation", error: null });
   mocks.insert.mockResolvedValue({ error: null });
   mocks.token.mockResolvedValue("synthetic-test-token");
+  mocks.cacheDownload.mockResolvedValue({ data: null });
+  mocks.cacheUpload.mockResolvedValue({ error: null });
   mocks.download.mockResolvedValue({ data: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: "image/png" }), error: null });
 });
 
 describe("optional face image generation", () => {
+  it('reuses an identical saved image without a paid call', async () => {
+    mocks.cacheDownload.mockResolvedValue({ data: new Blob(['imagem']) });
+    await expect(faceImage(input)).resolves.toMatchObject({ src: 'data:image/webp;base64,aW1hZ2Vt' });
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("keeps the production reservation active when OpenAI rejects the image", async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ error: { message: "photo could not be processed" } }), { status: 400 }));
 
@@ -59,8 +67,8 @@ describe("optional face image generation", () => {
   it("returns the generated image and records its real usage", async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ data: [{ b64_json: "aW1hZ2Vt" }], usage: { input_tokens: 20, output_tokens: 30 } }), { status: 200 }));
 
-    await expect(faceImage(input)).resolves.toMatchObject({ src: "data:image/jpeg;base64,aW1hZ2Vt", width: 1024, height: 1536 });
-    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ generation_id: "reservation", model: "gpt-image-1.5", input_tokens: 20, output_tokens: 30 }));
+    await expect(faceImage(input)).resolves.toMatchObject({ src: "data:image/webp;base64,aW1hZ2Vt", width: 1024, height: 1536 });
+    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ generation_id: "reservation", model: "gpt-image-2.6-sunburst", input_tokens: 20, output_tokens: 30 }));
     expect(mocks.rpc).not.toHaveBeenCalledWith("finish_generation", expect.anything());
   });
 
@@ -70,7 +78,10 @@ describe("optional face image generation", () => {
     const [url, options] = mocks.fetch.mock.calls[0] ?? [];
     expect(url).toBe("https://api.openai.com/v1/images/edits");
     const form = options?.body as FormData;
-    expect(form.get("model")).toBe("gpt-image-1.5");
+    expect(form.get("model")).toBe("gpt-image-2.6-sunburst");
+    expect(form.get("n")).toBe("1");
+    expect(form.get("quality")).toBe("medium");
+    expect(form.get("output_format")).toBe("webp");
     expect(form.get("input_fidelity")).toBe("high");
     expect(form.get("size")).toBe("1024x1536");
     expect(form.get("image")).toBeInstanceOf(File);

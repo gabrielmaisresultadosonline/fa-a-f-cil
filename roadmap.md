@@ -1,6 +1,11 @@
 # Roadmap MotionMRO
+## Distribuição econômica conforme anexo
+- [x] Centralizar Luna editorial, Terra na composição final, Flare nas imagens novas e Sunburst nas referências; Responses com esforço por etapa e JSON editorial
+- [x] Preservar imagens Commons; gerar uma imagem somente quando não houver resultado, com cache privado para imagens novas e rosto, sem repetição automática paga
+- [x] 84 testes passaram: modelos por etapa, Responses, esforço editorial, uma imagem medium, cache privado sem chamada paga, Motion, Overlay, cortes e custos; código sem erros
+- [ ] Comparar qualidade e custo com vídeos reais — depende da conta OpenAI do cliente e atualização da VPS/Windows
 ## Motion com imagem de rosto no localhost
-- [ ] Revisar envio da foto salva e diagnóstico da recusa OpenAI no localhost após troca do token
+- [x] Revisar envio da foto salva e diagnóstico seguro; novo modelo de referência centralizado, MIME restaurado e imagem incluída nos testes de Motion/Overlay
 - [x] Impedir que uma falha opcional da imagem com rosto encerre a reserva e bloqueie as cenas seguintes; informar a continuação sem essa imagem
 - [x] 35 testes passaram: foto recusada não encerra a reserva; Motion e Overlay continuam, geram e salvam sem a imagem, inclusive na regeneração; compilação sem erros
 - [ ] Validar imagem e criação com a conta OpenAI real — depende do token do cliente e da atualização da VPS/Windows
@@ -9,7 +14,7 @@
 - [x] 21 testes passaram: sintaxe atual executada no FFmpeg 8.1.3, MP4 sintético real de oito minutos, rejeição da opção antiga simulada, compatibilidade antiga e limpeza após falha; código sem erros
 - [ ] Confirmar vídeo real no notebook — depende de atualização da VPS e Atualizar MotionMRO no Windows
 ## OpenAI econômica por etapa
-- [x] Reservar Terra à direção e roteiro de cenas; Luna para animação, correção, Overlay, cortes e texto de narração, com seleção no servidor
+- [x] Distribuição substituída pelo anexo atual: Luna na direção e roteiro; Terra na composição/correção final do Motion; Overlay, cortes e narração continuam econômicos, com seleção no servidor
 - [x] Registrar modelo realmente usado; preço Luna salvo e confirmado no banco, incluído nos custos e na atualização local sem substituir taxas personalizadas ou registros antigos
 - [x] 55 testes passaram: escolha por agente, chamada e registro do mesmo modelo, rejeição de substituição pelo cliente, ausência de fallback caro, custos, Motion, Overlay, cortes e narração
 - [x] Auditoria: criação, retomada e regeneração de Motion/Overlay, reparo de Motion, duas análises dos cortes e textos de narração usam runAgent; transcrição Whisper, imagem OpenAI e voz ElevenLabs mantêm modelos próprios. Totais SQL usam a tabela de preços; referências históricas permanecem intactas
