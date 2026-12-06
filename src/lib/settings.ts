@@ -19,8 +19,8 @@ export function setCreds(c: Creds) { localStorage.setItem(K, JSON.stringify({ ..
 let publicSettings: Creds = {};
 export function setPublicSettings(c: Creds) { publicSettings = c; }
 export function getStudioSettings(): Creds { return publicSettings; }
-export const MODELO_PADRAO = AI_MODELS.motionFinal;
-export const MODELO_SUPERVISOR = AI_MODELS.motionFinal;
+export const MODELO_PADRAO = AI_MODELS.editorial;
+export const MODELO_SUPERVISOR = AI_MODELS.editorial;
 export const MODELOS: { id: string; nome: string }[] = [
   { id: "gpt-6.1-terra", nome: "Terra — topo de linha" },
 ];

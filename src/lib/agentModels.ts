@@ -1,6 +1,6 @@
 export const AI_MODELS = {
   editorial: 'gpt-6-luna',
-  motionFinal: 'gpt-6.1-terra',
+  overlayCreation: 'gpt-6.1-terra',
   imageGeneration: 'gpt-image-2.6-flare',
   imageReference: 'gpt-image-2.6-sunburst',
 } as const;
@@ -9,18 +9,19 @@ export const OPENAI_ENDPOINTS = {
   imageGeneration: 'https://api.openai.com/v1/images/generations',
   imageReference: 'https://api.openai.com/v1/images/edits',
 } as const;
-export const MOTION_PLANNING_MODEL = AI_MODELS.motionFinal;
+export const MOTION_PLANNING_MODEL = AI_MODELS.editorial;
 export const ECONOMY_AGENT_MODEL = AI_MODELS.editorial;
 
 export type Agent = 'diretor' | 'roteirista' | 'desenvolvedor' | 'narrador' | 'narrador_editor' | 'overlay_plano' | 'overlay_dev' | 'cortes';
 
-/** Server-owned routing: Terra creates Motion and Overlay; Luna handles the remaining text stages. */
-export const TERRA_CREATION_AGENTS: readonly Agent[] = ['diretor', 'roteirista', 'desenvolvedor', 'overlay_plano', 'overlay_dev'];
+const CREATION_AGENTS: readonly Agent[] = ['diretor', 'roteirista', 'desenvolvedor', 'overlay_plano', 'overlay_dev'];
+/** Server-owned routing: Luna creates Motion; Terra is reserved for Overlay creation. */
+export const TERRA_CREATION_AGENTS: readonly Agent[] = ['overlay_plano', 'overlay_dev'];
 export function modelForAgent(agent: Agent): string {
-  return TERRA_CREATION_AGENTS.includes(agent) ? AI_MODELS.motionFinal : AI_MODELS.editorial;
+  return TERRA_CREATION_AGENTS.includes(agent) ? AI_MODELS.overlayCreation : AI_MODELS.editorial;
 }
 export function reasoningForAgent(agent: Agent): 'medium' | 'low' {
-  return TERRA_CREATION_AGENTS.includes(agent) || agent === 'cortes' ? 'medium' : 'low';
+  return CREATION_AGENTS.includes(agent) || agent === 'cortes' ? 'medium' : 'low';
 }
 export function structuredAgent(agent: Agent): boolean {
   return ['roteirista', 'overlay_plano', 'cortes'].includes(agent);

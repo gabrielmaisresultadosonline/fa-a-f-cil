@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Luna no Motion e regras de legibilidade
+- [x] Voltar direção, roteiro e composição do Motion para Luna; manter Terra somente no Overlay
+- [x] Incorporar o anexo de contraste, hierarquia, proteção de texto, enquadramento e auditoria a todas as etapas que usam as regras compartilhadas
+- [x] 67 testes passaram e a compilação ficou limpa; criação, retomada, reparo e regeneração recebem as regras compartilhadas, sem reprovação visual automática de Overlay
+- [ ] Validar geração com a conta OpenAI real — depende do token do cliente e da atualização da VPS/Windows
 ## Edição pendente no editor localhost
 - [x] Mostrar aba de progresso com edição aguardando aplicação, etapas e porcentagem durante a montagem
 - [x] Aplicar, cancelar processamento e descartar edição pendente sem perder overlays ou áudios
@@ -10,7 +15,7 @@
 - [x] Códigos promocionais com dias de teste, contagem de uso e bloqueio geral com aviso
 - [ ] Confirmar gadget e ícones num Windows real — depende de update-vps.sh e Atualizar MotionMRO
 ## Distribuição econômica conforme anexo
-- [x] Centralizar Terra na criação completa de Motion e Overlay, Luna nas demais etapas editoriais, Flare nas imagens novas e Sunburst nas referências; Responses com esforço por etapa e JSON editorial
+- [x] Centralizar Luna na criação completa de Motion e nas demais etapas editoriais, Terra somente no Overlay, Flare nas imagens novas e Sunburst nas referências; Responses com esforço por etapa e JSON editorial
 - [x] Preservar imagens Commons; gerar uma imagem somente quando não houver resultado, com cache privado para imagens novas e rosto, sem repetição automática paga
 - [x] 84 testes passaram: modelos por etapa, Responses, esforço editorial, uma imagem medium, cache privado sem chamada paga, Motion, Overlay, cortes e custos; código sem erros
 - [ ] Comparar qualidade e custo com vídeos reais — depende da conta OpenAI do cliente e atualização da VPS/Windows
@@ -24,7 +29,7 @@
 - [x] 21 testes passaram: sintaxe atual executada no FFmpeg 8.1.3, MP4 sintético real de oito minutos, rejeição da opção antiga simulada, compatibilidade antiga e limpeza após falha; código sem erros
 - [ ] Confirmar vídeo real no notebook — depende de atualização da VPS e Atualizar MotionMRO no Windows
 ## OpenAI econômica por etapa
-- [x] Distribuição atual: Terra na direção, roteiro e composição do Motion e no planejamento/composição dos Overlays; Luna em cortes, narração e demais textos, com seleção no servidor
+- [x] Distribuição atual: Luna na direção, roteiro e composição do Motion, em cortes, narração e demais textos; Terra somente no planejamento/composição dos Overlays, com seleção no servidor
 - [x] Registrar modelo realmente usado; preço Luna salvo e confirmado no banco, incluído nos custos e na atualização local sem substituir taxas personalizadas ou registros antigos
 - [x] Exigir contraste entre cada texto e seu fundo, inclusive em fundos escuros e na regeneração de Motion/Overlay
 - [x] 67 testes passaram: escolha por agente, chamada e registro do mesmo modelo, rejeição de substituição pelo cliente, ausência de fallback caro, custos, Motion, Overlay, cortes, narração e imagens
