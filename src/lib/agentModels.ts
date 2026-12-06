@@ -14,13 +14,13 @@ export const ECONOMY_AGENT_MODEL = AI_MODELS.editorial;
 
 export type Agent = 'diretor' | 'roteirista' | 'desenvolvedor' | 'narrador' | 'narrador_editor' | 'overlay_plano' | 'overlay_dev' | 'cortes';
 
-/** Server-owned routing: Terra only for Motion creation (direction, script, composition); Luna for everything else. */
-export const MOTION_CREATION_AGENTS: readonly Agent[] = ['diretor', 'roteirista', 'desenvolvedor'];
+/** Server-owned routing: Terra creates Motion and Overlay; Luna handles the remaining text stages. */
+export const TERRA_CREATION_AGENTS: readonly Agent[] = ['diretor', 'roteirista', 'desenvolvedor', 'overlay_plano', 'overlay_dev'];
 export function modelForAgent(agent: Agent): string {
-  return MOTION_CREATION_AGENTS.includes(agent) ? AI_MODELS.motionFinal : AI_MODELS.editorial;
+  return TERRA_CREATION_AGENTS.includes(agent) ? AI_MODELS.motionFinal : AI_MODELS.editorial;
 }
 export function reasoningForAgent(agent: Agent): 'medium' | 'low' {
-  return ['diretor', 'roteirista', 'overlay_plano', 'cortes', 'desenvolvedor'].includes(agent) ? 'medium' : 'low';
+  return TERRA_CREATION_AGENTS.includes(agent) || agent === 'cortes' ? 'medium' : 'low';
 }
 export function structuredAgent(agent: Agent): boolean {
   return ['roteirista', 'overlay_plano', 'cortes'].includes(agent);

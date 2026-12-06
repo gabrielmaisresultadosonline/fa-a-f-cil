@@ -10,7 +10,7 @@
 - [x] Códigos promocionais com dias de teste, contagem de uso e bloqueio geral com aviso
 - [ ] Confirmar gadget e ícones num Windows real — depende de update-vps.sh e Atualizar MotionMRO
 ## Distribuição econômica conforme anexo
-- [x] Centralizar Luna editorial, Terra na composição final, Flare nas imagens novas e Sunburst nas referências; Responses com esforço por etapa e JSON editorial
+- [x] Centralizar Terra na criação completa de Motion e Overlay, Luna nas demais etapas editoriais, Flare nas imagens novas e Sunburst nas referências; Responses com esforço por etapa e JSON editorial
 - [x] Preservar imagens Commons; gerar uma imagem somente quando não houver resultado, com cache privado para imagens novas e rosto, sem repetição automática paga
 - [x] 84 testes passaram: modelos por etapa, Responses, esforço editorial, uma imagem medium, cache privado sem chamada paga, Motion, Overlay, cortes e custos; código sem erros
 - [ ] Comparar qualidade e custo com vídeos reais — depende da conta OpenAI do cliente e atualização da VPS/Windows
@@ -24,9 +24,10 @@
 - [x] 21 testes passaram: sintaxe atual executada no FFmpeg 8.1.3, MP4 sintético real de oito minutos, rejeição da opção antiga simulada, compatibilidade antiga e limpeza após falha; código sem erros
 - [ ] Confirmar vídeo real no notebook — depende de atualização da VPS e Atualizar MotionMRO no Windows
 ## OpenAI econômica por etapa
-- [x] Distribuição substituída pelo anexo atual: Luna na direção e roteiro; Terra na composição/correção final do Motion; Overlay, cortes e narração continuam econômicos, com seleção no servidor
+- [x] Distribuição atual: Terra na direção, roteiro e composição do Motion e no planejamento/composição dos Overlays; Luna em cortes, narração e demais textos, com seleção no servidor
 - [x] Registrar modelo realmente usado; preço Luna salvo e confirmado no banco, incluído nos custos e na atualização local sem substituir taxas personalizadas ou registros antigos
-- [x] 55 testes passaram: escolha por agente, chamada e registro do mesmo modelo, rejeição de substituição pelo cliente, ausência de fallback caro, custos, Motion, Overlay, cortes e narração
+- [x] Exigir contraste entre cada texto e seu fundo, inclusive em fundos escuros e na regeneração de Motion/Overlay
+- [x] 67 testes passaram: escolha por agente, chamada e registro do mesmo modelo, rejeição de substituição pelo cliente, ausência de fallback caro, custos, Motion, Overlay, cortes, narração e imagens
 - [x] Auditoria: criação, retomada e regeneração de Motion/Overlay, reparo de Motion, duas análises dos cortes e textos de narração usam runAgent; transcrição Whisper, imagem OpenAI e voz ElevenLabs mantêm modelos próprios. Totais SQL usam a tabela de preços; referências históricas permanecem intactas
 - [ ] Validar geração e qualidade reais — depende do token OpenAI do cliente e atualização da VPS/Windows; testes usaram respostas controladas, sem gasto pago
 ## Comando longo na renderização Windows

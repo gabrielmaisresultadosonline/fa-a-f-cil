@@ -34,7 +34,7 @@ beforeEach(() => {
 describe('agent request and accounting use the same stage model', () => {
   it.each<Agent>(['diretor', 'roteirista', 'desenvolvedor', 'narrador', 'narrador_editor', 'overlay_plano', 'overlay_dev', 'cortes'])('%s ignores a client override and records its real model', async agent => {
     await runAgent({ data: { agente: agent, contexto: 'Conteúdo do vídeo', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test', modelo: 'gpt-6.1-terra' } });
-    const expected = agent === 'desenvolvedor' ? 'gpt-6.1-terra' : 'gpt-6-luna';
+    const expected = ['diretor', 'roteirista', 'desenvolvedor', 'overlay_plano', 'overlay_dev'].includes(agent) ? 'gpt-6.1-terra' : 'gpt-6-luna';
     const requestFactory = mocks.fetch.mock.calls[0]?.[2] as (() => RequestInit) | undefined;
     if (!requestFactory) throw new Error('Request missing');
     const body = JSON.parse(String(requestFactory().body)) as { model: string };
@@ -47,9 +47,9 @@ describe('agent request and accounting use the same stage model', () => {
   it('returns the Responses text to the existing pipeline', async () => {
     await expect(runAgent({ data: { agente: 'diretor', contexto: 'Ideia', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test' } })).resolves.toEqual({ text: 'concluído', entrada: 100, saida: 50 });
   });
-  it('does not spend Terra as an automatic fallback when the economic model is unavailable', async () => {
+  it('does not spend Terra as an automatic fallback when Luna is unavailable', async () => {
     mocks.fetch.mockResolvedValue(new Response('model unavailable', { status: 404 }));
-    await expect(runAgent({ data: { agente: 'overlay_dev', contexto: 'Cena', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test' } })).rejects.toThrow('modelo configurado');
+    await expect(runAgent({ data: { agente: 'narrador', contexto: 'Texto', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test' } })).rejects.toThrow('modelo configurado');
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     expect(mocks.insert).not.toHaveBeenCalled();
   });
