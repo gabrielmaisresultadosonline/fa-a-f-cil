@@ -5,8 +5,8 @@ describe('OpenAI model policy', () => {
   it.each<Agent>(['diretor', 'roteirista', 'desenvolvedor'])('uses Luna for the complete Motion creation: %s', agent => {
     expect(modelForAgent(agent)).toBe('gpt-6-luna');
   });
-  it.each<Agent>(['overlay_plano', 'overlay_dev'])('keeps Terra for Overlay planning and composition: %s', agent => {
-    expect(modelForAgent(agent)).toBe('gpt-6.1-terra');
+  it.each<Agent>(['overlay_plano', 'overlay_dev'])('uses Luna for Overlay planning and composition: %s', agent => {
+    expect(modelForAgent(agent)).toBe('gpt-6-luna');
   });
   it.each<Agent>(['narrador', 'narrador_editor', 'cortes'])('uses Luna for the remaining text stages: %s', agent => {
     expect(modelForAgent(agent)).toBe('gpt-6-luna');

@@ -1,4 +1,8 @@
 # Roadmap MotionMRO
+## Luna no Motion e no Overlay
+- [x] Usar Luna na direção, roteiro, planejamento, composição e regeneração dos dois; preservar as regras compartilhadas de legibilidade e enquadramento
+- [x] 52 testes passaram: seleção Luna, envio das regras, criação e regeneração de Motion/Overlay; respostas controladas, sem chamada paga
+- [ ] Validar geração com OpenAI real no localhost — depende da atualização VPS/Windows e conta do cliente
 ## Luna no Motion e regras de legibilidade
 - [x] Voltar direção, roteiro e composição do Motion para Luna; manter Terra somente no Overlay
 - [x] Incorporar o anexo de contraste, hierarquia, proteção de texto, enquadramento e auditoria a todas as etapas que usam as regras compartilhadas

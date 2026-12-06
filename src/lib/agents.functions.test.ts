@@ -35,7 +35,7 @@ beforeEach(() => {
 describe('agent request and accounting use the same stage model', () => {
   it.each<Agent>(['diretor', 'roteirista', 'desenvolvedor', 'narrador', 'narrador_editor', 'overlay_plano', 'overlay_dev', 'cortes'])('%s ignores a client override and records its real model', async agent => {
     await runAgent({ data: { agente: agent, contexto: 'Conteúdo do vídeo', largura: 1080, altura: 1920, projectId: '00000000-0000-4000-8000-000000000001', stage: 'test', modelo: 'gpt-6.1-terra' } });
-    const expected = ['overlay_plano', 'overlay_dev'].includes(agent) ? 'gpt-6.1-terra' : 'gpt-6-luna';
+    const expected = 'gpt-6-luna';
     const requestFactory = mocks.fetch.mock.calls[0]?.[2] as (() => RequestInit) | undefined;
     if (!requestFactory) throw new Error('Request missing');
     const body = JSON.parse(String(requestFactory().body)) as { model: string; input?: { role: string; content: string }[] };
