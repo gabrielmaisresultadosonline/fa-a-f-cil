@@ -22,6 +22,7 @@ import { streamDesktopInstaller } from './desktop-installer.mjs';
 import { fitNarration } from './narration.mjs';
 import { youtubeFailureKind } from './youtube.mjs';
 import { renderDimensions, normalizationFilter, encodingProgress } from './render-profile.mjs';
+import { retryHyperFrames, stageKey, stageDone, markStage } from './render-resume.mjs';
 const showcase = new Showcase(resolve(process.env.DATA_DIR || "./data"));
 
 const PORT = Number(process.env.PORT || 4400);
@@ -90,61 +91,7 @@ async function renderOverlayFrames(browser, ov, i, m, dir, onFrame) {
   } finally { await page.close().catch(() => {}); }
 }
 
-function zoomExpr(ovs) {
-  const parts = [];
-  for (const o of ovs) {
-    const a = o.inicio, b = o.fim, p = `(it-${a})/${Math.max(0.01, b - a)}`, w = `between(it,${a},${b})`;
-    if (o.camera === "punch") parts.push(`${w}*0.14`);
-    else if (o.camera === "zoom-in") parts.push(`${w}*0.10*${p}`);
-    else if (o.camera === "zoom-out") parts.push(`${w}*0.10*(1-${p})`);
-    else if (o.camera === "pan-esquerda" || o.camera === "pan-direita") parts.push(`${w}*0.12`);
-  }
-  return parts.length ? `1+${parts.join("+")}` : "1";
-}
-function panExpr(ovs) {
-  const parts = [];
-  for (const o of ovs) {
-    const p = `(it-${o.inicio})/${Math.max(0.01, o.fim - o.inicio)}`, w = `between(it,${o.inicio},${o.fim})`;
-    if (o.camera === "pan-esquerda") parts.push(`${w}*(-0.5+${p})`);
-    if (o.camera === "pan-direita") parts.push(`${w}*(0.5-${p})`);
-  }
-  return parts.length ? parts.join("+") : "0";
-}
-
-async function renderFFmpeg(m, dir, video, sfx, frames, progress, editorAudio) {
-  const W = m.largura, H = m.altura, out = join(dir, "final.mp4");
-  const args = ["-y", "-i", video];
-  frames.forEach((f) => args.push("-framerate", String(m.fps), "-i", join(f, "%05d.png")));
-  if (sfx) args.push("-i", sfx);
-  const z = zoomExpr(m.overlays), px = panExpr(m.overlays);
-  let fc = `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${m.fps},zoompan=z='${z}':x='iw/2-(iw/zoom/2)+(${px})*(iw-iw/zoom)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=${m.fps}[b0]`;
-  frames.forEach((_, i) => {
-    const o = m.overlays[i];
-    fc += `;[${i + 1}:v]format=rgba,setpts=PTS-STARTPTS+${o.inicio}/TB[o${i}];[b${i}][o${i}]overlay=0:0:enable='between(t,${o.inicio},${o.fim})':eof_action=pass[b${i + 1}]`;
-  });
-  const vOut = `[b${frames.length}]`;
-  const hasA = await temAudio(video), sIdx = frames.length + 1;
-  let aMap = [];
-  if (editorAudio) {
-    // O mix do editor já inclui (ou explicitamente silencia) o áudio original.
-    if (sfx) aMap = ["-map", `${sIdx}:a`];
-  } else if (sfx && hasA) { fc += `;[0:a][${sIdx}:a]amix=inputs=2:duration=first:normalize=0[a]`; aMap = ["-map", "[a]"]; }
-  else if (sfx) aMap = ["-map", `${sIdx}:a`];
-  else if (hasA) aMap = ["-map", "0:a"];
-  args.push("-filter_complex_threads", "1", "-filter_complex", fc, "-map", vOut, ...aMap, "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-t", String(m.duracao), "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out);
-  let pending = "";
-  await run("ffmpeg", args, dir, (chunk) => {
-    pending += chunk;
-    const lines = pending.split("\n"); pending = lines.pop() || "";
-    for (const line of lines) {
-      const match = /^out_time_us=(\d+)/.exec(line);
-      if (match) progress(75 + 24 * Math.min(1, Number(match[1]) / 1e6 / m.duracao), "Codificando MP4 · FFmpeg");
-    }
-  });
-  return out;
-}
-
-// Alpha-preserving overlay chain shared by both engines (straight RGBA from PNG frames).
+// Alpha-preserving overlay chain (straight RGBA from PNG frames).
 function overlayChain(m, count) {
   let fc = "[0:v]null[b0]";
   for (let i = 0; i < count; i++) {
@@ -180,10 +127,15 @@ tl.set({}, {}, ${m.duracao});window.__timelines=window.__timelines||{};window.__
   await writeFile(join(proj, "index.html"), html);
   await writeFile(join(proj, "hyperframes.json"), JSON.stringify({ name: "motionmro", fps: m.fps }, null, 2));
   const base = join(dir, "hf-base.mp4"), out = join(dir, "final.mp4");
-  progress(78, "Codificando base · HyperFrames");
-  let pending = "", last = 0;
-  const [npxCmd, npxArgs] = npxCommand();
-  await run(npxCmd, [...npxArgs, "--yes", "hyperframes@0.9.100", "render", "--output", base, "--fps", String(m.fps), "--workers", "1"], proj, (chunk) => {
+  // A finished base survives retries: only the missing step runs again.
+  const baseMarker = join(dir, "hf-base.done"), baseKey = stageKey(html, m.fps, sfx ? (await stat(sfx)).size : 0);
+  if (!(await stageDone(baseMarker, baseKey))) {
+    const [npxCmd, npxArgs] = npxCommand();
+    await retryHyperFrames(async (attempt) => {
+      progress(78, attempt > 1 ? `Codificando base · HyperFrames (tentativa ${attempt})` : "Codificando base · HyperFrames");
+      let pending = "", last = 0;
+      await rm(base, { force: true });
+      await run(npxCmd, [...npxArgs, "--yes", "hyperframes@0.9.100", "render", "--output", base, "--fps", String(m.fps), "--workers", "1"], proj, (chunk) => {
     process.stdout.write(chunk);
     pending += chunk;
     const lines = pending.split("\n"); pending = lines.pop() || "";
@@ -197,21 +149,29 @@ tl.set({}, {}, ${m.duracao});window.__timelines=window.__timelines||{};window.__
       } catch { /* Ignore non-progress CLI output. */ }
     }
   });
-  if (!frames.length) { await rename(base, out); return out; }
+    }, { onRetry: (next, total, wait, error) => {
+      console.warn(`HyperFrames falhou; nova tentativa ${next}/${total} em ${Math.round(wait / 1000)}s:`, String(error?.message || error).slice(0, 500));
+      progress(78, `HyperFrames não respondeu; aguardando para tentar de novo (${next}/${total})`);
+    } });
+    await markStage(baseMarker, baseKey);
+  } else progress(90, "Base do HyperFrames já pronta; continuando");
+  if (!frames.length) { await rename(base, out); await rm(baseMarker, { force: true }); return out; }
   progress(90, "Aplicando camadas com transparência");
   await run("ffmpeg", ["-y", "-i", base, ...frames.flatMap((f) => ["-framerate", String(m.fps), "-i", join(f, "%05d.png")]), "-filter_complex_threads", "1", "-filter_complex", overlayChain(m, frames.length), "-map", `[b${frames.length}]`, "-map", "0:a?", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-t", String(m.duracao), "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out], dir, encodingProgress(m.duracao, 90, 9, progress, "Aplicando camadas com transparência"));
-  await rm(base, { force: true });
+  await rm(base, { force: true }); await rm(baseMarker, { force: true });
   return out;
 }
 
 // Reescreve a entrada em taxa de quadros fixa com áudio e vídeo alinhados a partir do zero.
 // Vídeos de celular (taxa variável ou trilhas com início diferente) atrasavam o áudio no MP4.
 async function normalizeInput(video, m, dir, progress) {
-  const tmp = join(dir, "input-sync.mp4");
+  const tmp = join(dir, "input-sync.mp4"), marker = join(dir, "input-sync.done"), key = stageKey(normalizationFilter(m), m.duracao);
+  if (await stageDone(marker, key)) return;
   const args = ["-y", "-i", video, "-map", "0:v:0", "-vf", normalizationFilter(m), "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"];
   if (await temAudio(video)) args.push("-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0", "-c:a", "aac", "-b:a", "256k");
   await run("ffmpeg", [...args, "-avoid_negative_ts", "make_zero", "-progress", "pipe:1", "-nostats", tmp], dir, encodingProgress(m.duracao, 3, 2, progress, "Preparando vídeo até Full HD"));
-  await rm(video, { force: true }); await rename(tmp, video);
+  // rename replaces in place: an interruption never leaves the job without its source video.
+  await rename(tmp, video); await markStage(marker, key);
 }
 
 function cors(req,res) {
@@ -225,7 +185,8 @@ function cors(req,res) {
 
 const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
   // Also cap retained manifests when retrying or recovering old jobs.
-  const m = { ...manifest, ...renderDimensions(manifest.largura, manifest.altura) };
+  // HyperFrames is the only final engine, also for manifests saved by older clients.
+  const m = { ...manifest, ...renderDimensions(manifest.largura, manifest.altura), engine: "hyperframes" };
   await assertDesktopLicense(m.userId);
   const video = join(dir, "input.mp4");
   const exists = (path) => stat(path).then(() => true, () => false);
@@ -242,7 +203,9 @@ const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
     for (let i = 0; i < m.overlays.length; i++) {
       progress(5 + 70 * done / totalFrames, `Renderizando camada ${i + 1}/${m.overlays.length}`);
       // Chrome may crash mid-render ("Connection closed"): relaunch it and redo only this layer.
-      const start = done;
+      const start = done, ov = m.overlays[i], count = Math.max(1, Math.round((ov.fim - ov.inicio) * m.fps));
+      const marker = join(dir, `ov${i}.done`), key = stageKey(ov.html, ov.inicio, ov.fim, m.largura, m.altura, m.fps);
+      if (await stageDone(marker, key)) { frames.push(join(dir, `ov${i}`)); done += count; progress(5 + 70 * done / totalFrames, `Camada ${i + 1}/${m.overlays.length} já pronta`); continue; }
       for (let attempt = 1; ; attempt++) {
         try {
           if (!browser?.connected) browser = await launchBrowser();
@@ -250,6 +213,7 @@ const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
             done++;
             if (Date.now() - last > 500 || done === totalFrames) { last = Date.now(); progress(5 + 70 * done / totalFrames, `Quadros ${done}/${totalFrames}`); }
           }));
+          await markStage(marker, key);
           break;
         } catch (e) {
           const msg = String(e?.message || e);
@@ -264,14 +228,9 @@ const queue = new RenderQueue(DATA_DIR, async (manifest, dir, progress) => {
     await browser?.close().catch(() => {}); browser = undefined;
     progress(75, "Preparando MP4");
     if (m.audio) { progress(75, "Mixando camadas de áudio"); sfx = await mixEditorAudio(m, dir, video); }
-    let hfDone = false;
-    if (m.engine === "hyperframes") {
-      try { await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio); hfDone = true; }
-      catch (e) { console.warn("HyperFrames falhou; usando FFmpeg:", String(e?.message || e).slice(0, 500)); progress(80, "HyperFrames indisponível neste computador; finalizando com FFmpeg"); }
-    }
-    if (!hfDone) await renderFFmpeg(m, dir, video, sfx, frames, progress, !!m.audio);
+    await renderHyperFrames(m, dir, video, sfx, frames, progress, !!m.audio);
     await showcase.keep(dir.split(/[\\/]/).pop(), join(dir, "final.mp4")).catch((e) => console.warn("Vitrine: cópia falhou", e?.message || e));
-    for (const path of frames) await rm(path, { recursive: true, force: true });
+    for (const path of frames) { await rm(path, { recursive: true, force: true }); await rm(`${path}.done`, { force: true }); }
     await rm(join(dir, "hf"), { recursive: true, force: true });
   } finally { await browser?.close().catch(() => {}); }
 }, process.env.RENDER_CONCURRENCY);

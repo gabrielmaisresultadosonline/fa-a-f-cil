@@ -31,7 +31,7 @@ export class RenderQueue {
       try {
         const job = JSON.parse(await readFile(join(this.directory(id), "job.json"), "utf8"));
         if (job.status === "renderizando") {
-          job.status = "na fila"; job.progresso = 0; job.etapa = "Retomando após reinício";
+          job.status = "na fila"; job.progresso = 0; job.etapa = "Retomando de onde parou";
           delete job.inicio;
         }
         await this.persist(job);

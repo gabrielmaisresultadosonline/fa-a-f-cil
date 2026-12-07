@@ -498,7 +498,7 @@ function VideoEditor() {
         if (mounted.current) { setOverlay(completed.overlay); setEditor(completed.editor); }
         setBusy(''); setProgress(null);
       }
-      await enfileirar({ modulo, alvoId: id, nome: current.nome, engine: getStudioSettings().motor ?? "ffmpeg", editorId: current.id });
+      await enfileirar({ modulo, alvoId: id, nome: current.nome, engine: getStudioSettings().motor ?? "hyperframes", editorId: current.id });
       toast.success("Envio confirmado. O servidor renderiza todas as camadas mesmo com o navegador fechado.");
     } catch (e) { toast.error(editController.current?.signal.aborted ? 'Aplicação cancelada. Nenhuma renderização foi enviada.' : e instanceof Error ? e.message : "Erro ao enviar a renderização"); }
     finally { editController.current = null; setSending(false); setBusy(''); setProgress(null); setEditStage(''); }

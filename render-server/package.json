@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Servidor de renderização do MotionMRO (FFmpeg ou HyperFrames). Rode em localhost ou numa VPS.",
+  "description": "Servidor de renderização do MotionMRO (HyperFrames). Rode em localhost ou numa VPS.",
   "engines": { "node": ">=22" },
   "scripts": { "start": "node server.mjs", "test": "node --test *.test.mjs" },
   "dependencies": { "puppeteer": "^23.0.0" }

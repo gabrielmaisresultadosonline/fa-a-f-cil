@@ -1,6 +1,6 @@
 # MotionMRO — servidor de renderização e áudio
 
-Renderiza **Motion IA**, **Video Overlay IA** e o **Vídeo editor** em MP4 com **FFmpeg** ou **HyperFrames**, quadro a quadro, em um navegador invisível no servidor. Não captura a tela do usuário. Também baixa áudio de links do YouTube com **yt-dlp** e separa voz/instrumental com modelos do **Ultimate Vocal Remover (UVR)** pelo comando `audio-separator`.
+Renderiza **Motion IA**, **Video Overlay IA** e o **Vídeo editor** em MP4 sempre com **HyperFrames** (sem cair para o FFmpeg: aguarda, tenta de novo e continua de onde parou), quadro a quadro, em um navegador invisível no servidor. Não captura a tela do usuário. Também baixa áudio de links do YouTube com **yt-dlp** e separa voz/instrumental com modelos do **Ultimate Vocal Remover (UVR)** pelo comando `audio-separator`.
 
 ## Instalar (Windows, Linux ou VPS)
 1. Instale **Node.js 22+** e **FFmpeg** (`ffmpeg -version` e `ffprobe -version` devem funcionar).

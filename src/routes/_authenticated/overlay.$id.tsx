@@ -142,7 +142,7 @@ function OverlayEditor() {
         const done = await finalizeVideo(ed, p, new AbortController().signal, () => {}, { bakeEffects: true });
         setP({ ...done.overlay });
       }
-      await enfileirar({ modulo: "overlay", alvoId: p.id, nome: p.nome, engine: getStudioSettings().motor ?? "ffmpeg" });
+      await enfileirar({ modulo: "overlay", alvoId: p.id, nome: p.nome, engine: getStudioSettings().motor ?? "hyperframes" });
       toast.success("Envio confirmado. Pode fechar o navegador; o servidor continua renderizando.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao enviar"); }
     finally { setSrv(false); }
