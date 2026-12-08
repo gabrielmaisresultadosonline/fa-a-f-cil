@@ -276,7 +276,7 @@ const server = http.createServer(async (req, res) => {
       if(process.env.MRO_DEPLOYMENT_MODE==="desktop")throw new Error("Gerencie os tutoriais no domínio principal.");
       if(path==="/admin/tutorials"&&req.method==="GET")return json(res,200,await tutorials.withStreams(await tutorials.read()));
       if(path==="/admin/tutorials"&&req.method==="POST")return json(res,200,await tutorials.withStreams(await tutorials.save(await bodyJson(req))));
-      if(path==="/admin/tutorials/retry"&&req.method==="POST"){const {file}=await bodyJson(req);if(typeof file!=="string")throw new Error("Arquivo inválido.");await tutorials.streams.retry(file);return json(res,200,await tutorials.withStreams(await tutorials.read()));}
+      if(path==="/admin/tutorials/retry"&&req.method==="POST"){const {file,all}=await bodyJson(req);if(all===true)await tutorials.retranscodeAll();else{if(typeof file!=="string")throw new Error("Arquivo inválido.");await tutorials.streams.retry(file);}return json(res,200,await tutorials.withStreams(await tutorials.read()));}
       if(path==="/admin/tutorials/upload"&&req.method==="POST")return json(res,200,await tutorials.upload(req));
       const file=/^\/admin\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
       if(file&&["GET","HEAD"].includes(req.method))return await tutorials.stream(req,res,file[1],true);

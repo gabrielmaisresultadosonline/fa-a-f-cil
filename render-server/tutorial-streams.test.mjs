@@ -55,3 +55,21 @@ test('MP4 enviado vira várias qualidades e só é servido quando publicado', { 
     assert.equal((await new TutorialStreams(join(root, 'tutorials')).statuses([id + '.mp4']))[id + '.mp4'].state, 'ready');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('transcodificar de novo enfileira vídeo já pronto e falho', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'mro-hls-retry-'));
+  try {
+    const a = '66666666-6666-4666-8666-666666666666', b = '77777777-7777-4777-8777-777777777777';
+    const streams = new TutorialStreams(root);
+    await streams.load();
+    streams.ready.add(a); streams.failed.add(b);
+    streams.work = async () => {}; // keep jobs queued for the assertion
+    await streams.ensure([a + '.mp4', b + '.mp4']);
+    assert.equal(streams.status(a + '.mp4').state, 'ready');
+    assert.equal(streams.status(b + '.mp4').state, 'failed');
+    await streams.retry([a + '.mp4', b + '.mp4']);
+    assert.equal(streams.status(a + '.mp4').state, 'queued');
+    assert.equal(streams.status(b + '.mp4').state, 'queued');
+    assert.deepEqual(streams.pending, [a, b]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

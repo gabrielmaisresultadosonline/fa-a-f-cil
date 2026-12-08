@@ -102,9 +102,10 @@ export class TutorialStreams {
 
   status(file) {
     const id = file.slice(0, 36);
-    if (this.ready.has(id)) return { state: 'ready', progress: 100 };
+    // A running job wins, so a forced re-conversion shows its progress while the old ladder keeps playing.
     const job = this.jobs.get(id);
     if (job) return { state: job.state, progress: job.progress };
+    if (this.ready.has(id)) return { state: 'ready', progress: 100 };
     if (this.failed.has(id)) return { state: 'failed', progress: 0 };
     return { state: 'queued', progress: 0 };
   }
@@ -115,24 +116,28 @@ export class TutorialStreams {
   }
 
   /** Queues every listed MP4 that has no finished or failed conversion yet. */
-  async ensure(files) {
+  async ensure(files, force = false) {
     await this.load();
     for (const file of files) {
       const id = file.slice(0, 36);
-      if (!idPattern.test(id) || this.ready.has(id) || this.failed.has(id) || this.jobs.has(id)) continue;
+      if (!idPattern.test(id) || this.jobs.has(id) || (!force && (this.ready.has(id) || this.failed.has(id)))) continue;
       this.jobs.set(id, { state: 'queued', progress: 0 });
       this.pending.push(id);
     }
     void this.work();
   }
 
-  async retry(file) {
+  /** Converts the listed MP4s again, even ones already finished; the current ladder keeps playing until the new one replaces it. */
+  async retry(files) {
     await this.load();
-    const id = file.slice(0, 36);
-    if (!idPattern.test(id)) throw new Error('Arquivo inválido.');
-    this.failed.delete(id);
-    await rm(join(this.root, id + '.failed'), { force: true });
-    await this.ensure([file]);
+    const list = Array.isArray(files) ? files : [files];
+    for (const file of list) {
+      const id = file.slice(0, 36);
+      if (!idPattern.test(id)) throw new Error('Arquivo inválido.');
+      this.failed.delete(id);
+      await rm(join(this.root, id + '.failed'), { force: true });
+    }
+    await this.ensure(list, true);
   }
 
   async work() {

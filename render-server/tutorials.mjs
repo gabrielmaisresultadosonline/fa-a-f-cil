@@ -31,6 +31,8 @@ export class Tutorials {
  /** Adds the conversion state of each video so players know when the multi-quality version is ready. */
  async withStreams(data){return {...data,streams:await this.streams.statuses(tutorialVideoFiles(data))};}
  /** Converts saved videos that have no multi-quality version yet (new uploads and videos from before this feature). */
+ /** Admin "Transcodificar todos": converts every catalog video again. */
+ async retranscodeAll(){await this.streams.retry(tutorialVideoFiles(await this.read()));}
  async startTranscoding(){await this.streams.ensure(tutorialVideoFiles(await this.read()));}
  async streamHls(req,res,id,rel,admin=false){const data=admin?await this.read():publicTutorials(await this.read());if(!tutorialVideoFiles(data).includes(id+'.mp4'))throw new Error('Vídeo indisponível.');return this.streams.stream(req,res,id,rel);}
  async read(){await mkdir(this.dir,{recursive:true});try{return validateTutorialData(JSON.parse(await readFile(join(this.dir,'catalog.json'),'utf8')));}catch(e){if(e.code==='ENOENT')return {modules:[],videos:[],intro:null};throw e;}}
