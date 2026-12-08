@@ -279,3 +279,6 @@
 - [x] Verificar execução independente da página e progresso de codificação; acompanhar normalização e aplicação final pelo tempo codificado, ler saída dos dois canais
 - [x] 21 testes passaram: limites, fila persistente, recuperação e 3 MP4s reais (4K paisagem/retrato e HD) com áudio alinhado; navegador confirmou layouts originais reduzidos e centralizados
 - [ ] Medir o caso IMG_1760.MOV no Windows — arquivo não anexado e PC inacessível; aplicar ATUALIZAR e reenviar a renderização para usar o novo limite
+## Teste inicial ajustável no Admin
+- [x] Duração editável, lista de quem se cadastrou, travar/liberar todos com aviso para falar com o administrador; WhatsApp abre com a mensagem de suporte
+- [ ] Conferir na tela do Admin da VPS — depende de update-vps.sh

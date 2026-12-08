@@ -13,6 +13,6 @@ describe("localhost", () => {
     expect(remainingDays(null)).toBe(null);
   });
   it("direciona suporte ao número solicitado", () => {
-    expect(DESKTOP_SUPPORT_URL).toBe("https://wa.me/555192835863");
+    expect(DESKTOP_SUPPORT_URL).toBe("https://wa.me/555192835863?text=" + encodeURIComponent("Olá, vim pelo Motion MRO, estou precisando de suporte!"));
   });
 });

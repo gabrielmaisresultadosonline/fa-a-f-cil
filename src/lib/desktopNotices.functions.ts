@@ -46,8 +46,8 @@ export const noticesAdmin=createServerFn({method:"POST"}).middleware([requireSup
     context.supabase.from("desktop_notice_receipts").select("*").order("delivered_at",{ascending:false}).limit(5000),
     context.supabase.from("profiles").select("id,name,email").order("created_at",{ascending:false}).limit(1000),
     context.supabase.from("desktop_installations").select("user_id,last_seen,last_login_at,machine_name,os_name,last_ip,version,revoked_at").order("last_seen",{ascending:false}).limit(1000),
-    context.supabase.from("trial_codes").select("id,code,enabled,trial_days,blocked_message,created_at,trial_claims(id)").order("created_at",{ascending:false}).limit(100),
-    context.supabase.from("desktop_licenses").select("user_id,trial_code_id,expires_at").not("trial_code_id","is",null).limit(5000),
+    context.supabase.from("trial_codes").select("id,code,enabled,trial_days,blocked_message,created_at,trial_claims(user_id,created_at)").order("created_at",{ascending:false}).limit(100),
+    context.supabase.from("desktop_licenses").select("user_id,trial_code_id,expires_at,plan_type,enabled,access_status").limit(5000),
     context.supabase.from("app_settings").select("signup_trial_enabled,signup_trial_code").eq("id",true).maybeSingle(),
   ]);
   if(notices.error||receipts.error||profiles.error||installs.error||codes.error||trialLicenses.error)throw new Error("Não foi possível carregar avisos e códigos.");
@@ -61,7 +61,19 @@ export const noticesAdmin=createServerFn({method:"POST"}).middleware([requireSup
     const rows:NoticeRowOut[]=targets.map((p:any)=>{const r=rs.find((x:any)=>x.user_id===p.id);return {...p,deliveredAt:r?.delivered_at??null,deliveredOnline:r?.delivered_online??null,shownAt:r?.shown_at??null,closedAt:r?.closed_at??null,clickedAt:r?.clicked_at??null};});
     return {...(n as NoticeRow),rows,stats:{targets:rows.length,received:rows.filter((r:any)=>r.deliveredAt).length,seen:rows.filter((r:any)=>r.shownAt).length,clicked:rows.filter((r:any)=>r.clickedAt).length}};
   });
-  const codeList:{id:string;code:string;enabled:boolean;days:number;message:string;createdAt:string;claims:number;activeUsers:number}[]=codes.data.map((c:any)=>{const users=trialLicenses.data.filter((l:any)=>l.trial_code_id===c.id);return {id:c.id,code:c.code,enabled:c.enabled,days:c.trial_days,message:c.blocked_message,createdAt:c.created_at,claims:c.trial_claims?.length||0,activeUsers:users.filter((l:any)=>l.expires_at&&Date.parse(l.expires_at)>now).length};});
+  const names=new Map<string,{name:string;email:string}>(profiles.data.map((p:{id:string;name:string;email:string})=>[p.id,{name:p.name,email:p.email}]));
+  const licenseOf=new Map<string,any>(trialLicenses.data.map((l:any)=>[l.user_id,l]));
+  type CodeUser={id:string;name:string;email:string;claimedAt:string;expiresAt:string|null;status:"teste"|"travado"|"encerrado"|"plano"};
+  const codeList:{id:string;code:string;enabled:boolean;days:number;message:string;createdAt:string;claims:number;activeUsers:number;users:CodeUser[]}[]=codes.data.map((c:any)=>{
+    // Everyone who ever started this trial; a later paid plan clears trial_code_id, so it reads as "plano".
+    const users:CodeUser[]=(c.trial_claims||[]).map((claim:{user_id:string;created_at:string})=>{
+      const l=licenseOf.get(claim.user_id),running=!!l?.expires_at&&Date.parse(l.expires_at)>now,onTrial=l?.trial_code_id===c.id;
+      const status:CodeUser["status"]=onTrial?(running?(c.enabled?"teste":"travado"):"encerrado"):(l&&l.enabled&&l.access_status==="active"&&(l.plan_type==="vitalicio"||running)?"plano":"encerrado");
+      const who=names.get(claim.user_id);
+      return {id:claim.user_id,name:who?.name||"Cadastro removido",email:who?.email||"",claimedAt:claim.created_at,expiresAt:onTrial?l.expires_at:null,status};
+    }).sort((a:CodeUser,b:CodeUser)=>b.claimedAt.localeCompare(a.claimedAt));
+    return {id:c.id,code:c.code,enabled:c.enabled,days:c.trial_days,message:c.blocked_message,createdAt:c.created_at,claims:users.length,activeUsers:users.filter(u=>u.status==="teste"||u.status==="travado").length,users};
+  });
   return {notices:list,people,codes:codeList,signupTrial:{enabled:signup.data?.signup_trial_enabled===true,code:String(signup.data?.signup_trial_code??"")}};
 });
 

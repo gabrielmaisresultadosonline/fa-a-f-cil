@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Loader2, Megaphone, Plus, Send, Trash2, X } from "lucide-react";
+import { ChevronDown, Copy, Loader2, Megaphone, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -121,6 +121,32 @@ function CodeMessage({ id, value, onSave }: { id: string; value: string; onSave:
   return <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><input value={v} maxLength={500} onChange={(e) => setV(e.target.value)} placeholder="Aviso quando o código for travado (ex.: Seu teste acabou, adquira um plano)" className="min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" /><Button variant="outline" disabled={v === value} onClick={() => onSave(id, v)}>Salvar aviso</Button></div>;
 }
 
+function CodeDays({ id, value, busy, onSave }: { id: string; value: number; busy: boolean; onSave: (id: string, days: number) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return <span className="flex items-center gap-2 text-sm"><input type="number" aria-label="Dias de teste" min={1} max={365} value={v} onChange={(e) => setV(Math.max(1, Math.min(365, Number(e.target.value) || 1)))} className="w-16 rounded-md border border-input bg-background px-2 py-1.5" />{v === 1 ? "dia" : "dias"}{v !== value && <Button size="sm" variant="outline" disabled={busy} onClick={() => onSave(id, v)}>Salvar</Button>}</span>;
+}
+const STATUS: Record<NonNullable<Data>["codes"][number]["users"][number]["status"], { label: string; tone: string }> = {
+  teste: { label: "Em teste", tone: "text-success" },
+  travado: { label: "Travado", tone: "text-destructive" },
+  encerrado: { label: "Teste encerrado", tone: "text-muted-foreground" },
+  plano: { label: "Com plano", tone: "text-primary" },
+};
+function CodeUsers({ users }: { users: NonNullable<Data>["codes"][number]["users"] }) {
+  if (!users.length) return <p className="text-sm text-muted-foreground">Ninguém se cadastrou neste teste ainda.</p>;
+  return (
+    <details className="group rounded-md border border-border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><ChevronDown className="size-4 transition-transform group-open:rotate-180" />Ver quem se cadastrou ({users.length})</summary>
+      <ul className="max-h-96 divide-y divide-border overflow-y-auto border-t border-border">{users.map((u) => (
+        <li key={u.id} className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+          <span className="min-w-0"><span className="block truncate font-medium">{u.name}</span><span className="block truncate text-xs text-muted-foreground">{u.email || "—"}</span></span>
+          <span className="text-xs text-muted-foreground sm:text-right"><b className={STATUS[u.status].tone}>{STATUS[u.status].label}</b> · entrou {when(u.claimedAt)}{u.expiresAt && <> · até {when(u.expiresAt)}</>}</span>
+        </li>
+      ))}</ul>
+    </details>
+  );
+}
+
 export function PromoCodesAdmin() {
   const { data, busy, run } = useNoticesData();
   const [code, setCode] = useState(""); const [days, setDays] = useState(7); const [message, setMessage] = useState("");
@@ -128,10 +154,24 @@ export function PromoCodesAdmin() {
     <section>
       <h2 className="text-xl font-semibold">Códigos promocionais (teste grátis do localhost)</h2>
       <p className="mt-2 text-sm text-muted-foreground">O cliente digita o código na área dele e ganha acesso grátis pelos dias definidos. Cada cadastro e cada IP usam um teste só. Ao travar um código, todos que estão usando perdem o acesso na hora e veem o aviso que você escrever.</p>
-      {data && <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-md border border-border p-4">
-        <div className="min-w-0"><h3 className="font-semibold">Teste grátis de 24 horas em todo cadastro novo</h3><p className="mt-1 text-sm text-muted-foreground">{data.signupTrial.enabled ? <>Ligado: o cadastro já vem com o código <code className="font-mono text-primary">{data.signupTrial.code}</code> preenchido e travado, e a conta entra com 24 horas grátis.</> : "Desligado: cadastros novos só usam o MotionMRO depois que você ativar um plano. Quem já está em teste continua até o fim do prazo."}</p></div>
-        <label className="flex shrink-0 items-center gap-3 text-sm">{data.signupTrial.enabled ? "Ligado" : "Desligado"}<Switch aria-label="Teste grátis no cadastro" disabled={busy} checked={data.signupTrial.enabled} onCheckedChange={(enabled) => void run({ action: "signupTrial", enabled }, enabled ? "Teste grátis do cadastro ligado." : "Teste grátis do cadastro desligado.")} /></label>
-      </div>}
+      {data && (() => { const w = data.codes.find((c) => c.code === data.signupTrial.code); const span = w ? (w.days === 1 ? "24 horas" : `${w.days} dias`) : "24 horas"; return (
+        <div className="mt-6 space-y-4 rounded-md border border-border p-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+            <div className="min-w-0"><h3 className="font-semibold">Teste grátis inicial em todo cadastro novo</h3><p className="mt-1 text-sm text-muted-foreground">{data.signupTrial.enabled ? <>Ligado: o cadastro já vem com o código <code className="font-mono text-primary">{data.signupTrial.code}</code> preenchido e travado, e a conta entra com {span} grátis.</> : "Desligado: cadastros novos só usam o MotionMRO depois que você ativar um plano. Quem já está em teste continua até o fim do prazo."}</p></div>
+            <label className="flex shrink-0 items-center gap-3 text-sm">{data.signupTrial.enabled ? "Ligado" : "Desligado"}<Switch aria-label="Teste grátis no cadastro" disabled={busy} checked={data.signupTrial.enabled} onCheckedChange={(enabled) => void run({ action: "signupTrial", enabled }, enabled ? "Teste grátis do cadastro ligado." : "Teste grátis do cadastro desligado.")} /></label>
+          </div>
+          {w && <>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-4">
+              <span className="flex flex-wrap items-center gap-2 text-sm">Duração do teste:<CodeDays id={w.id} value={w.days} busy={busy} onSave={(id, days) => void run({ action: "codeUpdate", id, days }, "Duração do teste salva. Vale para os próximos cadastros.")} /></span>
+              <span className="mr-auto text-sm text-muted-foreground"><b className="text-foreground">{w.activeUsers}</b> em teste agora · {w.claims} cadastros no total</span>
+              <Button variant={w.enabled ? "destructive" : "default"} disabled={busy} onClick={() => { if (w.enabled && !confirm(`Travar o teste inicial? ${w.activeUsers} cliente(s) perdem o acesso agora e verão o aviso para falar com o administrador. Cadastros novos também ficam sem teste.`)) return; void run({ action: "codeUpdate", id: w.id, enabled: !w.enabled }, w.enabled ? "Teste travado para todos." : "Teste liberado de novo."); }}>{w.enabled ? "Travar acesso de todos no teste" : "Liberar o teste de novo"}</Button>
+            </div>
+            {!w.enabled && <p className="text-sm text-destructive">Travado: quem estava no teste vê o aviso abaixo com o botão do WhatsApp do suporte, e cadastros novos entram sem teste.</p>}
+            <CodeMessage id={w.id} value={w.message} onSave={(id, v) => void run({ action: "codeUpdate", id, message: v }, "Aviso salvo.")} />
+            <CodeUsers users={w.users} />
+          </>}
+        </div>
+      ); })()}
       <div className="my-6 grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px] lg:grid-cols-[220px_120px_minmax(0,1fr)_auto]">
         <input aria-label="Código" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Ex.: TESTE7" className="min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" />
         <label className="flex items-center gap-2 text-sm"><input type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.max(1, Math.min(365, Number(e.target.value) || 1)))} className="w-16 rounded-md border border-input bg-background px-2 py-2" />dias</label>
@@ -144,11 +184,12 @@ export function PromoCodesAdmin() {
           <div className="flex flex-wrap items-center gap-4">
             <code className="font-mono text-primary">{c.code}</code>
             <Button size="icon" variant="ghost" aria-label={`Copiar ${c.code}`} onClick={() => { void navigator.clipboard.writeText(c.code); toast.success("Código copiado."); }}><Copy /></Button>
-            <span className="text-sm">{c.days} {c.days === 1 ? "dia" : "dias"}</span>{c.code === data.signupTrial.code && <span className="rounded-sm border border-border px-2 py-1 text-xs text-muted-foreground">Cadastro automático</span>}
+            <CodeDays id={c.id} value={c.days} busy={busy} onSave={(id, days) => void run({ action: "codeUpdate", id, days }, "Duração salva. Vale para os próximos resgates.")} />{c.code === data.signupTrial.code && <span className="rounded-sm border border-border px-2 py-1 text-xs text-muted-foreground">Cadastro automático</span>}
             <span className="mr-auto text-sm text-muted-foreground"><b className="text-foreground">{c.activeUsers}</b> usando agora · {c.claims} resgates no total</span>
             <label className="flex items-center gap-3 text-sm">{c.enabled ? "Liberado" : "Travado"}<Switch checked={c.enabled} onCheckedChange={(enabled) => { if (!enabled && c.activeUsers && !confirm(`Travar ${c.code}? ${c.activeUsers} cliente(s) perdem o acesso agora e verão o aviso.`)) return; void run({ action: "codeUpdate", id: c.id, enabled }, enabled ? "Código liberado." : "Código travado para todos."); }} /></label>
           </div>
           <CodeMessage id={c.id} value={c.message} onSave={(id, v) => void run({ action: "codeUpdate", id, message: v }, "Aviso salvo.")} />
+          <CodeUsers users={c.users} />
         </div>
       ))}{data && !data.codes.length && <p className="py-6 text-sm text-muted-foreground">Nenhum código criado.</p>}</div>
     </section>

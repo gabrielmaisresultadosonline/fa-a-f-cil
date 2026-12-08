@@ -9,6 +9,7 @@ const publicSettingsSchema = z.object({
   // Absent on installations whose database predates the welcome trial.
   signup_trial_enabled: z.boolean().optional().default(false),
   signup_trial_code: z.string().optional().default(''),
+  signup_trial_days: z.number().optional().default(1),
 });
 
 export async function loadPublicSettings() {

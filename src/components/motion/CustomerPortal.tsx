@@ -1,3 +1,4 @@
+import { DESKTOP_SUPPORT_URL } from "@/lib/desktopExperience";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -83,7 +84,7 @@ export function CustomerPortal() {
           <p className="font-medium">Seu plano ainda não está ativo.</p>
           <p className="mt-1 text-muted-foreground">A compra pela área do cliente estará disponível em breve. Por enquanto, a ativação é feita pela nossa equipe.</p>
           <PromoRedeem onDone={() => void license.refetch()} />
-          <Button asChild className="mt-4"><a href="https://wa.me/555192835863" target="_blank" rel="noreferrer">Falar com o suporte</a></Button>
+          <Button asChild className="mt-4"><a href={DESKTOP_SUPPORT_URL} target="_blank" rel="noreferrer">Falar com o suporte</a></Button>
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">{desktopOffers.map((o) => <li key={o.id} className="flex justify-between rounded-md border border-border px-3 py-2"><span>{o.name}</span><b>R$ {o.price}</b></li>)}</ul>
         </div>}
       </div>
