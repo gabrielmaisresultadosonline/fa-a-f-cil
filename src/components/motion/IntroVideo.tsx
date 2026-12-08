@@ -1,30 +1,50 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { AdaptiveVideo } from "@/components/motion/AdaptiveVideo";
+import { Button } from "@/components/ui/button";
 import { getTutorials } from "@/lib/tutorials.functions";
-import { streamReady, tutorialAsset } from "@/lib/tutorials";
+import { streamReady } from "@/lib/tutorials";
 
 /** Presentation video the admin publishes; renders nothing until one is published. */
 export function IntroVideo() {
   const { data } = useQuery({ queryKey: ["public-tutorials"], queryFn: () => getTutorials(), staleTime: 30000 });
+  const video = useRef<HTMLVideoElement>(null);
+  const [watching, setWatching] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [error, setError] = useState("");
   const intro = data?.catalog.intro;
-  if (!intro) return null;
-  return <section className="public-wrap grid items-center gap-8 border-b border-border py-14 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:py-20" aria-labelledby="apresentacao-titulo">
-    <div className="min-w-0">
-      <p className="public-eyebrow"><Play className="size-3" />Apresentação</p>
-      <h2 id="apresentacao-titulo" className="mt-5 break-words text-3xl font-semibold leading-tight sm:text-4xl">{intro.title}</h2>
-      {intro.description && <p className="mt-5 max-w-md whitespace-pre-line text-sm leading-7 text-muted-foreground">{intro.description}</p>}
+  if (!intro?.published) return null;
+  const play = () => {
+    const element = video.current;
+    if (!element) return;
+    setError("");
+    void element.play().catch(() => setError("Não foi possível reproduzir. Tente novamente."));
+  };
+  const restart = () => {
+    const element = video.current;
+    if (!element) return;
+    element.currentTime = 0;
+    play();
+  };
+  const watch = () => {
+    if (!video.current) return;
+    video.current.muted = false;
+    setMuted(false);
+    setWatching(true);
+    restart();
+  };
+  return <div className="public-intro min-w-0" aria-label={`Vídeo de apresentação: ${intro.title}`}>
+    <div className="relative aspect-video overflow-hidden bg-background">
+      <AdaptiveVideo file={intro.file} cover={intro.cover || undefined} adaptive={streamReady(data?.catalog, intro.file)} autoPlay videoRef={video} showQuality={watching} className={`aspect-video w-full object-contain transition-opacity motion-reduce:transition-none ${watching ? "opacity-100" : "opacity-10"}`} videoProps={{ controls: false, muted, loop: !watching, onPlay: () => setPlaying(true), onPause: () => setPlaying(false), onEnded: () => setPlaying(false) }} />
+      {!watching && <div className="absolute inset-0 grid place-items-center"><Button variant="ghost" onClick={watch} aria-label="Assistir apresentação" className="group h-auto flex-col gap-3 px-8 py-5"><span className="grid size-20 place-items-center rounded-full bg-primary text-primary-foreground motion-safe:group-hover:scale-105"><Play className="size-8" /></span><span className="text-base font-semibold">Assista</span></Button></div>}
     </div>
-    <div className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
-      {playing
-        ? <AdaptiveVideo file={intro.file} cover={intro.cover || undefined} adaptive={streamReady(data?.catalog, intro.file)} autoPlay className="aspect-video w-full bg-background" />
-        // Nothing is downloaded until the visitor asks to watch.
-        : <button type="button" onClick={() => setPlaying(true)} aria-label={`Assistir ${intro.title}`} className="group relative block aspect-video w-full bg-secondary">
-          {intro.cover && <img src={tutorialAsset(intro.cover)} alt="" loading="lazy" className="size-full object-cover" />}
-          <span className="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-primary text-primary-foreground transition-transform motion-safe:group-hover:scale-110"><Play className="size-7" /></span>
-        </button>}
-    </div>
-  </section>;
+    {watching && <div className="flex items-center justify-center gap-3 py-3" role="group" aria-label="Controles da apresentação">
+      <Button variant="outline" size="icon" title={playing ? "Pausar" : "Reproduzir"} aria-label={playing ? "Pausar apresentação" : "Reproduzir apresentação"} onClick={() => { if (playing) video.current?.pause(); else play(); }}>{playing ? <Pause /> : <Play />}</Button>
+      <Button variant="outline" size="icon" title={muted ? "Ativar som" : "Silenciar"} aria-label={muted ? "Ativar som" : "Silenciar"} onClick={() => { const element = video.current; if (!element) return; element.muted = !element.muted; setMuted(element.muted); }}>{muted ? <VolumeX /> : <Volume2 />}</Button>
+      <Button variant="outline" size="icon" title="Reiniciar" aria-label="Reiniciar apresentação" onClick={restart}><RotateCcw /></Button>
+    </div>}
+    {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+  </div>;
 }

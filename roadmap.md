@@ -1,4 +1,9 @@
 # Roadmap MotionMRO
+## Apresentação no destaque da página inicial
+- [x] Colocar apresentação no lugar da composição inicial, mover Crie impacto para a seção do estúdio e manter título antes do vídeo no celular
+- [x] Reprodução automática muda a 10% de opacidade; Assista reinicia com som, controles de pausa, som e reinício
+- [x] Navegador confirmou autoplay mudo a 10%, reinício com som, pausa/play, mudo e reinício em 1280px e 390px com MP4 de teste; catálogo da prévia não tem apresentação publicada
+- [ ] Confirmar vídeo publicado na VPS real — depende da atualização da VPS
 ## Áudio recortado na renderização
 - [x] Aceitar áudio recortado ou esticado além do fim do vídeo, enviando só a parte que toca; 15 testes do renderizador passaram
 - [ ] Validar no Windows real — depende de update-vps.sh e Atualizar MotionMRO
