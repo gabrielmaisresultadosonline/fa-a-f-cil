@@ -155,6 +155,13 @@
       "when": 1796689248943,
       "tag": "0021_restrict_app_settings_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796764981442,
+      "tag": "0022_signup_welcome_trial",
+      "breakpoints": true
     }
   ]
 }

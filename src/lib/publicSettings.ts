@@ -6,6 +6,9 @@ const publicSettingsSchema = z.object({
   render_url: z.string(),
   model: z.string(),
   prices: z.record(z.string(), z.unknown()),
+  // Absent on installations whose database predates the welcome trial.
+  signup_trial_enabled: z.boolean().optional().default(false),
+  signup_trial_code: z.string().optional().default(''),
 });
 
 export async function loadPublicSettings() {

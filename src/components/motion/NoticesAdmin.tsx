@@ -128,6 +128,10 @@ export function PromoCodesAdmin() {
     <section>
       <h2 className="text-xl font-semibold">Códigos promocionais (teste grátis do localhost)</h2>
       <p className="mt-2 text-sm text-muted-foreground">O cliente digita o código na área dele e ganha acesso grátis pelos dias definidos. Cada cadastro e cada IP usam um teste só. Ao travar um código, todos que estão usando perdem o acesso na hora e veem o aviso que você escrever.</p>
+      {data && <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-md border border-border p-4">
+        <div className="min-w-0"><h3 className="font-semibold">Teste grátis de 24 horas em todo cadastro novo</h3><p className="mt-1 text-sm text-muted-foreground">{data.signupTrial.enabled ? <>Ligado: o cadastro já vem com o código <code className="font-mono text-primary">{data.signupTrial.code}</code> preenchido e travado, e a conta entra com 24 horas grátis.</> : "Desligado: cadastros novos só usam o MotionMRO depois que você ativar um plano. Quem já está em teste continua até o fim do prazo."}</p></div>
+        <label className="flex shrink-0 items-center gap-3 text-sm">{data.signupTrial.enabled ? "Ligado" : "Desligado"}<Switch aria-label="Teste grátis no cadastro" disabled={busy} checked={data.signupTrial.enabled} onCheckedChange={(enabled) => void run({ action: "signupTrial", enabled }, enabled ? "Teste grátis do cadastro ligado." : "Teste grátis do cadastro desligado.")} /></label>
+      </div>}
       <div className="my-6 grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px] lg:grid-cols-[220px_120px_minmax(0,1fr)_auto]">
         <input aria-label="Código" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Ex.: TESTE7" className="min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" />
         <label className="flex items-center gap-2 text-sm"><input type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.max(1, Math.min(365, Number(e.target.value) || 1)))} className="w-16 rounded-md border border-input bg-background px-2 py-2" />dias</label>
@@ -140,7 +144,7 @@ export function PromoCodesAdmin() {
           <div className="flex flex-wrap items-center gap-4">
             <code className="font-mono text-primary">{c.code}</code>
             <Button size="icon" variant="ghost" aria-label={`Copiar ${c.code}`} onClick={() => { void navigator.clipboard.writeText(c.code); toast.success("Código copiado."); }}><Copy /></Button>
-            <span className="text-sm">{c.days} dias</span>
+            <span className="text-sm">{c.days} {c.days === 1 ? "dia" : "dias"}</span>{c.code === data.signupTrial.code && <span className="rounded-sm border border-border px-2 py-1 text-xs text-muted-foreground">Cadastro automático</span>}
             <span className="mr-auto text-sm text-muted-foreground"><b className="text-foreground">{c.activeUsers}</b> usando agora · {c.claims} resgates no total</span>
             <label className="flex items-center gap-3 text-sm">{c.enabled ? "Liberado" : "Travado"}<Switch checked={c.enabled} onCheckedChange={(enabled) => { if (!enabled && c.activeUsers && !confirm(`Travar ${c.code}? ${c.activeUsers} cliente(s) perdem o acesso agora e verão o aviso.`)) return; void run({ action: "codeUpdate", id: c.id, enabled }, enabled ? "Código liberado." : "Código travado para todos."); }} /></label>
           </div>

@@ -18,3 +18,16 @@ describe("código promocional do cadastro", () => {
     expect(takePendingTrial(s)).toBeNull();
   });
 });
+
+import { welcomeTrialToTry } from "./pendingTrial";
+describe("teste grátis automático do cadastro", () => {
+  it("tenta o código de boas-vindas uma única vez por conta", () => {
+    const s = memory();
+    expect(welcomeTrialToTry("bemvindo24h", "u1", s)).toBe("BEMVINDO24H");
+    expect(welcomeTrialToTry("bemvindo24h", "u1", s)).toBeNull();
+    expect(welcomeTrialToTry("bemvindo24h", "u2", s)).toBe("BEMVINDO24H");
+  });
+  it("não tenta nada quando o teste grátis geral está desativado", () => {
+    expect(welcomeTrialToTry("", "u1", memory())).toBeNull();
+  });
+});

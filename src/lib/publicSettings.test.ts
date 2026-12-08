@@ -8,7 +8,7 @@ describe('public settings boundary', () => {
   beforeEach(() => rpc.mockReset());
   it('returns only explicitly public fields, excluding administrative fields', async () => {
     rpc.mockResolvedValue({ data: { sales_enabled: false, render_url: 'https://example.com/render', model: 'gpt-6-luna', prices: {}, infinite_handle: 'private', render_engine: 'private', future_secret: 'private' }, error: null });
-    expect(await loadPublicSettings()).toEqual({ sales_enabled: false, render_url: 'https://example.com/render', model: 'gpt-6-luna', prices: {} });
+    expect(await loadPublicSettings()).toEqual({ sales_enabled: false, render_url: 'https://example.com/render', model: 'gpt-6-luna', prices: {}, signup_trial_enabled: false, signup_trial_code: '' });
     expect(rpc).toHaveBeenCalledWith('public_app_settings');
   });
   it('fails closed without exposing database errors', async () => {

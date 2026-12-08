@@ -9,18 +9,19 @@ import { clearOverlayProductions } from '@/lib/overlayProduction';
 import { clearMotionProductions } from '@/lib/motionProduction';
 import { toast } from 'sonner';
 import { redeemDesktopTrial } from '@/lib/desktopNotices.functions';
-import { takePendingTrial } from '@/lib/pendingTrial';
+import { takePendingTrial, welcomeTrialToTry } from '@/lib/pendingTrial';
 
 type Info = Awaited<ReturnType<typeof accountInfo>>;
 type AccountState = { info:Info|null; loading:boolean; sales:boolean; refresh:()=>Promise<void>; signOut:()=>Promise<void> };
 const AccountContext = createContext<AccountState>({info:null,loading:true,sales:false,refresh:async()=>{},signOut:async()=>{}});
 export const useAccount = () => useContext(AccountContext);
 export function AccountProvider({ children }: { children:ReactNode }) {
-  const router=useRouter(); const [info,setInfo]=useState<Info|null>(null); const [loading,setLoading]=useState(true); const [sales,setSales]=useState(false);
+  const router=useRouter(); const [info,setInfo]=useState<Info|null>(null); const [loading,setLoading]=useState(true); const [sales,setSales]=useState(false); const [welcomeCode,setWelcomeCode]=useState<string|null>(null);
   const refresh=useCallback(async()=>{
     try {
       const { data:user }=await supabase.auth.getUser();
       const settings=await loadPublicSettings();
+      setWelcomeCode(settings?.signup_trial_code ?? "");
       if (settings) { setSales(settings.sales_enabled); setPublicSettings({ servidor:settings.render_url || "http://localhost:4400",modelo:settings.model,precos:settings.prices as unknown as Precos,motor:"hyperframes" }); }
       setInfo(user.user ? await accountInfo() : null);
     } catch { setInfo(null); } finally { setLoading(false); }
@@ -30,12 +31,13 @@ export function AccountProvider({ children }: { children:ReactNode }) {
   const uid=info?.profile.id, localInstall=info?.localInstallation;
   useEffect(()=>{
     if (!uid || localInstall) return;
-    const code=takePendingTrial(); if (!code) return;
+    if (welcomeCode === null) return;
+    const typed=takePendingTrial(); const code=typed ?? welcomeTrialToTry(welcomeCode,uid); if (!code) return;
     redeemDesktopTrial({data:{code}}).then((r)=>{
-      toast.success(`Teste grátis liberado até ${new Date(r.expiresAt).toLocaleDateString("pt-BR")}.`);
+      toast.success(`Teste grátis liberado até ${new Date(r.expiresAt).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}.`);
       void router.options.context.queryClient.invalidateQueries();
-    }).catch((e:unknown)=>{ toast.error(`Código promocional não aplicado: ${e instanceof Error ? e.message : "tente novamente na sua área."}`,{duration:12000}); });
-  },[uid,localInstall,router]);
+    }).catch((e:unknown)=>{ if (!typed) return; toast.error(`Código promocional não aplicado: ${e instanceof Error ? e.message : "tente novamente na sua área."}`,{duration:12000}); });
+  },[uid,localInstall,router,welcomeCode]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const changed = () => { clearTimeout(timer); timer=setTimeout(()=>{void router.options.context.queryClient.invalidateQueries({queryKey:['project-history']});},200); };

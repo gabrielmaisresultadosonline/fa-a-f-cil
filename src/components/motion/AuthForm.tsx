@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Clapperboard, ArrowRight, Loader2, ShieldCheck, ArrowUpRight, Mail, LockKeyhole, UserRound, Phone, Ticket, Eye, EyeOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,16 @@ import { useAccount } from "./AccountProvider";
 import { MotionShowcase } from "./MotionShowcase";
 import { isDesktopInstallation } from "@/lib/desktopEntry";
 import { savePendingTrial } from "@/lib/pendingTrial";
+import { loadPublicSettings } from "@/lib/publicSettings";
 
 export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
   const local = isDesktopInstallation();
   const nav=useNavigate(); const { refresh }=useAccount();
   const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [name,setName]=useState(""); const [phone,setPhone]=useState(""); const [code,setCode]=useState("");
   const [showPassword,setShowPassword]=useState(false);
+  // Welcome trial: while the admin keeps it on, every signup carries this fixed, read-only code.
+  const [welcome,setWelcome]=useState("");
+  useEffect(()=>{ if (mode !== "signup" || local) return; loadPublicSettings().then((s)=>setWelcome(s?.signup_trial_code ?? "")).catch(()=>setWelcome("")); },[mode,local]);
   const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [message,setMessage]=useState("");
   async function submit(e:React.FormEvent) {
     e.preventDefault(); setBusy(true);setError("");setMessage("");
@@ -22,7 +26,7 @@ export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
         if (name.trim().length<2 || !/^\+?[\d\s()-]{10,20}$/.test(phone)) throw new Error("Preencha seu nome e um WhatsApp válido com DDD.");
         const { data,error:failure }=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{emailRedirectTo:`${window.location.origin}/auth`,data:{name:name.trim(),whatsapp:phone.replace(/[^+\d]/g,"")}}});
         if (failure) throw failure;
-        savePendingTrial(code);
+        savePendingTrial(welcome || code);
         if (!data.session) { setMessage("Cadastro recebido. Confirme seu e-mail para entrar; confira também a pasta de spam."); return; }
       } else {
         const { error:failure }=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
@@ -86,7 +90,9 @@ export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
         {signup && <div className="grid gap-5 sm:grid-cols-2"><label className="block text-xs font-medium">Nome completo<div className="relative"><UserRound className="public-input-icon" /><input required autoComplete="name" placeholder="Seu nome" value={name} onChange={(e)=>setName(e.target.value)} className="public-auth-input" /></div></label><label className="block text-xs font-medium">WhatsApp com DDD<div className="relative"><Phone className="public-input-icon" /><input required type="tel" autoComplete="tel" placeholder="(11) 99999-9999" value={phone} onChange={(e)=>setPhone(e.target.value)} className="public-auth-input" /></div></label></div>}
         <label className="block text-xs font-medium">E-mail<div className="relative"><Mail className="public-input-icon" /><input required type="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={(e)=>setEmail(e.target.value)} className="public-auth-input" /></div></label>
         <label className="block text-xs font-medium">Senha<div className="relative"><LockKeyhole className="public-input-icon" /><input required type={showPassword ? "text" : "password"} minLength={8} autoComplete={signup ? "new-password" : "current-password"} placeholder={signup ? "Pelo menos 8 caracteres" : "Sua senha"} value={password} onChange={(e)=>setPassword(e.target.value)} className="public-auth-input pr-12" /><Button type="button" variant="ghost" size="icon" className="absolute right-1 top-3 h-10 text-muted-foreground" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} title={showPassword ? "Ocultar senha" : "Mostrar senha"} onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff /> : <Eye />}</Button></div></label>
-        {signup && <label className="block text-xs font-medium">Código de teste <span className="font-normal text-muted-foreground">(opcional)</span><div className="relative"><Ticket className="public-input-icon" /><input autoComplete="off" placeholder="Insira seu código" value={code} onChange={(e)=>setCode(e.target.value)} className="public-auth-input" /></div></label>}
+        {signup && (welcome
+          ? <label className="block text-xs font-medium">Código promocional <span className="font-normal text-accent">já aplicado</span><div className="relative"><Ticket className="public-input-icon" /><input readOnly aria-readonly="true" tabIndex={-1} value={welcome} className="public-auth-input cursor-not-allowed font-mono tracking-widest text-primary" /></div><span className="mt-2 block font-normal text-muted-foreground">Sua conta já entra com 24 horas de teste grátis.</span></label>
+          : <label className="block text-xs font-medium">Código de teste <span className="font-normal text-muted-foreground">(opcional)</span><div className="relative"><Ticket className="public-input-icon" /><input autoComplete="off" placeholder="Insira seu código" value={code} onChange={(e)=>setCode(e.target.value)} className="public-auth-input" /></div></label>)}
         {!signup && !local && <div className="flex justify-end"><Button type="button" variant="link" className="h-auto p-0 text-xs text-muted-foreground" onClick={()=>void reset()} disabled={busy}>Esqueci minha senha</Button></div>}
         {error && <p role="alert" className="break-words rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}{message && <p role="status" className="rounded-md border border-success/20 bg-success/10 p-3 text-sm text-success">{message}</p>}
         <Button size="lg" className="public-cta w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}{signup ? "Criar minha conta" : "Entrar no estúdio"}{!busy && <ArrowRight />}</Button>

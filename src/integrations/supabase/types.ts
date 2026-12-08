@@ -23,6 +23,8 @@ export type Database = {
           render_engine: string
           render_url: string
           sales_enabled: boolean
+          signup_trial_code: string
+          signup_trial_enabled: boolean
         }
         ComputedFields: never
         Insert: {
@@ -33,6 +35,8 @@ export type Database = {
           render_engine?: string
           render_url?: string
           sales_enabled?: boolean
+          signup_trial_code?: string
+          signup_trial_enabled?: boolean
         }
         Update: {
           id?: boolean
@@ -42,6 +46,8 @@ export type Database = {
           render_engine?: string
           render_url?: string
           sales_enabled?: boolean
+          signup_trial_code?: string
+          signup_trial_enabled?: boolean
         }
         Relationships: []
       }

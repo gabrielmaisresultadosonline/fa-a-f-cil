@@ -17,6 +17,7 @@ export const noticesAdmin=createServerFn({method:"POST"}).middleware([requireSup
   z.object({action:z.literal("send"),notice:noticeInput}),
   z.object({action:z.literal("delete"),id:z.uuid()}),
   z.object({action:z.literal("codeCreate"),code:z.string().trim().min(4).max(40).regex(/^[A-Za-z0-9_-]+$/,"Use letras, números, - ou _."),days:z.number().int().min(1).max(365),message:z.string().trim().max(500).default("")}),
+  z.object({action:z.literal("signupTrial"),enabled:z.boolean()}),
   z.object({action:z.literal("codeUpdate"),id:z.uuid(),enabled:z.boolean().optional(),days:z.number().int().min(1).max(365).optional(),message:z.string().trim().max(500).optional()}),
 ])).handler(async({data,context})=>{
   await assertAdmin(context);
@@ -35,14 +36,19 @@ export const noticesAdmin=createServerFn({method:"POST"}).middleware([requireSup
     const patch={...(data.enabled!==undefined?{enabled:data.enabled}:{}),...(data.days!==undefined?{trial_days:data.days}:{}),...(data.message!==undefined?{blocked_message:data.message}:{})};
     const {error}=await supabaseAdmin.from("trial_codes").update(patch).eq("id",data.id);if(error)throw new Error("Não foi possível salvar o código.");
   }
+  if(data.action==="signupTrial"){
+    // Only stops new signups from starting the welcome trial; trials already running keep their time.
+    const {error}=await supabaseAdmin.from("app_settings").update({signup_trial_enabled:data.enabled}).eq("id",true);if(error)throw new Error("Não foi possível salvar o teste grátis do cadastro.");
+  }
   const now=Date.now();
-  const [notices,receipts,profiles,installs,codes,trialLicenses]=await Promise.all([
+  const [notices,receipts,profiles,installs,codes,trialLicenses,signup]=await Promise.all([
     context.supabase.from("desktop_notices").select("*").order("created_at",{ascending:false}).limit(30),
     context.supabase.from("desktop_notice_receipts").select("*").order("delivered_at",{ascending:false}).limit(5000),
     context.supabase.from("profiles").select("id,name,email").order("created_at",{ascending:false}).limit(1000),
     context.supabase.from("desktop_installations").select("user_id,last_seen,last_login_at,machine_name,os_name,last_ip,version,revoked_at").order("last_seen",{ascending:false}).limit(1000),
     context.supabase.from("trial_codes").select("id,code,enabled,trial_days,blocked_message,created_at,trial_claims(id)").order("created_at",{ascending:false}).limit(100),
     context.supabase.from("desktop_licenses").select("user_id,trial_code_id,expires_at").not("trial_code_id","is",null).limit(5000),
+    context.supabase.from("app_settings").select("signup_trial_enabled,signup_trial_code").eq("id",true).maybeSingle(),
   ]);
   if(notices.error||receipts.error||profiles.error||installs.error||codes.error||trialLicenses.error)throw new Error("Não foi possível carregar avisos e códigos.");
   const lastSeen=new Map<string,{lastSeen:string;lastLogin:string|null;machine:string;os:string;ip:string|null;version:string}>();
@@ -56,7 +62,7 @@ export const noticesAdmin=createServerFn({method:"POST"}).middleware([requireSup
     return {...(n as NoticeRow),rows,stats:{targets:rows.length,received:rows.filter((r:any)=>r.deliveredAt).length,seen:rows.filter((r:any)=>r.shownAt).length,clicked:rows.filter((r:any)=>r.clickedAt).length}};
   });
   const codeList:{id:string;code:string;enabled:boolean;days:number;message:string;createdAt:string;claims:number;activeUsers:number}[]=codes.data.map((c:any)=>{const users=trialLicenses.data.filter((l:any)=>l.trial_code_id===c.id);return {id:c.id,code:c.code,enabled:c.enabled,days:c.trial_days,message:c.blocked_message,createdAt:c.created_at,claims:c.trial_claims?.length||0,activeUsers:users.filter((l:any)=>l.expires_at&&Date.parse(l.expires_at)>now).length};});
-  return {notices:list,people,codes:codeList};
+  return {notices:list,people,codes:codeList,signupTrial:{enabled:signup.data?.signup_trial_enabled===true,code:String(signup.data?.signup_trial_code??"")}};
 });
 
 /** Customer: start the localhost free trial with a promotional code (one per account and per IP). */
