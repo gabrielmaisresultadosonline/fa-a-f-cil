@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Play } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { loadPublicSettings } from '@/lib/publicSettings';
 import { resolveRenderBase } from "@/lib/settings";
 
 interface Item { id: string; kind: string; width: number; height: number; duration: number; url?:string }
@@ -13,7 +13,7 @@ export function ShowcaseGallery() {
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const { data } = await supabase.from("app_settings").select("render_url").maybeSingle();
+      const data = await loadPublicSettings().catch(() => null);
       const b = resolveRenderBase(data?.render_url || undefined);
       const [r,local] = await Promise.all([fetch(`${b}/showcase`).catch(() => null),fetch("/api/public/desktop-showcase").catch(()=>null)]);
       if (!alive) return;

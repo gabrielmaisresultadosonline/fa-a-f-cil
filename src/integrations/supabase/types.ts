@@ -850,6 +850,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      public_app_settings: { Args: Record<PropertyKey, never>; Returns: Json }
       register_showcase: {
         Args: {
           p_duration: number

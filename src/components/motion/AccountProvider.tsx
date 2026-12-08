@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { accountInfo } from "@/lib/saas.functions";
+import { loadPublicSettings } from '@/lib/publicSettings';
 import { setPublicSettings, type Precos } from "@/lib/settings";
 import { REPOSITORY_CHANGED } from '@/lib/cloudRepository';
 import { clearOverlayProductions } from '@/lib/overlayProduction';
@@ -16,7 +17,7 @@ export function AccountProvider({ children }: { children:ReactNode }) {
   const refresh=useCallback(async()=>{
     try {
       const { data:user }=await supabase.auth.getUser();
-      const { data:settings }=await supabase.from("app_settings").select("*").eq("id",true).single();
+      const settings=await loadPublicSettings();
       if (settings) { setSales(settings.sales_enabled); setPublicSettings({ servidor:settings.render_url || "http://localhost:4400",modelo:settings.model,precos:settings.prices as unknown as Precos,motor:"hyperframes" }); }
       setInfo(user.user ? await accountInfo() : null);
     } catch { setInfo(null); } finally { setLoading(false); }
