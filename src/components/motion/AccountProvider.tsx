@@ -7,6 +7,9 @@ import { setPublicSettings, type Precos } from "@/lib/settings";
 import { REPOSITORY_CHANGED } from '@/lib/cloudRepository';
 import { clearOverlayProductions } from '@/lib/overlayProduction';
 import { clearMotionProductions } from '@/lib/motionProduction';
+import { toast } from 'sonner';
+import { redeemDesktopTrial } from '@/lib/desktopNotices.functions';
+import { takePendingTrial } from '@/lib/pendingTrial';
 
 type Info = Awaited<ReturnType<typeof accountInfo>>;
 type AccountState = { info:Info|null; loading:boolean; sales:boolean; refresh:()=>Promise<void>; signOut:()=>Promise<void> };
@@ -23,6 +26,16 @@ export function AccountProvider({ children }: { children:ReactNode }) {
     } catch { setInfo(null); } finally { setLoading(false); }
   },[]);
   useEffect(()=>{ void refresh(); },[refresh]);
+  // A promotional code typed at signup is redeemed on the first signed-in load (also after e-mail confirmation).
+  const uid=info?.profile.id, localInstall=info?.localInstallation;
+  useEffect(()=>{
+    if (!uid || localInstall) return;
+    const code=takePendingTrial(); if (!code) return;
+    redeemDesktopTrial({data:{code}}).then((r)=>{
+      toast.success(`Teste grátis liberado até ${new Date(r.expiresAt).toLocaleDateString("pt-BR")}.`);
+      void router.options.context.queryClient.invalidateQueries();
+    }).catch((e:unknown)=>{ toast.error(`Código promocional não aplicado: ${e instanceof Error ? e.message : "tente novamente na sua área."}`,{duration:12000}); });
+  },[uid,localInstall,router]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const changed = () => { clearTimeout(timer); timer=setTimeout(()=>{void router.options.context.queryClient.invalidateQueries({queryKey:['project-history']});},200); };

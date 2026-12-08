@@ -7,6 +7,7 @@ import { checkAdmin } from "@/lib/saas.functions";
 import { useAccount } from "./AccountProvider";
 import { MotionShowcase } from "./MotionShowcase";
 import { isDesktopInstallation } from "@/lib/desktopEntry";
+import { savePendingTrial } from "@/lib/pendingTrial";
 
 export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
   const local = isDesktopInstallation();
@@ -21,7 +22,7 @@ export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
         if (name.trim().length<2 || !/^\+?[\d\s()-]{10,20}$/.test(phone)) throw new Error("Preencha seu nome e um WhatsApp válido com DDD.");
         const { data,error:failure }=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{emailRedirectTo:`${window.location.origin}/auth`,data:{name:name.trim(),whatsapp:phone.replace(/[^+\d]/g,"")}}});
         if (failure) throw failure;
-        if (code.trim()) sessionStorage.setItem("motionmro:pending-trial",code.trim());
+        savePendingTrial(code);
         if (!data.session) { setMessage("Cadastro recebido. Confirme seu e-mail para entrar; confira também a pasta de spam."); return; }
       } else {
         const { error:failure }=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
@@ -85,7 +86,7 @@ export function AuthForm({ mode }: { mode:"login"|"signup"|"admin" }) {
         {signup && <div className="grid gap-5 sm:grid-cols-2"><label className="block text-xs font-medium">Nome completo<div className="relative"><UserRound className="public-input-icon" /><input required autoComplete="name" placeholder="Seu nome" value={name} onChange={(e)=>setName(e.target.value)} className="public-auth-input" /></div></label><label className="block text-xs font-medium">WhatsApp com DDD<div className="relative"><Phone className="public-input-icon" /><input required type="tel" autoComplete="tel" placeholder="(11) 99999-9999" value={phone} onChange={(e)=>setPhone(e.target.value)} className="public-auth-input" /></div></label></div>}
         <label className="block text-xs font-medium">E-mail<div className="relative"><Mail className="public-input-icon" /><input required type="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={(e)=>setEmail(e.target.value)} className="public-auth-input" /></div></label>
         <label className="block text-xs font-medium">Senha<div className="relative"><LockKeyhole className="public-input-icon" /><input required type={showPassword ? "text" : "password"} minLength={8} autoComplete={signup ? "new-password" : "current-password"} placeholder={signup ? "Pelo menos 8 caracteres" : "Sua senha"} value={password} onChange={(e)=>setPassword(e.target.value)} className="public-auth-input pr-12" /><Button type="button" variant="ghost" size="icon" className="absolute right-1 top-3 h-10 text-muted-foreground" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} title={showPassword ? "Ocultar senha" : "Mostrar senha"} onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff /> : <Eye />}</Button></div></label>
-        {signup && <label className="block text-xs font-medium">Código de teste <span className="font-normal text-muted-foreground">(opcional)</span><div className="relative"><Ticket className="public-input-icon" /><input autoComplete="off" placeholder="Insira seu código" value={code} onChange={(e)=>setCode(e.target.value)} className="public-auth-input" /></div><span className="mt-2 block text-[11px] font-normal leading-5 text-muted-foreground">Teste único por IP, com até 90 segundos no total de produções.</span></label>}
+        {signup && <label className="block text-xs font-medium">Código de teste <span className="font-normal text-muted-foreground">(opcional)</span><div className="relative"><Ticket className="public-input-icon" /><input autoComplete="off" placeholder="Insira seu código" value={code} onChange={(e)=>setCode(e.target.value)} className="public-auth-input" /></div></label>}
         {!signup && !local && <div className="flex justify-end"><Button type="button" variant="link" className="h-auto p-0 text-xs text-muted-foreground" onClick={()=>void reset()} disabled={busy}>Esqueci minha senha</Button></div>}
         {error && <p role="alert" className="break-words rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}{message && <p role="status" className="rounded-md border border-success/20 bg-success/10 p-3 text-sm text-success">{message}</p>}
         <Button size="lg" className="public-cta w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : null}{signup ? "Criar minha conta" : "Entrar no estúdio"}{!busy && <ArrowRight />}</Button>
