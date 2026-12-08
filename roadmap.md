@@ -1,4 +1,10 @@
 # Roadmap MotionMRO
+## Atualização rápida, repouso por inatividade e Limpar tudo
+- [x] Atalho Atualizar MotionMRO pula etapas já concluídas; INSTALAR refaz tudo
+- [x] Após 1 hora sem uso, encerrar serviços, banco e ícone; atalho MotionMRO inicia de novo
+- [x] Perfil > Limpar tudo com confirmação, preservando tokens, configurações, foto de rosto e login
+- [x] Testes: 8 de inatividade/limpeza, 43 do instalador em PowerShell simulado, sintaxe de todos os scripts; compilação limpa
+- [ ] Validar num Windows real — depende de update-vps.sh e Atualizar MotionMRO
 ## Luna no Motion e no Overlay
 - [x] Usar Luna na direção, roteiro, planejamento, composição e regeneração dos dois; preservar as regras compartilhadas de legibilidade e enquadramento
 - [x] 52 testes passaram: seleção Luna, envio das regras, criação e regeneração de Motion/Overlay; respostas controladas, sem chamada paga

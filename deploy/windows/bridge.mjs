@@ -14,6 +14,8 @@ import { ownedRenders, cleanCompleted, productionMetrics, folderBytes, diskFree,
 import { isRefreshRequest, proxyFailure, failureCode, singleFlight } from './native/session-proxy.mjs';
 import { desktopDevice } from './desktop-device.mjs';
 import { createNoticeRelay } from './native/notices.mjs';
+import { countsAsActivity, createActivityTracker } from './native/activity.mjs';
+import { wipeOwnedFiles, ownedRenderIds } from './native/wipe.mjs';
 
 const state=join(homedir(),'.local/share/motionmro');
 await mkdir(state,{recursive:true,mode:0o700});
@@ -55,6 +57,8 @@ async function central(data,token=session.accessToken){
 let chain=Promise.resolve();
 const CONTROL_GRACE_MS=10*60*1000;let lastControl=null;
 const events = new Map();
+// Last real use, read by tray.ps1: after one hour without it every local service is closed to free memory.
+const activity=createActivityTracker(state);await activity.tick();setInterval(()=>{activity.tick().catch(()=>{});},60000).unref();
 const coalesceAccess = singleFlight();
 function locked(fn){const p=chain.then(fn,fn);chain=p.catch(()=>{});return p;}
 async function access(userId,{controlOnly=false,studioActive=false}={}){return coalesceAccess(`${userId}:${controlOnly}:${studioActive}`,()=>locked(async()=>{
@@ -168,6 +172,9 @@ const bridgeServer=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://localhost:8085');
     operation=operationName(u.pathname);
     const refreshing=isRefreshRequest(u.pathname,req.method,u.searchParams.get('grant_type'));
+    if(countsAsActivity(u.pathname,req.method,refreshing))res.once('close',activity.begin());
+    // Sent by the open studio when the customer moves, types or clicks (at most once a minute).
+    if(u.pathname==='/desktop/activity'&&req.method==='POST'){req.resume();return json(res,200,{ok:true});}
     if(req.method==='GET'&&['/','/cadastro','/planos'].includes(u.pathname)){
       res.writeHead(302,{Location:'/dashboard','Cache-Control':'no-store'});return res.end();
     }
@@ -213,6 +220,23 @@ const bridgeServer=http.createServer(async(req,res)=>{
       const renders=await ownedRenders(state,userId,session.outbox);
       const assets=await folderBytes(join(state,'storage','customer-assets',userId))+await ownedMediaBytes(state,userId);
       return json(res,200,{expiresAt:license.licenseExpiresAt||null,plan:license.plan,name:license.name||'',...productionMetrics(projects,renders),storageBytes:assets+renders.reduce((s,r)=>s+r.total,0),reclaimableBytes:renders.filter(r=>r.cleanable).reduce((s,r)=>s+r.bytes,0),freeBytes:await diskFree(state)});
+    }
+    // "Limpar tudo": every project, file, render and downloaded media of this account; tokens, settings and login stay.
+    if(u.pathname==='/desktop/wipe'&&req.method==='POST'){
+      if(!userId)throw new Error('Entre na conta.');const d=await body(req);
+      if(d.confirm!=='LIMPAR TUDO')throw new Error('Confirmação inválida.');
+      if(syncing)throw new Error('Aguarde o envio dos vídeos terminar e tente de novo.');
+      const {ids,active}=await ownedRenderIds(state,userId);
+      if(active.length)throw new Error('Há uma renderização em andamento. Aguarde terminar antes de limpar tudo.');
+      // The renderer forgets each job itself, so nothing stale stays in its memory; leftovers are removed from disk below.
+      for(const id of ids)await fetch(`http://127.0.0.1:${PORTS.render}/jobs/${id}`,{method:'DELETE',headers:{authorization:auth,...(req.headers.apikey?{apikey:String(req.headers.apikey)}:{})},signal:AbortSignal.timeout(15000)}).catch(()=>{});
+      const projects=(await local(`/rest/v1/customer_projects?user_id=eq.${userId}&select=id`)).length;
+      const removed=await fetch(`${db.url}/rest/v1/customer_projects?user_id=eq.${userId}`,{method:'DELETE',headers:{apikey:db.service,Authorization:`Bearer ${db.service}`,Prefer:'return=minimal'}});
+      if(!removed.ok)throw new Error('Não foi possível apagar os projetos. Nada foi removido.');
+      const files=await wipeOwnedFiles(state,userId);
+      await locked(async()=>{session.outbox={};await persist();});events.delete(userId);
+      console.log(`[LIMPEZA TOTAL] projetos=${projects} renders=${files.renders} mídias=${files.media} bytes=${files.freedBytes}`);
+      return json(res,200,{...files,projects});
     }
     if(u.pathname==='/desktop/consent'&&req.method==='POST'){
       if(!userId)throw new Error('Entre na conta.');const d=await body(req);if(typeof d.enabled!=='boolean')throw new Error('Opção inválida.');

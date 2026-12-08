@@ -41,6 +41,11 @@ try {
     Start-Sleep -Seconds 2
   }
 } catch {}
+$idleMarker = Join-Path $p.State 'logs\idle-stopped.txt'
+if (-not (Get-MroTray).Count -and (Test-Path -LiteralPath $idleMarker)) {
+  Write-MroStep $p.State 'O MotionMRO foi encerrado sozinho após 1 hora sem uso, para liberar memória. Iniciando tudo de novo (projetos e banco preservados)...' 'Yellow'
+  Remove-Item -LiteralPath $idleMarker -Force -ErrorAction SilentlyContinue
+}
 if (-not (Get-MroTray).Count) { Stop-MroWindowedServer $p.Tools $p.State }
 $useTask = (Test-MroAutostartCurrent $p.Tools $p.State $p.App) -eq 'ok'
 $trayOk = Start-MroTray $p.Tools $p.State $p.App -UseTask:$useTask -DirectFallback

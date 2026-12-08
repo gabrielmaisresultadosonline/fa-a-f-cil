@@ -19,9 +19,16 @@ $ProgressPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'progress.ps1')
 . (Join-Path $PSScriptRoot 'lifecycle.ps1')
 . (Join-Path $PSScriptRoot 'prepare.ps1')
+. (Join-Path $PSScriptRoot 'steps.ps1')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 function Get-Verified([string]$Url, [string]$File, [string]$Sha256, [string]$Label) {
   Assert-OfficialDownload $Url $Sha256
+  # A file kept from an earlier run with the exact official hash is not downloaded again.
+  if ((Test-Path -LiteralPath $File -PathType Leaf) -and (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLower() -eq $Sha256.ToLower()) {
+    $script:TrustedDownloads[$File] = $Sha256
+    if ([IO.Path]::GetExtension($File) -eq '.exe') { Register-TrustedFile $File; Save-TrustCatalog }
+    Write-Host "$Label — já baixado e verificado, pulando."; return
+  }
   for ($try = 1; $try -le 3; $try++) {
     try {
       Write-Host "$Label — tentativa $try de 3"
@@ -53,6 +60,10 @@ try {
   $state = Join-Path $profile '.local\share\motionmro'
   $env:MRO_STATE_DIR = $state
   Initialize-WindowsPreparation $homeDir $state $InstallUserSid
+  # ATUALIZAR reuses every finished step; INSTALAR redoes them all.
+  Initialize-InstallSteps (Join-Path $homeDir 'steps') (-not $Update)
+  $env:MRO_STEP_DIR = Join-Path $homeDir 'steps'
+  $env:MRO_FORCE_STEPS = $(if ($Update) { '' } else { '1' })
 
   # Stop a running copy so files can be replaced; data folders are never touched.
   # Never launch an old unverified pg_ctl merely to stop an existing database.
@@ -175,11 +186,15 @@ try {
 
   Set-InstallStage 'Instalando dependências da renderização de vídeo'
   Push-Location (Join-Path $app 'render-server')
-  Invoke-InstallCommand (Join-Path $nodeDir 'npm.cmd') 'ci --omit=dev --no-audit --no-fund' 'Dependências da renderização'
+  $renderKey = Get-StepKey @((Join-Path $app 'render-server\package-lock.json'), (Join-Path $app 'render-server\package.json')) 'node-v22.16.0'
+  if ((Test-StepDone 'render-deps' $renderKey) -and (Test-Path -LiteralPath (Join-Path $app 'render-server\node_modules\puppeteer'))) { Write-StepSkipped 'Dependências da renderização' }
+  else { Invoke-InstallCommand (Join-Path $nodeDir 'npm.cmd') 'ci --omit=dev --no-audit --no-fund' 'Dependências da renderização'; Set-StepDone 'render-deps' $renderKey }
   Set-InstallStage 'Baixando navegador para renderizar vídeos'
-  Invoke-InstallCommand (Join-Path $nodeDir 'npx.cmd') 'puppeteer browsers install chrome' 'Navegador de renderização'
+  if ((Test-StepDone 'render-chrome' $renderKey) -and (Get-ChildItem -LiteralPath (Join-Path $state 'puppeteer\chrome') -Directory -ErrorAction SilentlyContinue)) { Write-StepSkipped 'Navegador de renderização' }
+  else { Invoke-InstallCommand (Join-Path $nodeDir 'npx.cmd') 'puppeteer browsers install chrome' 'Navegador de renderização'; Set-StepDone 'render-chrome' $renderKey }
   Set-InstallStage 'Preparando HyperFrames'
-  Invoke-InstallCommand (Join-Path $nodeDir 'npx.cmd') '--yes hyperframes@0.9.100 --help' 'HyperFrames'
+  if (Test-StepDone 'hyperframes' '0.9.100') { Write-StepSkipped 'HyperFrames' }
+  else { Invoke-InstallCommand (Join-Path $nodeDir 'npx.cmd') '--yes hyperframes@0.9.100 --help' 'HyperFrames'; Set-StepDone 'hyperframes' '0.9.100' }
   Pop-Location
 
   # Bootstrap Python tooling independently of UVR, including upgrades with an existing separator.
@@ -196,41 +211,54 @@ try {
   Set-InstallStage 'Preparando remoção de voz (opcional)'
   $sep = Join-Path $tools 'audio\bin\audio-separator.exe'
   $sepOk = $false
-  if ((Test-Path $sep) -and (Test-TrustedExecutable $sep)) {
+  if ((Test-StepDone 'voice-removal' 'audio-separator-cpu') -and (Test-Path $sep) -and (Test-TrustedExecutable $sep)) { $sepOk = $true; Write-StepSkipped 'Remoção de voz' }
+  elseif ((Test-Path $sep) -and (Test-TrustedExecutable $sep)) {
     $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
     $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { & $sep --version *> $null; $sepOk = ($LASTEXITCODE -eq 0) } catch { $sepOk = $false }
     $ErrorActionPreference = $savedPref
     if (-not $sepOk) { Write-Host 'Remoção de voz instalada com defeito; reinstalando...' -ForegroundColor Yellow; Remove-Item (Join-Path $tools 'audio') -Recurse -Force -ErrorAction SilentlyContinue }
   }
-  if (-not $sepOk) {
+  if (-not $sepOk -and (Test-StepDone 'voice-removal-tried' 'audio-separator-cpu')) { Write-Host 'A remoção de voz UVR não funcionou neste computador em uma tentativa anterior; o modo simples do FFmpeg continua disponível. Execute INSTALAR para tentar de novo.' -ForegroundColor DarkGray }
+  elseif (-not $sepOk) {
+    Set-StepDone 'voice-removal-tried' 'audio-separator-cpu'
     try {
       Write-Host 'Instalando remoção de voz (opcional, pode demorar)...'
       $f = Join-Path $tools 'uv.zip'; Get-Verified 'https://github.com/astral-sh/uv/releases/download/0.8.13/uv-x86_64-pc-windows-msvc.zip' $f '60870fa18d438737088e533ed06617549e42531c522cc9a8fe4455d8e745dc29' 'uv'
       Expand-WithProgress $f (Join-Path $tools 'uv'); Remove-Item $f -Force
       $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
       Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.12 audio-separator[cpu]' 'Python e remoção de voz'
-      Register-TrustedFile $sep; Save-TrustCatalog
-    } catch { Write-Host 'UVR não instalado; a remoção de voz usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
+      Register-TrustedFile $sep; Save-TrustCatalog; $sepOk = $true
+    } catch { Write-Host 'UVR não instalado; a remoção de voz usará o modo simples do FFmpeg. Execute INSTALAR para tentar de novo.' -ForegroundColor Yellow }
   }
+
+  if ($sepOk) { Set-StepDone 'voice-removal' 'audio-separator-cpu' }
 
   # Optional DeepFilterNet noise removal (local CPU); FFmpeg denoise is used when it is missing.
   Set-InstallStage 'Preparando remoção de ruído DeepFilterNet (opcional)'
   $df = Join-Path $tools 'audio\bin\deepFilter.exe'
   $dfOk = $false
-  if ((Test-Path $df) -and (Test-TrustedExecutable $df)) {
+  $dfSpec = 'tool install --force --python 3.11 deepfilternet==0.5.6 --with torch==2.0.1 --with torchaudio==2.0.2 --with "numpy<2" --with "setuptools<81" --with soundfile==0.12.1'
+  $dfKey = Get-StepKey @() $dfSpec
+  # ATUALIZAR never repeats this long download: neither when it already works nor when this PC already refused it.
+  $dfTried = Test-StepDone 'deepfilter-tried' $dfKey
+  if ((Test-StepDone 'deepfilter' $dfKey) -and (Test-Path $df) -and (Test-TrustedExecutable $df)) { $dfOk = $true; Write-StepSkipped 'DeepFilterNet' }
+  elseif ((Test-Path $df) -and (Test-TrustedExecutable $df)) {
     $savedPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { & $df --help *> $null; $dfOk = ($LASTEXITCODE -eq 0) } catch { $dfOk = $false }
     $ErrorActionPreference = $savedPref
   }
-  if (($Update -or -not $dfOk) -and (Test-TrustedExecutable (Join-Path $tools 'uv\uv.exe'))) {
+  $dfInstalledNow = $false
+  if (-not $dfOk -and $dfTried) { Write-Host 'DeepFilterNet não funcionou neste computador em uma tentativa anterior; o modo Econômico (RNNoise) continua disponível. Execute INSTALAR para tentar de novo.' -ForegroundColor DarkGray }
+  elseif (-not $dfOk -and (Test-TrustedExecutable (Join-Path $tools 'uv\uv.exe'))) {
+    Set-StepDone 'deepfilter-tried' $dfKey
     try {
       Write-Host 'Instalando DeepFilterNet (opcional, pode demorar)...'
       $env:UV_TOOL_DIR = Join-Path $tools 'audio\tools'; $env:UV_TOOL_BIN_DIR = Join-Path $tools 'audio\bin'; $env:UV_PYTHON_INSTALL_DIR = Join-Path $tools 'audio\python'
       # deepfilternet 0.5.x breaks with torchaudio >= 2.1, so pin the last compatible torch pair (Python 3.11 wheels).
-      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') 'tool install --force --python 3.11 deepfilternet==0.5.6 --with torch==2.0.1 --with torchaudio==2.0.2 --with "numpy<2" --with "setuptools<81" --with soundfile==0.12.1' 'DeepFilterNet'
-      Register-TrustedFile $df; Save-TrustCatalog
-    } catch { Write-Host 'DeepFilterNet não instalado; a remoção de ruído usará o modo simples do FFmpeg. Rode ATUALIZAR para tentar de novo.' -ForegroundColor Yellow }
+      Invoke-InstallCommand (Join-Path $tools 'uv\uv.exe') $dfSpec 'DeepFilterNet'
+      Register-TrustedFile $df; Save-TrustCatalog; $dfInstalledNow = $true
+    } catch { Write-Host 'DeepFilterNet não instalado; a remoção de ruído usará o modo Econômico. Execute INSTALAR para tentar de novo.' -ForegroundColor Yellow }
   }
 
   # RNNoise model (Economy mode of MRO Audio Studio IA); FFmpeg's arnndn filter runs it on the CPU.
@@ -238,13 +266,21 @@ try {
   New-Item -ItemType Directory -Force -Path (Join-Path $tools 'audio\rnnoise') | Out-Null
   Get-Verified 'https://raw.githubusercontent.com/GregorR/rnnoise-models/master/somnolent-hogwash-2018-09-01/sh.rnnn' (Join-Path $tools 'audio\rnnoise\sh.rnnn') '70bb6685eb0c2a1d18e2918dca3fbfbd39317010b1802eb1b6ea73a92f3fdec0' 'Modelo RNNoise'
   # Verify real inference, not just --help. A successful installer must leave at least RNNoise working.
+  $ffmpegExe = Join-Path $tools 'ffmpeg\bin\ffmpeg.exe'
+  $rnKey = Get-StepKey @((Join-Path $tools 'audio\rnnoise\sh.rnnn'), $ffmpegExe) 'rnnoise'
+  $rnDone = Test-StepDone 'rnnoise-verified' $rnKey
+  $dfVerified = (Test-StepDone 'deepfilter' $dfKey) -and -not $dfInstalledNow
+  $dfUsable = (Test-Path $df) -and (Test-TrustedExecutable $df) -and ($dfOk -or $dfInstalledNow)
   Push-Location (Join-Path $tools 'audio\rnnoise')
   try {
-    Invoke-InstallCommand (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe') '-y -f lavfi -i "sine=frequency=440:duration=1:sample_rate=48000" -ac 1 teste.wav' 'Áudio de teste'
-    Invoke-InstallCommand (Join-Path $tools 'ffmpeg\bin\ffmpeg.exe') '-y -i teste.wav -af arnndn=m=sh.rnnn:mix=0.4 teste-limpo.wav' 'Verificação RNNoise'
-    if ((Test-Path $df) -and (Test-TrustedExecutable $df)) {
-      try { Invoke-InstallCommand $df 'teste.wav -o teste-df -m DeepFilterNet3 --atten-lim 10' 'Verificação DeepFilterNet3 e download do modelo' }
-      catch { Write-Host 'DeepFilterNet3 não passou no teste de áudio. RNNoise verificado será usado; confira a etapa acima para o motivo.' -ForegroundColor Yellow }
+    if ($rnDone -and ($dfVerified -or -not $dfUsable -or ($dfTried -and -not $dfInstalledNow))) { Write-StepSkipped 'Verificação da remoção de ruído' }
+    else {
+      Invoke-InstallCommand $ffmpegExe '-y -f lavfi -i "sine=frequency=440:duration=1:sample_rate=48000" -ac 1 teste.wav' 'Áudio de teste'
+      if (-not $rnDone) { Invoke-InstallCommand $ffmpegExe '-y -i teste.wav -af arnndn=m=sh.rnnn:mix=0.4 teste-limpo.wav' 'Verificação RNNoise'; Set-StepDone 'rnnoise-verified' $rnKey }
+      if ($dfUsable -and -not $dfVerified -and ($dfInstalledNow -or -not $dfTried)) {
+        try { Invoke-InstallCommand $df 'teste.wav -o teste-df -m DeepFilterNet3 --atten-lim 10' 'Verificação DeepFilterNet3 e download do modelo'; Set-StepDone 'deepfilter' $dfKey }
+        catch { Set-StepDone 'deepfilter-tried' $dfKey; Write-Host 'DeepFilterNet3 não passou no teste de áudio. RNNoise verificado será usado; confira a etapa acima para o motivo.' -ForegroundColor Yellow }
+      }
     }
   } finally {
     Remove-Item teste.wav, teste-limpo.wav -Force -ErrorAction SilentlyContinue
@@ -316,7 +352,8 @@ try {
   Write-Host 'Entre com o usuário e senha MotionMRO que recebeu.'
   Write-Host 'Configure seu token OpenAI na aba Admin local.'
   Write-Host 'O MotionMRO fica ativo no ícone perto do relógio. Clique com o botão direito nele para abrir ou encerrar.'
-  Write-Host 'Para abrir de novo, use o atalho MotionMRO na área de trabalho. Atualize usando ATUALIZAR.'
+  Write-Host 'Para abrir de novo, use o atalho MotionMRO na área de trabalho. Atualize pelo atalho Atualizar MotionMRO.'
+  Write-Host 'Após 1 hora sem uso o MotionMRO encerra sozinho para liberar memória; o atalho MotionMRO inicia de novo.'
   Write-Host '============================================'
   Start-Process 'http://localhost:8085'
 } catch {

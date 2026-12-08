@@ -14,3 +14,7 @@ MotionMRO para Windows 10/11 x64 (sem virtualização)
 Instalador ainda precisa de validação completa em uma máquina Windows real.
 
 A instalação e atualização mostram a etapa atual, porcentagem/MB/velocidade dos downloads e progresso da extração. Etapas sem porcentagem fornecida mostram tempo em execução. Se um download ficar 60 segundos sem novos dados, ele informa a falha e tenta novamente até três vezes nas ferramentas verificadas. A mensagem de erro identifica a etapa; execute novamente sem apagar a pasta de dados.
+
+ATUALIZAR: use o atalho "Atualizar MotionMRO" da área de trabalho. Ele pula tudo o que já está instalado e só baixa e prepara o que mudou. INSTALAR refaz todas as etapas (use para reparar).
+ECONOMIA DE MEMÓRIA: após 1 hora sem uso (sem mexer, criar ou renderizar) o MotionMRO encerra sozinho, incluindo o banco de dados. O atalho MotionMRO da área de trabalho inicia tudo de novo.
+LIMPAR TUDO: em Perfil > Limpar tudo você apaga todos os projetos, vídeos e renderizações deste computador. Tokens, configurações e login continuam salvos.

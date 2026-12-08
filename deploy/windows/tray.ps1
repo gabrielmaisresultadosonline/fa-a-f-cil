@@ -93,8 +93,8 @@ function Start-Services {
   $proc = [Diagnostics.Process]::Start($psi)
   Write-TrayLog "Servidor local iniciado sem janela (supervisor PID $($proc.Id))."
 }
-function Stop-Services {
-  Write-TrayLog 'Encerrando servidor local a pedido do usuário.'
+function Stop-Services([string]$Why = 'a pedido do usuário') {
+  Write-TrayLog "Encerrando servidor local $Why."
   $all = Get-OwnNode
   # Supervisor first, otherwise it relaunches the services it just lost.
   foreach ($p in ($all | Where-Object { ([string]$_.CommandLine) -like '*supervisor.mjs*' })) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -102,6 +102,34 @@ function Stop-Services {
   if ((Test-Path -LiteralPath $pgCtl) -and (Test-Path -LiteralPath (Join-Path $pgData 'PG_VERSION'))) {
     & $pgCtl stop -w -t 60 -D $pgData -m fast *> $null
   }
+}
+
+# Memory saver: bridge.mjs records the last real use (clicks, typing, creation, saving, rendering) in
+# logs\activity.json. After one hour without it, everything closes (services, PostgreSQL and this icon);
+# the desktop shortcut MotionMRO starts it all again.
+$idleMinutes = 60
+$activityFile = Join-Path $State 'logs\activity.json'
+$idleMarker = Join-Path $State 'logs\idle-stopped.txt'
+Remove-Item -LiteralPath $idleMarker -Force -ErrorAction SilentlyContinue
+$script:activeSince = Get-Date
+function Get-LastActivity {
+  $last = $script:activeSince
+  try {
+    $raw = Get-Content -LiteralPath $activityFile -Raw -ErrorAction Stop
+    if ($raw -match '"last"\s*:\s*"([^"]+)"') {
+      $t = [datetime]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
+      if ($t -gt $last -and $t -le (Get-Date).AddMinutes(5)) { $last = $t }
+    }
+  } catch {}
+  return $last
+}
+function Exit-Tray([string]$Why) {
+  $timer.Stop()
+  $icon.Text = 'MotionMRO - encerrando'
+  try { Stop-Services $Why } catch { Write-TrayLog $_.Exception.Message }
+  Remove-Item -LiteralPath $alive -Force -ErrorAction SilentlyContinue
+  $icon.Visible = $false
+  [Windows.Forms.Application]::Exit()
 }
 
 $icon = New-Object Windows.Forms.NotifyIcon
@@ -136,18 +164,17 @@ $timer.add_Tick({
       $icon.Visible = $false; [Windows.Forms.Application]::Exit(); return
     }
     Update-Alive
+    $idle = [int]((Get-Date) - (Get-LastActivity)).TotalMinutes
+    if ($idle -ge $idleMinutes) {
+      Write-TrayLog "Sem uso há $idle minutos (limite $idleMinutes): encerrando tudo para liberar memória. O atalho MotionMRO da área de trabalho inicia de novo."
+      try { Set-Content -LiteralPath $idleMarker -Value (Get-Date -Format o) -ErrorAction Stop } catch {}
+      Exit-Tray 'por inatividade'; return
+    }
     if (-not $script:promoted) { Set-IconPromoted; $script:promoted = $true }
     if (-not (Test-SupervisorRunning)) { Write-TrayLog 'Servidor local parou; ligando de novo.' }; Start-Services
   } catch { Write-TrayLog $_.Exception.Message }
 })
-$quit.add_Click({
-  $timer.Stop()
-  $icon.Text = 'MotionMRO - encerrando'
-  try { Stop-Services } catch { Write-TrayLog $_.Exception.Message }
-  Remove-Item -LiteralPath $alive -Force -ErrorAction SilentlyContinue
-  $icon.Visible = $false
-  [Windows.Forms.Application]::Exit()
-})
+$quit.add_Click({ Exit-Tray 'a pedido do usuário' })
 
 try { Start-Services } catch { Write-TrayLog $_.Exception.Message }
 Repair-Shortcuts
@@ -158,7 +185,7 @@ $first = New-Object Windows.Forms.Timer
 $first.Interval = 4000
 $first.add_Tick({ $first.Stop(); Set-IconPromoted; $script:promoted = $true })
 $first.Start()
-$icon.ShowBalloonTip(4000, 'MotionMRO', 'MotionMRO está ativo. Clique com o botão direito neste ícone para abrir ou encerrar.', [Windows.Forms.ToolTipIcon]::Info)
+$icon.ShowBalloonTip(4000, 'MotionMRO', 'MotionMRO está ativo. Clique com o botão direito neste ícone para abrir ou encerrar. Após 1 hora sem uso ele encerra sozinho.', [Windows.Forms.ToolTipIcon]::Info)
 $timer.Start()
 [Windows.Forms.Application]::Run()
 $icon.Dispose()

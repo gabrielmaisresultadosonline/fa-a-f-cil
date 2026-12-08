@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ensureNative, nativeStatus, pgBin, pgData, state, root, PORTS, cleanEnv } from './common.mjs';
 import { localEnvironment } from '../../local-env.mjs';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 function run(binary, args, options = {}) {
   const r = spawnSync(binary, args, { cwd: root, encoding: 'utf8', windowsHide: true, ...options, env: { ...cleanEnv(options.env), ...(options.password ? { PGPASSWORD: options.password } : {}) } });
@@ -47,13 +48,29 @@ export function appEnvironment(extra = {}) {
   const key = readFileSync(join(state, 'settings-key'), 'utf8').trim();
   return localEnvironment(nativeStatus(), key, { ...process.env, MRO_DEPLOYMENT_MODE: 'desktop', MRO_PUBLIC_AUTH_URL: 'http://localhost:8085', APP_ORIGIN: 'http://localhost:8085', ...extra });
 }
+// ATUALIZAR skips work whose inputs did not change (markers shared with install.ps1); INSTALAR forces everything.
+const stepDir = process.env.MRO_STEP_DIR || '';
+const forceSteps = process.env.MRO_FORCE_STEPS === '1' || !stepDir;
+const fileHash = (...names) => { const h = createHash('sha256'); for (const n of names) h.update(existsSync(join(root, n)) ? readFileSync(join(root, n)) : 'ausente'); return h.digest('hex'); };
+function stepDone(name, key) { try { return !forceSteps && readFileSync(join(stepDir, `${name}.txt`), 'utf8').trim() === key; } catch { return false; } }
+function markStep(name, key) { if (!stepDir) return; mkdirSync(stepDir, { recursive: true }); writeFileSync(join(stepDir, `${name}.txt`), key); }
 function build() {
   const bun = process.env.MRO_BUN || 'bun';
-  console.log('Instalando dependências do aplicativo...');
-  run(bun, ['install', '--frozen-lockfile'], { stdio: 'inherit' });
+  const depsKey = fileHash('bun.lock', 'package.json');
+  if (stepDone('app-deps', depsKey) && existsSync(join(root, 'node_modules', '.bin'))) console.log('Dependências do aplicativo: já estão prontas nesta máquina, pulando.');
+  else {
+    console.log('Instalando dependências do aplicativo...');
+    run(bun, ['install', '--frozen-lockfile'], { stdio: 'inherit' });
+    markStep('app-deps', depsKey);
+  }
+  // Same code version already built here: nothing to prepare again.
+  const buildKey = `${fileHash('deploy/windows/VERSION')}:${depsKey}`;
+  const built = join(root, '.output', 'server', 'index.mjs');
+  if (stepDone('app-build', buildKey) && existsSync(built)) { console.log('Aplicativo: esta versão já está preparada nesta máquina, pulando.'); return; }
   console.log('Preparando o aplicativo (pode levar alguns minutos)...');
   run(bun, ['run', 'build'], { stdio: 'inherit', env: { ...appEnvironment(), NITRO_PRESET: 'node-server', NODE_ENV: 'production' } });
-  if (!existsSync(join(root, '.output', 'server', 'index.mjs'))) throw new Error('O aplicativo não foi gerado corretamente.');
+  if (!existsSync(built)) throw new Error('O aplicativo não foi gerado corretamente.');
+  markStep('app-build', buildKey);
 }
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('native/setup.mjs')) {
   try {
