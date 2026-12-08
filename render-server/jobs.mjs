@@ -141,7 +141,10 @@ export function validateManifest(m) {
     if (typeof m.audio.video.mudo !== "boolean") throw new Error("Áudio do vídeo inválido");
     for (let i = 0; i < m.audio.clips.length; i++) {
       const c = m.audio.clips[i];
-      if (c.arquivo !== `audio_${i}` || !Number.isFinite(c.inicio) || c.inicio < 0 || !Number.isFinite(c.offset) || c.offset < 0 || !Number.isFinite(c.duracao) || c.duracao < 0.05 || c.inicio + c.duracao > m.duracao + 0.001 || !Number.isFinite(c.sourceDuration) || c.offset + c.duracao > c.sourceDuration + 0.01) throw new Error("Corte de áudio inválido");
+      if (!c || c.arquivo !== `audio_${i}` || !Number.isFinite(c.inicio) || c.inicio < 0 || !Number.isFinite(c.offset) || c.offset < 0 || !Number.isFinite(c.duracao) || c.duracao <= 0 || !Number.isFinite(c.sourceDuration) || c.sourceDuration <= 0) throw new Error("Corte de áudio inválido");
+      // Manual trims may run past the video's end or the source's last samples: keep only the audible part instead of refusing the render.
+      const audible = Math.min(c.duracao, m.duracao - c.inicio, c.sourceDuration - c.offset);
+      if (audible >= 0.05) c.duracao = audible; else { c.duracao = 0.05; c.volume = 0; }
       if (c.mediaId !== undefined && !/^[0-9a-f-]{36}$/i.test(c.mediaId)) throw new Error("Mídia remota inválida");
       if (c.stem !== undefined && !["original", "instrumental"].includes(c.stem)) throw new Error("Faixa de áudio inválida");
     }

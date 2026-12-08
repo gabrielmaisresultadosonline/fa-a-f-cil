@@ -97,13 +97,14 @@ export async function prepararEditor(editor: EditorProject, engine: Engine) {
   fd.delete("sfx");
   const manifest = JSON.parse(String(fd.get("manifest"))) as Record<string, unknown>;
   const videoTrack = editor.tracks.find((t) => t.tipo === "video" && !t.originalVideo);
-  const clips = editor.tracks.flatMap((track) => track.mudo || track.tipo === 'video' ? [] : track.clips.map((clip) => ({ clip, track })));
+  const clips = editor.tracks.flatMap((track) => track.mudo || track.tipo === 'video' ? [] : track.clips.filter((clip) => clip.inicio < Number(manifest["duracao"]) - 0.05 && clip.offset < clip.sourceDuration - 0.05).map((clip) => ({ clip, track })));
   const audioClips = clips.map(({ clip, track }, i) => {
     if (clip.blob) fd.append(`audio_${i}`, clip.blob, `audio_${i}`);
     else if (!clip.mediaId) throw new Error(`O áudio ${clip.nome} não está disponível`);
     const mix = clipMix(clip, track);
     return {
-      arquivo: `audio_${i}`, inicio: clip.inicio, offset: clip.offset, duracao: clip.duracao,
+      // Audio stretched past the video's end is sent only up to that end.
+      arquivo: `audio_${i}`, inicio: clip.inicio, offset: clip.offset, duracao: Math.max(0.05, Math.min(clip.duracao, Number(manifest["duracao"]) - clip.inicio, clip.sourceDuration - clip.offset)),
       sourceDuration: clip.sourceDuration, volume: mix.volume, grave: mix.grave, agudo: mix.agudo,
       ...(clip.mediaId ? { mediaId: clip.mediaId } : {}), ...(clip.stem ? { stem: clip.stem } : {}),
     };

@@ -1,4 +1,7 @@
 # Roadmap MotionMRO
+## Áudio recortado na renderização
+- [x] Aceitar áudio recortado ou esticado além do fim do vídeo, enviando só a parte que toca; 15 testes do renderizador passaram
+- [ ] Validar no Windows real — depende de update-vps.sh e Atualizar MotionMRO
 ## Atualização rápida, repouso por inatividade e Limpar tudo
 - [x] Atalho Atualizar MotionMRO pula etapas já concluídas; INSTALAR refaz tudo
 - [x] Após 1 hora sem uso, encerrar serviços, banco e ícone; atalho MotionMRO inicia de novo

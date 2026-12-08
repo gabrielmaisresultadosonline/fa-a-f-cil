@@ -63,7 +63,13 @@ console.log('Música de teste');
 test("validates concrete audio cuts and rejects audio beyond the source", () => {
   const audio = { video: { volume: 1, grave: 0, agudo: 0, mudo: false }, clips: [{ arquivo: "audio_0", inicio: 1, offset: 2, duracao: 3, sourceDuration: 5, volume: 1.5, grave: 6, agudo: -6 }] };
   assert.equal(validateManifest({ ...base, audio }).audio.clips[0].offset, 2);
-  assert.throws(() => validateManifest({ ...base, audio: { ...audio, clips: [{ ...audio.clips[0], duracao: 3.1 }] } }), /Corte/);
+  assert.throws(() => validateManifest({ ...base, audio: { ...audio, clips: [{ ...audio.clips[0], offset: -1 }] } }), /Corte/);
+  const clip = (patch) => validateManifest({ ...base, audio: { ...audio, clips: [{ ...audio.clips[0], ...patch }] } }).audio.clips[0];
+  // Trimmed audio stretched past the video's end or the source is shortened, never refused.
+  assert.equal(clip({ inicio: 2, offset: 0, duracao: 5 }).duracao, 2);
+  assert.ok(Math.abs(clip({ duracao: 3.4 }).duracao - 3) < 1e-9);
+  const outside = clip({ inicio: 4, offset: 0, duracao: 2 });
+  assert.equal(outside.volume, 0);
   assert.throws(() => validateManifest({ ...base, audio: { ...audio, clips: [{ ...audio.clips[0], volume: 9 }] } }), /Volume/);
 });
 
