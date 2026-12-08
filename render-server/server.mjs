@@ -262,7 +262,10 @@ const server = http.createServer(async (req, res) => {
     if (!(await showcase.isVisible(pub[1]).catch(() => false))) return json(res, 404, { erro: "Vídeo indisponível" });
     return showcase.stream(req, res, pub[1]).catch(() => { if (!res.headersSent) json(res, 404, { erro: "Vídeo indisponível" }); else res.destroy(); });
   }
-  if (path === "/tutorials" && req.method === "GET") return json(res,200,publicTutorials(await tutorials.read()));
+  if (path.startsWith("/tutorials")) res.setHeader("Access-Control-Allow-Origin", "*"); // public catalog and published media only
+  if (path === "/tutorials" && req.method === "GET") return json(res,200,await tutorials.withStreams(publicTutorials(await tutorials.read())));
+  const tutorialHls=/^\/tutorials\/hls\/([0-9a-f-]{36})\/(.+)$/.exec(path);
+  if(tutorialHls&&["GET","HEAD"].includes(req.method)){try{return await tutorials.streamHls(req,res,tutorialHls[1],tutorialHls[2]);}catch{if(!res.headersSent)return json(res,404,{erro:"Tutorial indisponível."});return res.destroy();}}
   const tutorialFile=/^\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
   if(tutorialFile&&["GET","HEAD"].includes(req.method)){try{return await tutorials.stream(req,res,tutorialFile[1]);}catch{if(!res.headersSent)return json(res,404,{erro:"Tutorial indisponível."});return res.destroy();}}
   let diagnosticUser;
@@ -271,8 +274,9 @@ const server = http.createServer(async (req, res) => {
     if(path.startsWith("/admin/tutorials")){
       await assertAdministrator(user);
       if(process.env.MRO_DEPLOYMENT_MODE==="desktop")throw new Error("Gerencie os tutoriais no domínio principal.");
-      if(path==="/admin/tutorials"&&req.method==="GET")return json(res,200,await tutorials.read());
-      if(path==="/admin/tutorials"&&req.method==="POST")return json(res,200,await tutorials.save(await bodyJson(req)));
+      if(path==="/admin/tutorials"&&req.method==="GET")return json(res,200,await tutorials.withStreams(await tutorials.read()));
+      if(path==="/admin/tutorials"&&req.method==="POST")return json(res,200,await tutorials.withStreams(await tutorials.save(await bodyJson(req))));
+      if(path==="/admin/tutorials/retry"&&req.method==="POST"){const {file}=await bodyJson(req);if(typeof file!=="string")throw new Error("Arquivo inválido.");await tutorials.streams.retry(file);return json(res,200,await tutorials.withStreams(await tutorials.read()));}
       if(path==="/admin/tutorials/upload"&&req.method==="POST")return json(res,200,await tutorials.upload(req));
       const file=/^\/admin\/tutorials\/([0-9a-f-]{36}\.(?:mp4|png|jpg|webp))$/.exec(path);
       if(file&&["GET","HEAD"].includes(req.method))return await tutorials.stream(req,res,file[1],true);
@@ -565,4 +569,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 0;
+// Admin videos are converted to several qualities on the VPS only; desktop installations just play them.
+if (process.env.MRO_DEPLOYMENT_MODE !== "desktop") tutorials.startTranscoding().catch((e) => console.error("[tutoriais] conversão não iniciada", e?.message || e));
 server.listen(PORT, HOST, () => console.log(`MotionMRO render v3 em http://${HOST}:${PORT} · dados: ${DATA_DIR} · workers: ${queue.concurrency}`));

@@ -4,6 +4,7 @@ import { PlanCards } from "@/components/motion/PlanCards";
 import { Button } from "@/components/ui/button";
 import { MotionShowcase } from "@/components/motion/MotionShowcase";
 import { ShowcaseGallery } from "@/components/motion/ShowcaseGallery";
+import { IntroVideo } from "@/components/motion/IntroVideo";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { pageHead } from "@/lib/head";
 import { desktopEntryRedirect, isDesktopInstallation } from "@/lib/desktopEntry";
@@ -39,6 +40,7 @@ function Sales() {
     <section className="public-wrap grid grid-cols-2 gap-x-6 gap-y-7 border-b border-border py-9 md:grid-cols-4" aria-label="O estúdio em números">
       {[["∞", "vídeos sem créditos"], ["ChatGPT", "seu token vinculado"], ["MP4", "pronto para publicar"], ["No seu PC", "projetos privados"]].map(([value, label]) => <div key={value}><p className="text-xl font-semibold sm:text-2xl">{value}<span className="text-primary">.</span></p><p className="mt-2 text-xs text-muted-foreground sm:text-sm">{label}</p></div>)}
     </section>
+    <IntroVideo />
     <section className="public-wrap py-16 md:py-24">
       <header className="flex flex-wrap items-end justify-between gap-6"><div><p className="public-eyebrow">Da ideia à última cena</p><h2 className="mt-5 text-3xl font-semibold leading-tight sm:text-4xl">Um estúdio completo.<br /><span className="text-muted-foreground">Um novo jeito de criar.</span></h2></div><p className="max-w-xs text-sm leading-6 text-muted-foreground">Para campanhas, conteúdos e marcas que não querem passar despercebidos.</p></header>
       <div className="mt-12 grid gap-x-14 gap-y-4 md:grid-cols-2">

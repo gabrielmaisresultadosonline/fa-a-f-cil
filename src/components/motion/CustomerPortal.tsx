@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAccount } from "@/components/motion/AccountProvider";
 import { getTutorials } from "@/lib/tutorials.functions";
-import { tutorialAsset } from "@/lib/tutorials";
+import { AdaptiveVideo } from "@/components/motion/AdaptiveVideo";
+import { streamReady, tutorialAsset } from "@/lib/tutorials";
 import { useServerFn } from "@tanstack/react-start";
 import { redeemDesktopTrial } from "@/lib/desktopNotices.functions";
 import { desktopAllowed, desktopDaysLeft, desktopOffers } from "@/lib/desktopPolicy";
@@ -98,7 +99,7 @@ export function CustomerPortal() {
     <section id="boas-vindas" className="public-wrap scroll-mt-6 pb-16">
       <p className="public-eyebrow">Boas-vindas</p>
       <h2 className="mt-4 text-2xl font-semibold sm:text-3xl">Comece por aqui</h2>
-      {playing && <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-card"><div className="flex items-center justify-between gap-3 p-3"><b className="min-w-0 truncate">{playing.title}</b><Button size="icon" variant="ghost" aria-label="Fechar vídeo" onClick={() => setPlaying(null)}><X /></Button></div><video key={playing.file} src={tutorialAsset(playing.file)} poster={playing.cover ? tutorialAsset(playing.cover) : undefined} controls autoPlay playsInline className="aspect-video max-h-[70dvh] w-full bg-background" /></div>}
+      {playing && <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-card"><div className="flex items-center justify-between gap-3 p-3"><b className="min-w-0 truncate">{playing.title}</b><Button size="icon" variant="ghost" aria-label="Fechar vídeo" onClick={() => setPlaying(null)}><X /></Button></div><AdaptiveVideo key={playing.file} file={playing.file} cover={playing.cover} adaptive={streamReady(catalog, playing.file)} autoPlay className="aspect-video max-h-[70dvh] w-full bg-background" /></div>}
       {tutorials.isLoading && <Loader2 className="mt-6 animate-spin" />}
       {catalog && !catalog.modules.length && <p className="mt-6 text-muted-foreground">Os vídeos de boas-vindas chegam em breve.</p>}
       {catalog?.modules.map((m) => { const videos = catalog.videos.filter((v) => v.moduleId === m.id); if (!videos.length) return null; return <div key={m.id} className="mt-8">
