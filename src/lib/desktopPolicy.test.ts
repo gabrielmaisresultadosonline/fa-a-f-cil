@@ -70,3 +70,14 @@ describe("Acesso local de clientes", () => {
     expect(desktopGenerationInput.parse({ ...base, allowPublic:false }).allowPublic).toBe(true);
   });
 });
+describe("remoção de cadastro pelo Admin", () => {
+  it("libera remover um cliente comum", async () => {
+    const { canRemoveCustomer } = await import("./desktopPolicy");
+    expect(canRemoveCustomer("cliente", "admin", false)).toBe(true);
+  });
+  it("nunca remove a própria conta nem outra administração", async () => {
+    const { canRemoveCustomer } = await import("./desktopPolicy");
+    expect(canRemoveCustomer("admin", "admin", false)).toBe(false);
+    expect(canRemoveCustomer("outro", "admin", true)).toBe(false);
+  });
+});

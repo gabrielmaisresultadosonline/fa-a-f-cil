@@ -40,6 +40,8 @@ export function desktopExpiry(plan: DesktopPlan, from = Date.now()) {
   return new Date(from + days * 86400000).toISOString();
 }
 export function canPublishDesktop(consent: boolean, path: string | null) { return consent && !!path; }
+/** Remoção de cadastro pelo Admin: nunca a própria conta nem outra conta de administração. */
+export function canRemoveCustomer(targetId: string, adminId: string, targetIsAdmin: boolean) { return targetId !== adminId && !targetIsAdmin; }
 export const desktopGenerationInput = z.object({
   installationId: z.uuid(), projectId: z.uuid(), name: z.string().max(200),
   kind: z.enum(["motion", "overlay"]), width: z.number().int().min(100).max(8000),

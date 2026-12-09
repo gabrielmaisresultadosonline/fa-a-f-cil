@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { canPublishDesktop, desktopExpiry, desktopPlans, desktopCustomerLicense } from "./desktopPolicy";
+import { canPublishDesktop, canRemoveCustomer, desktopExpiry, desktopPlans, desktopCustomerLicense } from "./desktopPolicy";
 import { desktopStorageUrl } from "./desktopStorage";
 
 type AdminClient=(typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
@@ -13,7 +13,7 @@ async function saveLicense(admin:AdminClient,userId:string,plan:(typeof desktopP
   return admin.from("desktop_licenses").upsert(base);
 }
 export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(z.object({
-  action:z.enum(["read","license","publish","detail","plan","create","control","forceUpdate","clearUpdate","machineLimit","resetMachine"]),page:z.number().int().min(0).max(100000).default(0),
+  action:z.enum(["read","license","publish","detail","plan","create","control","forceUpdate","clearUpdate","machineLimit","resetMachine","removeUser"]),page:z.number().int().min(0).max(100000).default(0),
   maxInstallations:z.number().int().min(1).max(10).optional(),
   userId:z.uuid().optional(),id:z.uuid().optional(),enabled:z.boolean().optional(),
   status:z.enum(["active","paused","cancelled"]).optional(),reason:z.string().trim().max(2000).optional(),message:z.string().trim().max(2000).optional(),
@@ -32,6 +32,20 @@ export const desktopAdmin=createServerFn({method:"POST"}).middleware([requireSup
     if(!data.id)throw new Error("Instalação inválida.");
     const {error}=await supabaseAdmin.from("desktop_installations").update({revoked_at:new Date().toISOString(),secret_hash:null,machine_fingerprint:null,bound_at:null}).eq("id",data.id);
     if(error)throw new Error("Não foi possível resetar esta máquina.");
+  }
+  if(data.action==="removeUser"){
+    if(!data.userId)throw new Error("Cliente inválido.");
+    const role=await supabaseAdmin.from("user_roles").select("id").eq("user_id",data.userId).eq("role","admin").limit(1);
+    if(role.error)throw new Error("Não foi possível conferir este cadastro.");
+    if(!canRemoveCustomer(data.userId,context.userId,role.data.length>0))throw new Error("Contas da administração não podem ser removidas por aqui.");
+    const files=await supabaseAdmin.from("desktop_generations").select("video_path,upload_path").eq("user_id",data.userId).limit(1000);
+    const paths=(files.data??[]).flatMap(f=>[f.video_path,f.upload_path]).filter((v):v is string=>!!v);
+    // O resgate de teste não tem vínculo com o perfil: apagar aqui libera o IP para um novo teste.
+    const claims=await supabaseAdmin.from("trial_claims").delete().eq("user_id",data.userId);
+    if(claims.error)throw new Error("Não foi possível liberar o IP deste cadastro.");
+    const gone=await supabaseAdmin.auth.admin.deleteUser(data.userId);
+    if(gone.error){console.error("remove user",gone.error.message);throw new Error("Não foi possível remover o cadastro.");}
+    if(paths.length){const r=await supabaseAdmin.storage.from("customer-assets").remove(paths);if(r.error)console.error("remove user files",r.error.message);}
   }
   if(data.action==="control"){
     if(!data.userId)throw new Error("Cliente inválido.");
